@@ -185,6 +185,89 @@ function studentDir(root, student) {
   return student.group ? path.join(root, student.group, student.name) : path.join(root, student.name)
 }
 
+function parseSimilarCandidates(body) {
+  const candidates = []
+  let current = null
+  const push = () => {
+    if (current && current.question) candidates.push(current)
+    current = null
+  }
+  for (const raw of String(body || '').replace(/\r\n/g, '\n').split('\n')) {
+    const line = raw.trim()
+    const heading = /^###\s+(.+)$/.exec(line)
+    if (heading) {
+      push()
+      current = { title: heading[1].trim(), question: '', answer: '', difficulty: '', source: '', similarity: '' }
+      continue
+    }
+    if (!current) continue
+    const item = /^-\s*([^：:]+)[：:]\s*(.*)$/.exec(line)
+    if (item) {
+      const key = item[1].trim()
+      const value = item[2].trim()
+      if (key === '题目摘录') current.question = value
+      else if (key === '答案/提示') current.answer = value
+      else if (key === '难度') current.difficulty = value
+      else if (key === '来源') current.source = value
+      else if (key === '相似点') current.similarity = value
+      continue
+    }
+    const bullet = /^-\s+(.+)$/.exec(line)
+    if (bullet && !current.question) {
+      const text = bullet[1].trim()
+      const answer = /^(.*?)答案[：:]\s*(.*)$/.exec(text)
+      current.question = (answer ? answer[1] : text).trim()
+      current.answer = answer ? answer[2].trim() : ''
+    }
+  }
+  push()
+  return candidates
+}
+
+function readStudentSimilar(root, student) {
+  const dir = studentDir(root, student)
+  if (!fs.existsSync(dir)) return []
+  const result = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !DATE_RE.test(entry.name)) continue
+    const dayDir = path.join(dir, entry.name)
+    for (const file of fs.readdirSync(dayDir, { withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith('.md') || !file.name.startsWith('同类题_')) continue
+      const full = path.join(dayDir, file.name)
+      const text = readText(full)
+      const meta = parseFrontmatter(text)
+      if (meta.type !== 'similar') continue
+      const relPath = cardRelative(root, full)
+      const candidates = parseSimilarCandidates(bodyAfterFrontmatter(text))
+      for (let index = 0; index < candidates.length; index += 1) {
+        const candidate = candidates[index]
+        result.push({
+          id: `${relPath}#${index + 1}`,
+          kind: 'similar',
+          relPath,
+          parentCard: meta.source_card || '',
+          date: meta.date || entry.name,
+          topic: meta.topic || '',
+          topicId: meta.topic_id || '',
+          point: meta.point || '',
+          cause: meta.cause || '',
+          student: student.name,
+          grade: student.grade || '',
+          status: meta.status || '候选',
+          difficulty: candidate.difficulty || meta.difficulty || '',
+          reviewCount: Math.max(0, Number.parseInt(meta.review_count || '0', 10) || 0),
+          source: candidate.source || meta.source || '',
+          similarity: candidate.similarity || '',
+          title: candidate.title || '',
+          question: candidate.question || '',
+          answer: candidate.answer || '',
+        })
+      }
+    }
+  }
+  return result
+}
+
 function readStudentCards(root, student) {
   const dir = studentDir(root, student)
   const cards = []
@@ -260,6 +343,7 @@ export function buildDashboard() {
   const allCards = []
   const byStudent = students.map(student => {
     const cards = readStudentCards(root, student)
+    const similar = readStudentSimilar(root, student)
     allCards.push(...cards)
     const topics = {}
     let unanalyzed = 0
@@ -279,6 +363,8 @@ export function buildDashboard() {
       topics: sortedEntries(topics, 4),
       lastDate: cards.map(c => c.date).sort().at(-1) || '',
       cards: cards.slice().sort((a, b) => b.ts - a.ts).slice(0, 60),
+      similar,
+      similarCount: similar.length,
     }
   })
 
@@ -321,6 +407,7 @@ export function buildDashboard() {
       thisWeek,
       unanalyzed,
       reviewTotal,
+      similar: byStudent.reduce((sum, student) => sum + student.similarCount, 0),
     },
     topics: sortedEntries(topics, 8),
     causes: sortedEntries(causes, 8),

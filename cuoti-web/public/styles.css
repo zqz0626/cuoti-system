@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --cuoti-bg: #121821;
   --cuoti-surface: #1a2230;
   --cuoti-surface-2: #243041;
@@ -685,6 +685,8 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-main { flex: none; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .cuoti-compose-main { min-width: 0; }
 .cuoti-compose-item-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cuoti-compose-kind { display: inline-flex; align-items: center; margin-right: 4px; padding: 1px 4px; border-radius: 4px; color: var(--cuoti-muted); background: var(--cuoti-surface); font-size: 8px; font-weight: 500; }
+.cuoti-compose-kind[data-kind="similar"] { color: var(--cuoti-accent); border: 1px solid var(--cuoti-border); }
 .cuoti-compose-item-main b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
 .cuoti-compose-item-main small { margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--cuoti-muted); font-size: 9px; }
 .cuoti-compose-count { flex: none; color: var(--cuoti-muted); font-size: 9px; white-space: nowrap; }
