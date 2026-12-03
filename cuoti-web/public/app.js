@@ -66,6 +66,15 @@ const state = {
   errorFilter: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
+  composeStudent: '',
+  composeTopic: 'all',
+  composeCause: 'all',
+  composeStatus: 'all',
+  composeSelected: [],
+  composePurpose: '复习',
+  composeAnswerMode: 'end',
+  paper: null,
+  paperLoading: false,
   selectedStudent: '',
   cardList: [],
   cardNavQuery: '',
@@ -601,6 +610,159 @@ function renderErrorsResults() {
   if (count) count.textContent = errorSummaryText(statePage.list, statePage.all)
 }
 
+function composeStudentData() {
+  if (!state.composeStudent || !state.data.students.some(student => student.name === state.composeStudent)) {
+    state.composeStudent = state.data.students[0]?.name || ''
+  }
+  return state.data.students.find(student => student.name === state.composeStudent) || null
+}
+
+function composeCandidates(student) {
+  return (student?.cards || []).filter(card =>
+    (state.composeTopic === 'all' || card.topic === state.composeTopic) &&
+    (state.composeCause === 'all' || card.cause === state.composeCause) &&
+    (state.composeStatus === 'all' || card.status === state.composeStatus))
+}
+
+function composeOptions(cards, key) {
+  return [...new Set(cards.map(card => card[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+}
+
+function paperSections(body) {
+  const map = {}
+  let current = 'intro'
+  for (const line of String(body || '').replace(/\r\n/g, '\n').split('\n')) {
+    const heading = /^##\s+(.+?)\s*$/.exec(line)
+    if (heading) { current = heading[1].trim(); continue }
+    if (!map[current]) map[current] = []
+    map[current].push(line)
+  }
+  return map
+}
+
+function paperSectionText(body, name) {
+  return (paperSections(body)[name] || []).join('\n').trim()
+}
+
+function paperQuestionBody(body) {
+  let question = paperSectionText(body, '原题')
+  if (!question) question = String(body || '').split(/^##\s+/m)[0] || ''
+  return question.split('\n').filter(line => !/^\*\*(我的答案|正确答案)[：:]/.test(line.trim())).join('\n').trim()
+}
+
+function paperAnswerBody(body, mode) {
+  if (mode === 'none') return ''
+  if (mode === 'hints') return [paperSectionText(body, '易错点'), paperSectionText(body, '总结')].filter(Boolean).join('\n\n')
+  return [paperSectionText(body, '解题过程'), paperSectionText(body, '易错点'), paperSectionText(body, '总结')].filter(Boolean).join('\n\n')
+}
+
+function paperEmptyHtml() {
+  return `<div class="cuoti-compose-empty"><b>还没有生成试卷</b><span>在左侧勾选错题，然后点“生成试卷”。</span></div>`
+}
+
+function paperHtml() {
+  if (state.paperLoading) return '<div class="cuoti-loading">正在生成试卷…</div>'
+  if (!state.paper) return paperEmptyHtml()
+  if (state.paper.error) return `<div class="cuoti-error">${esc(state.paper.error)}</div>`
+  const paper = state.paper
+  const answers = state.composeAnswerMode !== 'none'
+  return `<article class="cuoti-paper-sheet">
+    <header class="cuoti-paper-head">
+      <div class="cuoti-paper-kicker">MISTAKE REVIEW PAPER</div>
+      <h1>${esc(paper.studentName)} · 错题重组卷</h1>
+      <div class="cuoti-paper-meta">用途：${esc(state.composePurpose)}　·　题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
+      <p>先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
+    </header>
+    ${paper.items.map((item, index) => `<section class="cuoti-paper-question">
+      <div class="cuoti-paper-qtitle"><span>第 ${index + 1} 题</span><small>${esc(item.meta.topic || '')}${item.meta.point ? ' · ' + esc(item.meta.point) : ''}　${esc(item.meta.difficulty || '')}</small></div>
+      <div class="cuoti-md">${markdown(paperQuestionBody(item.body), item.dir)}</div>
+      <div class="cuoti-paper-redo"><span>重做区</span></div>
+      <div class="cuoti-paper-result">重做结果：□ 对　□ 错　　错因：________________</div>
+      <div class="cuoti-paper-source">来源：${esc(item.relPath)}</div>
+    </section>`).join('')}
+    ${answers ? `<section class="cuoti-paper-answers"><h2>答案与提示</h2>${paper.items.map((item, index) => `<div class="cuoti-paper-answer"><h3>第 ${index + 1} 题</h3><div class="cuoti-md">${markdown(paperAnswerBody(item.body, state.composeAnswerMode), item.dir)}</div></div>`).join('')}</section>` : ''}
+  </article>`
+}
+
+function renderComposePaper() {
+  const box = document.getElementById('compose-paper')
+  if (box) box.innerHTML = paperHtml()
+  const selected = state.composeSelected.length
+  const count = document.getElementById('compose-selected-count')
+  if (count) count.textContent = `已选 ${selected} 道`
+  const generate = document.querySelector('[data-compose-generate]')
+  if (generate) generate.disabled = selected === 0 || state.paperLoading
+  const print = document.querySelector('[data-compose-print]')
+  if (print) print.disabled = !state.paper || Boolean(state.paper.error) || state.paperLoading
+}
+
+function updateComposeSelection() {
+  document.querySelectorAll('[data-compose-card]').forEach(box => {
+    box.checked = state.composeSelected.includes(box.value)
+  })
+  renderComposePaper()
+}
+
+function composePageHtml() {
+  const student = composeStudentData()
+  if (!student) return '<div class="cuoti-empty-mini">还没有学生，先建库。</div>'
+  const allCards = student.cards || []
+  const candidates = composeCandidates(student)
+  const selected = state.composeSelected.length
+  return `<div class="cuoti-compose">
+    <aside class="cuoti-compose-config">
+      <div class="cuoti-compose-title">组卷设置</div>
+      <label class="cuoti-compose-field">学生
+        <select data-compose-filter="student">${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select>
+      </label>
+      <div class="cuoti-compose-filters">
+        <label>专题<select data-compose-filter="topic"><option value="all">全部专题</option>${composeOptions(allCards, 'topic').map(topic => `<option value="${esc(topic)}"${state.composeTopic === topic ? ' selected' : ''}>${esc(topic)}</option>`).join('')}</select></label>
+        <label>错因<select data-compose-filter="cause"><option value="all">全部错因</option>${composeOptions(allCards, 'cause').map(cause => `<option value="${esc(cause)}"${state.composeCause === cause ? ' selected' : ''}>${esc(cause)}</option>`).join('')}</select></label>
+        <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(allCards, 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
+      </div>
+      <div class="cuoti-compose-tools"><button type="button" class="cuoti-btn" data-compose-select-all>全选当前</button><button type="button" class="cuoti-btn" data-compose-clear>清空</button><span id="compose-selected-count">已选 ${selected} 道</span></div>
+      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的错题</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.relPath)}" data-compose-card${state.composeSelected.includes(card.relPath) ? ' checked' : ''}><span class="cuoti-compose-date">${esc(card.date.slice(5))}</span><span class="cuoti-compose-item-main"><b>${esc(card.topic)}</b><small>${esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
+    </aside>
+    <section class="cuoti-compose-main">
+      <div class="cuoti-compose-toolbar">
+        <label>用途<select data-compose-purpose><option value="复习"${state.composePurpose === '复习' ? ' selected' : ''}>复习</option><option value="考前专项"${state.composePurpose === '考前专项' ? ' selected' : ''}>考前专项</option><option value="错因专项"${state.composePurpose === '错因专项' ? ' selected' : ''}>错因专项</option><option value="作业检查"${state.composePurpose === '作业检查' ? ' selected' : ''}>作业检查</option></select></label>
+        <label>答案<select data-compose-answer-mode><option value="end"${state.composeAnswerMode === 'end' ? ' selected' : ''}>放最后</option><option value="hints"${state.composeAnswerMode === 'hints' ? ' selected' : ''}>只给提示</option><option value="none"${state.composeAnswerMode === 'none' ? ' selected' : ''}>不带答案</option></select></label>
+        <button type="button" class="cuoti-btn cuoti-primary" data-compose-generate ${selected === 0 ? 'disabled' : ''}>生成试卷</button>
+        <button type="button" class="cuoti-btn" data-compose-print ${state.paper ? '' : 'disabled'}>打印 / PDF</button>
+      </div>
+      <div class="cuoti-compose-paper" id="compose-paper">${paperHtml()}</div>
+    </section>
+  </div>`
+}
+
+async function generatePaper() {
+  const student = composeStudentData()
+  if (!student) return
+  const selected = (student.cards || []).filter(card => state.composeSelected.includes(card.relPath))
+  if (!selected.length) return
+  state.paperLoading = true
+  state.paper = null
+  renderComposePaper()
+  try {
+    const items = await Promise.all(selected.map(async card => {
+      const response = await fetch(`/api/card?path=${encodeURIComponent(card.relPath)}`, { cache: 'no-store' })
+      const body = await response.json()
+      if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+      return body.data
+    }))
+    state.paper = {
+      studentName: student.name,
+      items,
+      generatedAt: new Date().toLocaleDateString('zh-CN'),
+    }
+  } catch (error) {
+    state.paper = { error: error.message || String(error), items: [] }
+  } finally {
+    state.paperLoading = false
+    renderComposePaper()
+  }
+}
+
 function helpHtml() {
   if (state.helpLoading) return '<div class="cuoti-loading">正在读取帮助文档…</div>'
   if (state.help?.error) return `<div class="cuoti-error">${esc(state.help.error)}</div>`
@@ -621,7 +783,7 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', compose: '组卷', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -638,7 +800,7 @@ function render() {
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
   if (!data?.configured) { content.innerHTML = emptyHtml(); return }
-  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : overviewHtml(data)
+  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'compose' ? composePageHtml() : overviewHtml(data)
   const search = document.getElementById('page-search')
   if (search) {
     search.addEventListener('input', event => {
@@ -813,6 +975,45 @@ document.getElementById('refresh').addEventListener('click', async () => {
 })
 
 content.addEventListener('change', event => {
+  const composeFilter = event.target.closest('[data-compose-filter]')
+  if (composeFilter) {
+    const key = composeFilter.dataset.composeFilter
+    if (key === 'student') {
+      state.composeStudent = composeFilter.value
+      state.composeSelected = []
+      state.composeTopic = 'all'
+      state.composeCause = 'all'
+      state.composeStatus = 'all'
+    } else {
+      state[`compose${key[0].toUpperCase()}${key.slice(1)}`] = composeFilter.value
+    }
+    state.composeSelected = []
+    state.paper = null
+    render()
+    return
+  }
+  if (event.target.matches('[data-compose-card]')) {
+    const path = event.target.value
+    if (event.target.checked) {
+      if (!state.composeSelected.includes(path)) state.composeSelected.push(path)
+    } else {
+      state.composeSelected = state.composeSelected.filter(item => item !== path)
+    }
+    updateComposeSelection()
+    return
+  }
+  if (event.target.matches('[data-compose-purpose]')) {
+    state.composePurpose = event.target.value
+    state.paper = null
+    renderComposePaper()
+    return
+  }
+  if (event.target.matches('[data-compose-answer-mode]')) {
+    state.composeAnswerMode = event.target.value
+    state.paper = null
+    renderComposePaper()
+    return
+  }
   const select = event.target.closest('[data-page-size]')
   if (!select) return
   const size = Number(select.value)
@@ -837,6 +1038,26 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  if (event.target.closest('[data-compose-select-all]')) {
+    const student = composeStudentData()
+    const candidates = composeCandidates(student)
+    state.composeSelected = [...new Set([...state.composeSelected, ...candidates.map(card => card.relPath)])]
+    updateComposeSelection()
+    return
+  }
+  if (event.target.closest('[data-compose-clear]')) {
+    state.composeSelected = []
+    updateComposeSelection()
+    return
+  }
+  if (event.target.closest('[data-compose-generate]')) {
+    generatePaper()
+    return
+  }
+  if (event.target.closest('[data-compose-print]')) {
+    if (state.paper) window.print()
+    return
+  }
   const card = event.target.closest('[data-card]')
   if (card) { openCard(card.dataset.card); return }
   const studentPageButton = event.target.closest('[data-student-page]')
@@ -913,3 +1134,4 @@ window.addEventListener('keydown', event => {
 })
 
 loadDashboard()
+
