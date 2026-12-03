@@ -1,0 +1,12 @@
+# This repository tracks only the two deliverables.
+/*
+!/.gitignore
+!/cuoti-system/
+!/cuoti-system/**
+!/cuoti-web/
+!/cuoti-web/**
+__pycache__/
+*.pyc
+*.zip
+.DS_Store
+Thumbs.db

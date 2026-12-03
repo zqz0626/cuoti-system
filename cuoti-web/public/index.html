@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>错题系统</title>
+  <script>
+    try {
+      const saved = localStorage.getItem('cuoti-theme-v2');
+      document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="cuoti-shell">
+    <aside class="cuoti-sidebar">
+      <button class="cuoti-brand" type="button" data-view="overview" aria-label="回到总览">
+        <span class="cuoti-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Z"/>
+            <path d="M8.5 4.5V20" stroke-width="1.2"/>
+            <path d="M12 15.5v3M15 12.5v6M18 14v4.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="cuoti-brand-text">
+          <span class="cuoti-brand-eyebrow">LOCAL / MISTAKE SYSTEM</span>
+          <strong>错题系统</strong>
+        </span>
+      </button>
+
+      <nav class="cuoti-side-nav" aria-label="页面导航">
+        <button class="cuoti-side-link" type="button" data-view="students">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.3 2.5-5.2 5.5-5.2s5 1.9 5.5 5.2"/><path d="M15 5.5a3 3 0 0 1 0 5.8M16.5 14.5c2.6.3 4.2 1.9 4.5 4.5"/></svg>
+          <span>学生</span>
+        </button>
+        <button class="cuoti-side-link" type="button" data-view="recent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v5l3.2 2"/></svg>
+          <span>错题</span>
+        </button>
+      </nav>
+
+      <div class="cuoti-side-meta">
+        <span>数据目录</span>
+        <code id="root-label">本地错题系统 · 只读</code>
+      </div>
+    </aside>
+
+    <div class="cuoti-main">
+      <header class="cuoti-topbar">
+        <div class="cuoti-page-heading">
+          <h1 id="view-title">总览</h1>
+          <p>初中数学错题分析 · 只读</p>
+        </div>
+        <div class="cuoti-head-actions">
+          <div class="cuoti-topbar-search" id="page-search-slot" hidden></div>
+          <button class="cuoti-btn cuoti-theme" id="theme-toggle" type="button" aria-label="切换明暗">
+            <span class="cuoti-theme-icon" id="theme-icon" aria-hidden="true"></span>
+            <span id="theme-label">浅色</span>
+          </button>
+          <span class="cuoti-badge">只读 · 本地文件</span>
+          <button class="cuoti-btn" id="refresh" type="button">刷新</button>
+          <button class="cuoti-btn" id="help-button" type="button">帮助</button>
+        </div>
+      </header>
+
+      <main id="content"></main>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="lightbox-root"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
