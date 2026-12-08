@@ -770,13 +770,14 @@ function composeBasketHtml(student) {
 }
 
 function questionSignature(item) {
-  if (item.kind === 'similar') return `similar:${String(item.question || '').replace(/\s+/g, '').slice(0, 80)}`
-  return `wrong:${item.topic || ''}|${item.point || ''}|${item.date || ''}`
+  const student = item.studentName || item.student || ''
+  if (item.kind === 'similar') return `similar:${student}:${String(item.question || '').replace(/\s+/g, '').slice(0, 80)}`
+  return `wrong:${student}:${item.topic || ''}|${item.point || ''}|${item.date || ''}`
 }
 
 function recommendCompose() {
-  const student = composeStudentData()
-  if (!student) return
+  const student = state.composeStudent === 'all' ? null : composeStudentData()
+  if (state.composeStudent !== 'all' && !student) return
   const candidates = composeCandidates(student)
   const seen = new Set()
   const pool = []
