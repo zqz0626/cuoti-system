@@ -66,7 +66,7 @@ const state = {
   errorFilter: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
-  composeStudent: '',
+  composeStudent: 'all',
   composeKind: 'all',
   composeTopic: 'all',
   composeCause: 'all',

@@ -679,28 +679,28 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 11px 0 8px; }
 .cuoti-compose-tools .cuoti-btn { height: 27px; padding: 0 8px; font-size: 10px; }
 .cuoti-compose-tools span { margin-left: auto; color: var(--cuoti-muted); font-size: 10px; }
-.cuoti-compose-basket { flex: none; max-height: 146px; overflow: auto; margin: 5px 0 8px; padding: 7px 8px; border: 1px solid var(--cuoti-border); border-radius: 8px; background: var(--cuoti-surface-2); }
+.cuoti-compose-basket { flex: none; max-height: 146px; overflow-y: auto; overflow-x: hidden; margin: 5px 0 8px; padding: 7px 8px; border: 1px solid var(--cuoti-border); border-radius: 8px; background: var(--cuoti-surface-2); }
 .cuoti-compose-basket-head { display: flex; justify-content: space-between; margin-bottom: 5px; color: var(--cuoti-muted); font-size: 9px; }
 .cuoti-compose-basket-head b { color: var(--cuoti-text); }
 .cuoti-compose-basket-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; border-top: 1px solid var(--cuoti-border); }
 .cuoti-compose-basket-row:first-of-type { border-top: 0; }
 .cuoti-compose-basket-index { flex: none; width: 16px; color: var(--cuoti-muted); font-size: 9px; text-align: center; }
-.cuoti-compose-basket-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
+.cuoti-compose-basket-label { display: block; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
 .cuoti-compose-basket-row button { flex: none; width: 19px; height: 19px; padding: 0; border: 1px solid var(--cuoti-border); border-radius: 4px; color: var(--cuoti-muted); background: var(--cuoti-surface); font-size: 10px; cursor: pointer; }
 .cuoti-compose-basket-row button:disabled { opacity: .3; cursor: not-allowed; }
-.cuoti-compose-list { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 3px; padding-right: 2px; }
-.cuoti-compose-item { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.cuoti-compose-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; gap: 3px; padding-right: 2px; }
+.cuoti-compose-item { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .cuoti-compose-item:hover { background: var(--cuoti-surface-2); }
 .cuoti-compose-item:has(input:checked) { background: var(--cuoti-surface-2); border-color: var(--cuoti-border); }
 .cuoti-compose-item input { accent-color: var(--cuoti-accent); }
 .cuoti-compose-order { flex: none; width: 15px; color: var(--cuoti-accent); font-size: 9px; text-align: center; font-variant-numeric: tabular-nums; }
 .cuoti-compose-date { flex: none; color: var(--cuoti-muted); font-family: Consolas, monospace; font-size: 9px; }
 .cuoti-compose-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.cuoti-compose-item-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cuoti-compose-item-main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
 .cuoti-compose-kind { display: inline-flex; align-items: center; margin-right: 4px; padding: 1px 4px; border-radius: 4px; color: var(--cuoti-muted); background: var(--cuoti-surface); font-size: 8px; font-weight: 500; }
 .cuoti-compose-kind[data-kind="similar"] { color: var(--cuoti-accent); border: 1px solid var(--cuoti-border); }
-.cuoti-compose-item-main b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
-.cuoti-compose-item-main small { margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--cuoti-muted); font-size: 9px; }
+.cuoti-compose-item-main b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.cuoti-compose-item-main small { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--cuoti-muted); font-size: 9px; }
 .cuoti-compose-count { flex: none; color: var(--cuoti-muted); font-size: 9px; white-space: nowrap; }
 .cuoti-compose-toolbar { flex: none; display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface); }
 .cuoti-compose-toolbar label { min-width: 100px; }
