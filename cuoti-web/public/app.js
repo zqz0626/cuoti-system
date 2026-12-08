@@ -699,7 +699,7 @@ function paperHtml() {
       <div class="cuoti-md">${markdown(paperQuestionBody(item.body), item.dir)}</div>
       <div class="cuoti-paper-redo"><span>重做区</span></div>
       <div class="cuoti-paper-result">重做结果：□ 对　□ 错　　错因：________________</div>
-      <div class="cuoti-paper-source">来源：${esc(item.relPath)}</div>
+      <div class="cuoti-paper-source">来源：${esc([item.meta.date, item.meta.student, item.meta.topic].filter(Boolean).join(' · '))}</div>
     </section>`).join('')}
     ${answers ? `<section class="cuoti-paper-answers"><h2>答案与提示</h2>${paper.items.map((item, index) => `<div class="cuoti-paper-answer"><h3>第 ${index + 1} 题</h3><div class="cuoti-md">${markdown(paperAnswerBody(item.body, state.composeAnswerMode), item.dir)}</div></div>`).join('')}</section>` : ''}
   </article>${paperResultHtml()}`
@@ -971,7 +971,7 @@ async function paperExportHtml() {
   const article = match ? match[0] : full
   const css = await fetch('/styles.css', { cache: 'no-store' }).then(response => response.text())
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="utf-8">
   <base href="${location.origin}/">

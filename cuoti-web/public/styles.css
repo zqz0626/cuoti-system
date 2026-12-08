@@ -811,10 +811,11 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
   @page {
     size: A4 portrait;
     margin: 17mm 16mm 18mm;
+    background: #fff;
     @top-left { content: "错题重组卷"; color: #64748b; font-size: 8pt; }
     @bottom-right { content: "第 " counter(page) " 页 / 共 " counter(pages) " 页"; color: #64748b; font-size: 8pt; }
   }
-  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; color-scheme: light !important; }
   body { margin: 0 !important; }
   .cuoti-sidebar, .cuoti-topbar, .cuoti-compose-config, .cuoti-compose-toolbar, .cuoti-pager-row, .cuoti-compose-empty, .cuoti-paper-history, .cuoti-paper-result-panel, .cuoti-compose-status { display: none !important; }
   .cuoti-shell, .cuoti-main, #content, .cuoti-compose, .cuoti-compose-main, .cuoti-compose-paper { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: #fff !important; }
