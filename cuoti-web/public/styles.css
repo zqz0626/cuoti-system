@@ -676,6 +676,15 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 11px 0 8px; }
 .cuoti-compose-tools .cuoti-btn { height: 27px; padding: 0 8px; font-size: 10px; }
 .cuoti-compose-tools span { margin-left: auto; color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-compose-basket { flex: none; max-height: 146px; overflow: auto; margin: 5px 0 8px; padding: 7px 8px; border: 1px solid var(--cuoti-border); border-radius: 8px; background: var(--cuoti-surface-2); }
+.cuoti-compose-basket-head { display: flex; justify-content: space-between; margin-bottom: 5px; color: var(--cuoti-muted); font-size: 9px; }
+.cuoti-compose-basket-head b { color: var(--cuoti-text); }
+.cuoti-compose-basket-row { display: flex; align-items: center; gap: 4px; padding: 3px 0; border-top: 1px solid var(--cuoti-border); }
+.cuoti-compose-basket-row:first-of-type { border-top: 0; }
+.cuoti-compose-basket-index { flex: none; width: 16px; color: var(--cuoti-muted); font-size: 9px; text-align: center; }
+.cuoti-compose-basket-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
+.cuoti-compose-basket-row button { flex: none; width: 19px; height: 19px; padding: 0; border: 1px solid var(--cuoti-border); border-radius: 4px; color: var(--cuoti-muted); background: var(--cuoti-surface); font-size: 10px; cursor: pointer; }
+.cuoti-compose-basket-row button:disabled { opacity: .3; cursor: not-allowed; }
 .cuoti-compose-list { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 3px; padding-right: 2px; }
 .cuoti-compose-item { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .cuoti-compose-item:hover { background: var(--cuoti-surface-2); }
@@ -694,6 +703,28 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-toolbar label { min-width: 100px; }
 .cuoti-compose-toolbar .cuoti-btn { height: 30px; font-size: 10px; }
 .cuoti-compose-paper { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
+.cuoti-compose-status { flex: none; margin: -4px 0 9px; padding: 7px 10px; border-radius: 7px; color: var(--cuoti-muted); background: var(--cuoti-surface-2); font-size: 10px; }
+.cuoti-compose-status[data-error="true"] { color: var(--cuoti-red); }
+.cuoti-paper-history { max-width: 920px; margin: 0 auto 12px; padding: 12px 14px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); }
+.cuoti-paper-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+.cuoti-paper-history-head .cuoti-btn { height: 25px; font-size: 10px; }
+.cuoti-paper-history-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--cuoti-border); }
+.cuoti-paper-history-row > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cuoti-paper-history-row b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.cuoti-paper-history-row span { color: var(--cuoti-muted); font-size: 9px; }
+.cuoti-paper-history-row .cuoti-btn { flex: none; height: 25px; font-size: 10px; }
+.cuoti-paper-result-panel { max-width: 920px; margin: 12px auto 0; padding: 14px 16px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); }
+.cuoti-result-panel-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-result-panel-head b { color: var(--cuoti-text); font-size: 12px; }
+.cuoti-result-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--cuoti-border); color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-result-row > span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--cuoti-text); }
+.cuoti-result-row label { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.cuoti-result-row input { accent-color: var(--cuoti-accent); }
+.cuoti-result-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cuoti-result-actions .cuoti-btn { height: 28px; font-size: 10px; }
+.cuoti-result-error { color: var(--cuoti-red); font-size: 10px; }
+.cuoti-paper-result-panel > b { font-size: 11px; }
+.cuoti-paper-result-panel > span { display: block; margin-top: 4px; color: var(--cuoti-muted); font-size: 10px; }
 .cuoti-compose-empty { flex: 1; min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--cuoti-border); border-radius: 12px; color: var(--cuoti-muted); text-align: center; }
 .cuoti-compose-empty b { color: var(--cuoti-text); font-size: 14px; }
 .cuoti-compose-empty span { font-size: 11px; }
@@ -770,10 +801,15 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 }
 
 @media print {
-  @page { size: A4 portrait; margin: 17mm 16mm 18mm; }
+  @page {
+    size: A4 portrait;
+    margin: 17mm 16mm 18mm;
+    @top-left { content: "错题重组卷"; color: #64748b; font-size: 8pt; }
+    @bottom-right { content: "第 " counter(page) " 页 / 共 " counter(pages) " 页"; color: #64748b; font-size: 8pt; }
+  }
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
   body { margin: 0 !important; }
-  .cuoti-sidebar, .cuoti-topbar, .cuoti-compose-config, .cuoti-compose-toolbar, .cuoti-pager-row, .cuoti-compose-empty { display: none !important; }
+  .cuoti-sidebar, .cuoti-topbar, .cuoti-compose-config, .cuoti-compose-toolbar, .cuoti-pager-row, .cuoti-compose-empty, .cuoti-paper-history, .cuoti-paper-result-panel, .cuoti-compose-status { display: none !important; }
   .cuoti-shell, .cuoti-main, #content, .cuoti-compose, .cuoti-compose-main, .cuoti-compose-paper { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: #fff !important; }
   #content[data-view="compose"] { display: block !important; }
   .cuoti-paper-sheet { position: static !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; box-shadow: none !important; }

@@ -57,7 +57,7 @@ function bodyAfterFrontmatter(text) {
 
 function readText(file) {
   try {
-    return fs.readFileSync(file, 'utf8')
+    return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
   } catch {
     return ''
   }
@@ -278,12 +278,8 @@ function readStudentCards(root, student) {
     for (const file of fs.readdirSync(dayDir, { withFileTypes: true })) {
       if (!file.isFile() || !file.name.endsWith('.md')) continue
       const full = path.join(dayDir, file.name)
-      let text
-      try {
-        text = fs.readFileSync(full, 'utf8')
-      } catch {
-        continue
-      }
+      const text = readText(full)
+      if (!text) continue
       const meta = parseFrontmatter(text)
       if (meta.type === 'similar') continue
       if (!meta.topic_id) continue
