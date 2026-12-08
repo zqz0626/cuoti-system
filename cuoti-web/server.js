@@ -1,6 +1,8 @@
 import http from 'node:http'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
@@ -30,7 +32,7 @@ function readBody(req) {
     const chunks = []
     req.on('data', chunk => {
       size += chunk.length
-      if (size > 2 * 1024 * 1024) {
+      if (size > 8 * 1024 * 1024) {
         reject(new Error('请求内容太大'))
         req.destroy()
         return
@@ -69,6 +71,71 @@ function serveStatic(res, pathname) {
   }
   res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' })
   fs.createReadStream(file).pipe(res)
+}
+
+function edgePath() {
+  const candidates = [
+    process.env.CUOTI_EDGE,
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  ].filter(Boolean)
+  return candidates.find(file => fs.existsSync(file)) || ''
+}
+
+function printPdf(html, filename) {
+  return new Promise((resolve, reject) => {
+    const edge = edgePath()
+    if (!edge) {
+      reject(new Error('找不到 Edge，无法导出 PDF'))
+      return
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuoti-pdf-'))
+    const source = path.join(dir, 'paper.html')
+    const target = path.join(dir, 'paper.pdf')
+    const profile = path.join(dir, 'profile')
+    fs.writeFileSync(source, html, 'utf8')
+    const args = [
+      '--headless=new',
+      '--disable-gpu',
+      '--disable-extensions',
+      '--no-first-run',
+      '--no-default-browser-check',
+      `--user-data-dir=${profile}`,
+      '--no-pdf-header-footer',
+      '--run-all-compositor-stages-before-draw',
+      '--virtual-time-budget=5000',
+      `--print-to-pdf=${target}`,
+      `file:///${source.replace(/\\/g, '/')}`,
+    ]
+    const child = spawn(edge, args, { windowsHide: true, stdio: 'ignore' })
+    let settled = false
+    const finish = (error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        if (error) reject(error)
+        else {
+          const data = fs.readFileSync(target)
+          if (data.subarray(0, 5).toString() !== '%PDF-') throw new Error('Edge 没有生成有效 PDF')
+          resolve(data)
+        }
+      } catch (err) {
+        reject(err)
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const timer = setTimeout(() => {
+      child.kill()
+      finish(new Error('导出 PDF 超时'))
+    }, 30000)
+    child.on('error', finish)
+    child.on('exit', code => {
+      if (code !== 0) finish(new Error(`Edge 导出失败（${code}）`))
+      else finish()
+    })
+  })
 }
 
 const server = http.createServer(async (req, res) => {
@@ -117,6 +184,22 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, { 'content-type': asset.mime, 'cache-control': 'no-store' })
       fs.createReadStream(asset.file).pipe(res)
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/export/pdf') {
+      const payload = await readBody(req)
+      if (!payload.html || typeof payload.html !== 'string') {
+        json(res, 400, { ok: false, error: '缺少试卷内容' })
+        return
+      }
+      const pdf = await printPdf(payload.html, payload.filename || '错题重组卷.pdf')
+      const name = String(payload.filename || '错题重组卷.pdf').replace(/[\\/:*?"<>|]/g, '_').replace(/\.pdf$/i, '')
+      res.writeHead(200, {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename="${encodeURIComponent(name)}.pdf"; filename*=UTF-8''${encodeURIComponent(name)}.pdf`,
+        'cache-control': 'no-store',
+      })
+      res.end(pdf)
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/paper') {

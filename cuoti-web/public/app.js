@@ -77,6 +77,7 @@ const state = {
   paper: null,
   paperLoading: false,
   paperSaving: false,
+  paperExporting: false,
   paperSaveError: '',
   paperHistoryOpen: false,
   paperHistory: [],
@@ -715,8 +716,11 @@ function renderComposePaper() {
     save.disabled = !state.paper || Boolean(state.paper.error) || Boolean(state.paper.savedPath) || state.paperSaving
     save.textContent = state.paperSaving ? '保存中…' : state.paper?.savedPath ? '已保存' : '保存试卷'
   }
-  const print = document.querySelector('[data-compose-print]')
-  if (print) print.disabled = !state.paper || Boolean(state.paper.error) || state.paperLoading
+  const exportButton = document.querySelector('[data-compose-export]')
+  if (exportButton) {
+    exportButton.disabled = !state.paper || Boolean(state.paper.error) || state.paperLoading || state.paperExporting
+    exportButton.textContent = state.paperExporting ? '导出中…' : '导出 PDF'
+  }
 }
 
 let composePreviewTimer = null
@@ -961,6 +965,78 @@ async function saveComposePaper() {
   }
 }
 
+async function paperExportHtml() {
+  const full = paperHtml()
+  const match = /<article class="cuoti-paper-sheet">[\s\S]*<\/article>/.exec(full)
+  const article = match ? match[0] : full
+  const css = await fetch('/styles.css', { cache: 'no-store' }).then(response => response.text())
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <base href="${location.origin}/">
+  <title>${esc(state.paper?.studentName || '错题重组卷')} · 重组卷</title>
+  <style>${css}</style>
+</head>
+<body>${article}</body>
+</html>`
+}
+
+async function exportPaperPdf() {
+  if (!state.paper || state.paperExporting) return
+  const student = state.paper.studentName === '跨学生' ? '跨学生' : state.paper.studentName
+  const name = `${student}-${state.paper.hasSimilar ? '错题与同类题' : '错题'}重组卷-${new Date().toLocaleDateString('sv-SE')}.pdf`
+  let handle = null
+  if (typeof window.showSaveFilePicker === 'function') {
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'PDF 文件', accept: { 'application/pdf': ['.pdf'] } }],
+      })
+    } catch (error) {
+      if (error?.name === 'AbortError') return
+      state.paperSaveError = error.message || String(error)
+      renderComposePaper()
+      return
+    }
+  }
+  state.paperExporting = true
+  state.paperSaveError = ''
+  renderComposePaper()
+  try {
+    const html = await paperExportHtml()
+    const response = await fetch('/api/export/pdf', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ html, filename: name }),
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}))
+      throw new Error(body.error || `HTTP ${response.status}`)
+    }
+    const blob = await response.blob()
+    if (handle) {
+      const writable = await handle.createWritable()
+      await writable.write(blob)
+      await writable.close()
+    } else {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    }
+  } catch (error) {
+    state.paperSaveError = error.message || String(error)
+  } finally {
+    state.paperExporting = false
+    renderComposePaper()
+  }
+}
+
 async function submitPaperResults() {
   const paper = state.paper
   if (!paper?.savedPath || state.resultSubmitting) return
@@ -1010,7 +1086,7 @@ function composePageHtml() {
         <label>答案<select data-compose-answer-mode><option value="end"${state.composeAnswerMode === 'end' ? ' selected' : ''}>放最后</option><option value="hints"${state.composeAnswerMode === 'hints' ? ' selected' : ''}>只给提示</option><option value="none"${state.composeAnswerMode === 'none' ? ' selected' : ''}>不带答案</option></select></label>
         <button type="button" class="cuoti-btn" data-compose-save ${state.paper && !state.paper.savedPath && !state.paperSaving ? '' : 'disabled'}>${state.paperSaving ? '保存中…' : state.paper?.savedPath ? '已保存' : '保存试卷'}</button>
         <button type="button" class="cuoti-btn" data-compose-history>历史</button>
-        <button type="button" class="cuoti-btn" data-compose-print ${state.paper ? '' : 'disabled'}>打印 / PDF</button>
+        <button type="button" class="cuoti-btn" data-compose-export ${state.paper ? '' : 'disabled'}>导出 PDF</button>
       </div>
       ${state.paperSaveError ? `<div class="cuoti-compose-status" data-error="true">${esc(state.paperSaveError)}</div>` : ''}
       <div class="cuoti-compose-paper" id="compose-paper">${state.paperHistoryOpen ? paperHistoryHtml() : ''}${paperHtml()}</div>
@@ -1426,8 +1502,8 @@ content.addEventListener('click', event => {
     generatePaper()
     return
   }
-  if (event.target.closest('[data-compose-print]')) {
-    if (state.paper) window.print()
+  if (event.target.closest('[data-compose-export]')) {
+    exportPaperPdf()
     return
   }
   const card = event.target.closest('[data-card]')
