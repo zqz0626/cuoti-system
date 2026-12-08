@@ -747,6 +747,8 @@ function updateComposeSelection() {
     const index = state.composeSelected.indexOf(label.dataset.composeOrder)
     label.textContent = index >= 0 ? String(index + 1) : ''
   })
+  const basket = document.getElementById('compose-basket')
+  if (basket) basket.outerHTML = composeBasketHtml(composeStudentData())
   scheduleComposePreview()
 }
 
@@ -758,7 +760,7 @@ function selectedComposeItems(student = composeStudentData()) {
 function composeBasketHtml(student) {
   const items = selectedComposeItems(student)
   return `<div class="cuoti-compose-basket" id="compose-basket">
-    <div class="cuoti-compose-basket-head"><b>已选顺序</b><span>${items.length ? `${items.length} 道` : '还没有选题'}</span></div>
+    <div class="cuoti-compose-basket-head"><b>已选题目</b><span>${items.length ? `${items.length} 道` : '还没有选题'}</span></div>
     ${items.map((item, index) => `<div class="cuoti-compose-basket-row">
       <span class="cuoti-compose-basket-index">${index + 1}</span>
       <span class="cuoti-compose-basket-label">${state.composeStudent === 'all' && item.studentName ? `<span class="cuoti-compose-student">${esc(item.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${item.kind}">${item.kind === 'similar' ? '同类' : '错题'}</span>${esc(item.topic)}${item.point ? ` · ${esc(item.point)}` : ''}</span>
@@ -1015,6 +1017,7 @@ function composePageHtml() {
     </section>
     <aside class="cuoti-compose-config">
       <div class="cuoti-compose-title">筛选题目 <span>${candidates.length} 道 · 换筛选不影响已选</span></div>
+      ${composeBasketHtml(student)}
       <div class="cuoti-compose-filters">
         <label>学生<select data-compose-filter="student"><option value="all"${state.composeStudent === 'all' ? ' selected' : ''}>全部学生 · 同类型</option>${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student?.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
         <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类题</option></select></label>
