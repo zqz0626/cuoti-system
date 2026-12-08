@@ -67,8 +67,9 @@ function bumpReviewCount(root, rel) {
 export function savePaper(root, payload) {
   const student = safeStudent(payload?.student)
   if (!student) throw new Error('缺少学生')
-  const studentDir = path.join(root, student)
-  if (!fs.existsSync(studentDir) || !fs.statSync(studentDir).isDirectory()) throw new Error(`找不到学生目录：${student}`)
+  const scope = payload?.scope === 'all' ? 'all' : 'student'
+  const studentDir = scope === 'all' ? path.join(root, '_组卷', '跨学生') : path.join(root, student)
+  if (scope === 'student' && (!fs.existsSync(studentDir) || !fs.statSync(studentDir).isDirectory())) throw new Error(`找不到学生目录：${student}`)
   const date = DATE_RE.test(payload?.date || '') ? payload.date : today()
   const items = (Array.isArray(payload?.items) ? payload.items : [])
     .filter(item => item && item.id)
@@ -80,6 +81,10 @@ export function savePaper(root, payload) {
       topic: String(item.topic || ''),
       point: String(item.point || ''),
       date: String(item.date || ''),
+      student: String(item.student || ''),
+      question: String(item.question || ''),
+      answer: String(item.answer || ''),
+      similarity: String(item.similarity || ''),
     }))
   if (!items.length) throw new Error('没有选中的题目')
   const dayDir = path.join(studentDir, date)
@@ -93,9 +98,10 @@ export function savePaper(root, payload) {
   }
   const manifest = {
     version: 1,
+    scope,
     student,
     date,
-    title: String(payload.title || `${student} · 重组卷`),
+    title: String(payload.title || (scope === 'all' ? '跨学生 · 同类型重组卷' : `${student} · 重组卷`)),
     purpose: String(payload.purpose || '复习'),
     answerMode: String(payload.answerMode || 'end'),
     createdAt: new Date().toISOString(),
@@ -118,12 +124,11 @@ export function savePaper(root, payload) {
 export function listPapers(root) {
   const papers = []
   if (!fs.existsSync(root)) return papers
-  for (const student of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!student.isDirectory()) continue
-    const studentDir = path.join(root, student.name)
-    for (const day of fs.readdirSync(studentDir, { withFileTypes: true })) {
+  const scan = baseDir => {
+    if (!fs.existsSync(baseDir)) return
+    for (const day of fs.readdirSync(baseDir, { withFileTypes: true })) {
       if (!day.isDirectory() || !DATE_RE.test(day.name)) continue
-      const dayDir = path.join(studentDir, day.name)
+      const dayDir = path.join(baseDir, day.name)
       for (const file of fs.readdirSync(dayDir, { withFileTypes: true })) {
         if (!file.isFile() || !file.name.startsWith('重组卷_') || !file.name.endsWith('.json')) continue
         try {
@@ -133,6 +138,14 @@ export function listPapers(root) {
         } catch {}
       }
     }
+  }
+  for (const student of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!student.isDirectory()) continue
+    if (student.name === '_组卷') {
+      scan(path.join(root, '_组卷', '跨学生'))
+      continue
+    }
+    scan(path.join(root, student.name))
   }
   return papers.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 80)
 }

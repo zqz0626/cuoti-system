@@ -66,6 +66,7 @@ const state = {
   errorFilter: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
+  composeScope: 'student',
   composeStudent: '',
   composeKind: 'all',
   composeTopic: 'all',
@@ -619,6 +620,7 @@ function renderErrorsResults() {
 }
 
 function composeStudentData() {
+  if (state.composeScope === 'all') return null
   if (!state.composeStudent || !state.data.students.some(student => student.name === state.composeStudent)) {
     state.composeStudent = state.data.students[0]?.name || ''
   }
@@ -626,9 +628,11 @@ function composeStudentData() {
 }
 
 function composeAll(student) {
-  const wrong = (student?.cards || []).map(card => ({ ...card, kind: 'wrong', composeId: card.relPath }))
-  const similar = (student?.similar || []).map(card => ({ ...card, kind: 'similar', composeId: card.id }))
-  return [...wrong, ...similar]
+  const students = student ? [student] : state.data.students
+  return students.flatMap(item => [
+    ...(item.cards || []).map(card => ({ ...card, kind: 'wrong', composeId: card.relPath, studentName: card.student || item.name, studentGrade: card.studentGrade || item.grade })),
+    ...(item.similar || []).map(card => ({ ...card, kind: 'similar', composeId: card.id, studentName: card.student || item.name, studentGrade: card.grade || item.grade })),
+  ])
 }
 
 function composeCandidates(student) {
@@ -681,16 +685,17 @@ function paperHtml() {
   if (state.paper.error) return `<div class="cuoti-error">${esc(state.paper.error)}</div>`
   const paper = state.paper
   const answers = state.composeAnswerMode !== 'none'
+  const cross = paper.scope === 'all'
   return `<article class="cuoti-paper-sheet">
     <header class="cuoti-paper-head">
       <div class="cuoti-paper-kicker">初中数学 · MISTAKE REVIEW PAPER</div>
-      <h1>${esc(paper.studentName)} · ${paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}</h1>
+      <h1>${cross ? '跨学生 · 同类型错题重组卷' : `${esc(paper.studentName)} · ${paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}`}</h1>
       <div class="cuoti-paper-meta">用途：${esc(state.composePurpose)}　·　题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
-      <div class="cuoti-paper-studentline">姓名：${esc(paper.studentName)}　　日期：________________　　得分：________</div>
+      <div class="cuoti-paper-studentline">姓名：${cross ? '________________' : esc(paper.studentName)}　　日期：________________　　得分：________</div>
       <p class="cuoti-paper-instruction">先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
     </header>
     ${paper.items.map((item, index) => `<section class="cuoti-paper-question">
-      <div class="cuoti-paper-qtitle"><span>第 ${index + 1} 题</span><small>${esc(item.meta.topic || '')}${item.meta.point ? ' · ' + esc(item.meta.point) : ''}　${esc(item.meta.difficulty || '')}</small></div>
+      <div class="cuoti-paper-qtitle"><span>第 ${index + 1} 题</span><small>${cross && item.meta.student ? `${esc(item.meta.student)} · ` : ''}${esc(item.meta.topic || '')}${item.meta.point ? ' · ' + esc(item.meta.point) : ''}　${esc(item.meta.difficulty || '')}</small></div>
       <div class="cuoti-md">${markdown(paperQuestionBody(item.body), item.dir)}</div>
       <div class="cuoti-paper-redo"><span>重做区</span></div>
       <div class="cuoti-paper-result">重做结果：□ 对　□ 错　　错因：________________</div>
@@ -737,7 +742,7 @@ function composeBasketHtml(student) {
     <div class="cuoti-compose-basket-head"><b>已选顺序</b><span>${items.length ? `${items.length} 道` : '还没有选题'}</span></div>
     ${items.map((item, index) => `<div class="cuoti-compose-basket-row">
       <span class="cuoti-compose-basket-index">${index + 1}</span>
-      <span class="cuoti-compose-basket-label"><span class="cuoti-compose-kind" data-kind="${item.kind}">${item.kind === 'similar' ? '同类' : '错题'}</span>${esc(item.topic)}${item.point ? ` · ${esc(item.point)}` : ''}</span>
+      <span class="cuoti-compose-basket-label">${state.composeScope === 'all' && item.studentName ? `<span class="cuoti-compose-student">${esc(item.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${item.kind}">${item.kind === 'similar' ? '同类' : '错题'}</span>${esc(item.topic)}${item.point ? ` · ${esc(item.point)}` : ''}</span>
       <button type="button" data-compose-move="up" data-compose-id="${esc(item.composeId)}" ${index === 0 ? 'disabled' : ''} aria-label="上移">↑</button>
       <button type="button" data-compose-move="down" data-compose-id="${esc(item.composeId)}" ${index === items.length - 1 ? 'disabled' : ''} aria-label="下移">↓</button>
       <button type="button" data-compose-remove="${esc(item.composeId)}" aria-label="移除">×</button>
@@ -826,9 +831,10 @@ async function loadPaperHistory() {
   }
 }
 
-function loadHistoryPaper(path) {
+async function loadHistoryPaper(path) {
   const paper = (state.paperHistory || []).find(item => item.path === path)
   if (!paper) return
+  state.composeScope = paper.scope === 'all' ? 'all' : 'student'
   state.composeStudent = paper.student || state.composeStudent
   state.composePurpose = paper.purpose || '复习'
   state.composeAnswerMode = paper.answerMode || 'end'
@@ -838,7 +844,55 @@ function loadHistoryPaper(path) {
   state.composeStatus = 'all'
   state.paper = null
   state.paperHistoryOpen = false
+  state.paperLoading = true
   render()
+  try {
+    const items = await Promise.all((paper.items || []).map(async saved => {
+      if (saved.kind === 'similar') {
+        const dir = String(saved.file || '').split('/').slice(0, -1).join('/')
+        const body = `## 原题\n\n${saved.question || saved.label || ''}\n\n${saved.answer ? `## 解题过程\n\n${saved.answer}` : ''}${saved.similarity ? `\n\n## 总结\n\n- 相似点：${saved.similarity}` : ''}`
+        return {
+          kind: 'similar',
+          composeId: saved.id,
+          relPath: saved.file,
+          dir,
+          body,
+          meta: {
+            student: saved.student || '',
+            grade: '',
+            date: saved.date,
+            topic: saved.topic,
+            point: saved.point,
+            cause: '',
+            difficulty: '',
+            status: '候选',
+            review_count: 0,
+            source: '',
+            type: 'similar',
+          },
+        }
+      }
+      const response = await fetch(`/api/card?path=${encodeURIComponent(saved.file)}`, { cache: 'no-store' })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`)
+      return { ...result.data, kind: 'wrong', composeId: saved.id }
+    }))
+    state.paper = {
+      studentName: paper.student || '跨学生',
+      scope: paper.scope === 'all' ? 'all' : 'student',
+      items,
+      hasSimilar: items.some(item => item.kind === 'similar'),
+      generatedAt: new Date(paper.createdAt || Date.now()).toLocaleDateString('zh-CN'),
+      savedPath: paper.path,
+      completedAt: paper.completedAt || '',
+      results: paper.results || [],
+    }
+  } catch (error) {
+    state.paper = { error: error.message || String(error), items: [] }
+  } finally {
+    state.paperLoading = false
+    render()
+  }
 }
 
 async function saveComposePaper() {
@@ -851,19 +905,23 @@ async function saveComposePaper() {
       id: item.composeId,
       file: item.relPath,
       kind: item.kind,
-      label: `${item.meta?.topic || ''}${item.meta?.point ? ` · ${item.meta.point}` : ''} · ${item.meta?.date || ''}`,
+      label: `${item.meta?.student ? `${item.meta.student} · ` : ''}${item.meta?.topic || ''}${item.meta?.point ? ` · ${item.meta.point}` : ''} · ${item.meta?.date || ''}`,
       topic: item.meta?.topic || '',
       point: item.meta?.point || '',
       date: item.meta?.date || '',
+      student: item.meta?.student || '',
+      question: item.kind === 'similar' ? paperQuestionBody(item.body) : '',
+      answer: item.kind === 'similar' ? paperAnswerBody(item.body, 'end') : '',
     }))
     const response = await fetch('/api/paper', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        scope: state.paper.scope || 'student',
         student: state.paper.studentName,
         purpose: state.composePurpose,
         answerMode: state.composeAnswerMode,
-        title: `${state.paper.studentName} · ${state.paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}`,
+        title: state.paper.scope === 'all' ? '跨学生 · 同类型错题重组卷' : `${state.paper.studentName} · ${state.paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}`,
         items,
       }),
     })
@@ -917,26 +975,27 @@ async function submitPaperResults() {
 }
 
 function composePageHtml() {
-  const student = composeStudentData()
-  if (!student) return '<div class="cuoti-empty-mini">还没有学生，先建库。</div>'
+  const student = state.composeScope === 'all' ? null : composeStudentData()
+  if (state.composeScope === 'student' && !student) return '<div class="cuoti-empty-mini">还没有学生，先建库。</div>'
   const allCards = composeAll(student)
   const candidates = composeCandidates(student)
   const selected = state.composeSelected.length
   return `<div class="cuoti-compose">
     <aside class="cuoti-compose-config">
       <div class="cuoti-compose-title">组卷设置</div>
-      <label class="cuoti-compose-field">学生
-        <select data-compose-filter="student">${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select>
-      </label>
       <div class="cuoti-compose-filters">
+        <label>范围<select data-compose-filter="scope"><option value="student"${state.composeScope === 'student' ? ' selected' : ''}>按学生</option><option value="all"${state.composeScope === 'all' ? ' selected' : ''}>跨学生 · 同类型</option></select></label>
         <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类题</option></select></label>
         <label>专题<select data-compose-filter="topic"><option value="all">全部专题</option>${composeOptions(allCards, 'topic').map(topic => `<option value="${esc(topic)}"${state.composeTopic === topic ? ' selected' : ''}>${esc(topic)}</option>`).join('')}</select></label>
         <label>错因<select data-compose-filter="cause"><option value="all">全部错因</option>${composeOptions(allCards, 'cause').map(cause => `<option value="${esc(cause)}"${state.composeCause === cause ? ' selected' : ''}>${esc(cause)}</option>`).join('')}</select></label>
         <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(allCards, 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
       </div>
+      ${state.composeScope === 'student' ? `<label class="cuoti-compose-field">学生
+        <select data-compose-filter="student">${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select>
+      </label>` : `<div class="cuoti-compose-scope-note">全部学生 · 按专题/错因挑同类型题</div>`}
       <div class="cuoti-compose-tools"><button type="button" class="cuoti-btn" data-compose-recommend>智能推荐</button><button type="button" class="cuoti-btn" data-compose-select-all>全选</button><button type="button" class="cuoti-btn" data-compose-clear>清空</button><span id="compose-selected-count">已选 ${selected} 道</span></div>
       ${composeBasketHtml(student)}
-      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-date">${esc(card.date.slice(5))}</span><span class="cuoti-compose-item-main"><b><span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
+      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-date">${esc(card.date.slice(5))}</span><span class="cuoti-compose-item-main"><b>${state.composeScope === 'all' && card.studentName ? `<span class="cuoti-compose-student">${esc(card.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
     </aside>
     <section class="cuoti-compose-main">
       <div class="cuoti-compose-toolbar">
@@ -955,7 +1014,7 @@ function composePageHtml() {
 
 async function generatePaper() {
   const student = composeStudentData()
-  if (!student) return
+  if (state.composeScope === 'student' && !student) return
   const selected = composeAll(student).filter(item => state.composeSelected.includes(item.composeId))
   if (!selected.length) return
   state.paperLoading = true
@@ -993,7 +1052,8 @@ async function generatePaper() {
       return { ...result.data, kind: 'wrong', composeId: item.composeId }
     }))
     state.paper = {
-      studentName: student.name,
+      studentName: student?.name || '跨学生',
+      scope: state.composeScope,
       items,
       hasSimilar: items.some(item => item.kind === 'similar'),
       generatedAt: new Date().toLocaleDateString('zh-CN'),
@@ -1227,6 +1287,13 @@ content.addEventListener('change', event => {
       state.composeTopic = 'all'
       state.composeCause = 'all'
       state.composeStatus = 'all'
+    } else if (key === 'scope') {
+      state.composeScope = composeFilter.value
+      state.composeSelected = []
+      state.composeTopic = 'all'
+      state.composeCause = 'all'
+      state.composeStatus = 'all'
+      state.composeKind = 'all'
     } else {
       state[`compose${key[0].toUpperCase()}${key.slice(1)}`] = composeFilter.value
     }

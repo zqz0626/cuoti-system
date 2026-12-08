@@ -672,6 +672,8 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-field, .cuoti-compose-filters label, .cuoti-compose-toolbar label { display: flex; flex-direction: column; gap: 5px; color: var(--cuoti-muted); font-size: 10px; }
 .cuoti-compose-field select, .cuoti-compose-filters select, .cuoti-compose-toolbar select { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--cuoti-border); border-radius: 7px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font-size: 11px; outline: none; }
 .cuoti-compose-field select:focus, .cuoti-compose-filters select:focus, .cuoti-compose-toolbar select:focus { border-color: var(--cuoti-accent); }
+.cuoti-compose-scope-note { margin-top: 9px; padding: 8px 9px; border-radius: 7px; color: var(--cuoti-muted); background: var(--cuoti-surface-2); font-size: 10px; }
+.cuoti-compose-student { margin-right: 4px; color: var(--cuoti-accent); font-size: 9px; font-weight: 600; }
 .cuoti-compose-filters { display: grid; gap: 8px; margin-top: 10px; }
 .cuoti-compose-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 11px 0 8px; }
 .cuoti-compose-tools .cuoti-btn { height: 27px; padding: 0 8px; font-size: 10px; }
