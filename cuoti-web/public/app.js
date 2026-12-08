@@ -676,10 +676,11 @@ function paperHtml() {
   const answers = state.composeAnswerMode !== 'none'
   return `<article class="cuoti-paper-sheet">
     <header class="cuoti-paper-head">
-      <div class="cuoti-paper-kicker">MISTAKE REVIEW PAPER</div>
+      <div class="cuoti-paper-kicker">初中数学 · MISTAKE REVIEW PAPER</div>
       <h1>${esc(paper.studentName)} · ${paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}</h1>
       <div class="cuoti-paper-meta">用途：${esc(state.composePurpose)}　·　题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
-      <p>先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
+      <div class="cuoti-paper-studentline">姓名：${esc(paper.studentName)}　　日期：________________　　得分：________</div>
+      <p class="cuoti-paper-instruction">先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
     </header>
     ${paper.items.map((item, index) => `<section class="cuoti-paper-question">
       <div class="cuoti-paper-qtitle"><span>第 ${index + 1} 题</span><small>${esc(item.meta.topic || '')}${item.meta.point ? ' · ' + esc(item.meta.point) : ''}　${esc(item.meta.difficulty || '')}</small></div>
