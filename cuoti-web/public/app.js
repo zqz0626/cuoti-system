@@ -1013,7 +1013,7 @@ function composePageHtml() {
       <div class="cuoti-compose-paper" id="compose-paper">${state.paperHistoryOpen ? paperHistoryHtml() : ''}${paperHtml()}</div>
     </section>
     <aside class="cuoti-compose-config">
-      <div class="cuoti-compose-title">筛选题目 <span>${candidates.length} 道</span></div>
+      <div class="cuoti-compose-title">筛选题目 <span>${candidates.length} 道 · 换筛选不影响已选</span></div>
       <div class="cuoti-compose-filters">
         <label>学生<select data-compose-filter="student"><option value="all"${state.composeStudent === 'all' ? ' selected' : ''}>全部学生 · 同类型</option>${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student?.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
         <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类题</option></select></label>
@@ -1028,9 +1028,7 @@ function composePageHtml() {
 }
 
 async function generatePaper() {
-  const student = composeStudentData()
-  if (state.composeStudent !== 'all' && !student) return
-  const selected = composeAll(student).filter(item => state.composeSelected.includes(item.composeId))
+  const selected = composeAll(null).filter(item => state.composeSelected.includes(item.composeId))
   if (!selected.length) return
   const request = ++composePreviewRequest
   state.paperLoading = true
@@ -1068,9 +1066,10 @@ async function generatePaper() {
       return { ...result.data, kind: 'wrong', composeId: item.composeId }
     }))
     if (request !== composePreviewRequest) return
+    const students = [...new Set(items.map(item => item.meta?.student).filter(Boolean))]
     state.paper = {
-      studentName: student?.name || '跨学生',
-      scope: state.composeStudent === 'all' ? 'all' : 'student',
+      studentName: students.length > 1 ? '跨学生' : (students[0] || '跨学生'),
+      scope: students.length > 1 ? 'all' : 'student',
       items,
       hasSimilar: items.some(item => item.kind === 'similar'),
       generatedAt: new Date().toLocaleDateString('zh-CN'),
@@ -1303,18 +1302,12 @@ content.addEventListener('change', event => {
     const key = composeFilter.dataset.composeFilter
     if (key === 'student') {
       state.composeStudent = composeFilter.value
-      state.composeSelected = []
       state.composeTopic = 'all'
       state.composeCause = 'all'
       state.composeStatus = 'all'
     } else {
       state[`compose${key[0].toUpperCase()}${key.slice(1)}`] = composeFilter.value
     }
-    state.composeSelected = []
-    state.paper = null
-    state.paperLoading = false
-    composePreviewRequest += 1
-    clearTimeout(composePreviewTimer)
     render()
     return
   }
