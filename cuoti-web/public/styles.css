@@ -86,6 +86,7 @@ button, input { font: inherit; }
 }
 #content { flex: 1; min-height: 0; overflow: auto; padding-bottom: 32px; }
 #content[data-view="students"], #content[data-view="recent"], #content[data-view="compose"], #content[data-view="help"] { display: flex; flex-direction: column; overflow: hidden; }
+#content[data-view="students"], #content[data-view="recent"] { overflow: auto; }
 .cuoti-page-heading h1 { margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -.02em; }
 .cuoti-page-heading p { margin: 4px 0 0; color: var(--cuoti-muted); font-size: 10px; }
 .cuoti-topbar-search { flex: 0 1 250px; min-width: 0; }
@@ -95,10 +96,10 @@ button, input { font: inherit; }
 .cuoti-page-summary { flex: none; margin-top: 14px; color: var(--cuoti-muted); font-size: 10px; text-align: right; }
 .cuoti-error-toolbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .cuoti-error-count { color: var(--cuoti-muted); font-size: 10px; }
-.cuoti-errors-page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.cuoti-errors-body { flex: 1; min-height: 0; overflow: hidden; display: flex; }
-.cuoti-errors-body .cuoti-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.cuoti-errors-body .cuoti-table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.cuoti-errors-page { width: 100%; flex: none; min-height: 0; display: flex; flex-direction: column; overflow: visible; }
+.cuoti-errors-body { width: 100%; flex: none; min-height: 0; overflow: visible; display: flex; }
+.cuoti-errors-body .cuoti-panel { width: 100%; flex: none; min-height: 0; display: flex; flex-direction: column; }
+.cuoti-errors-body .cuoti-table-wrap { width: 100%; flex: none; min-height: 0; overflow: visible; }
 .cuoti-errors-pager { flex: none; padding-top: 8px; }
 .cuoti-pager-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .cuoti-page-size { display: inline-flex; align-items: center; gap: 4px; color: var(--cuoti-muted); font-size: 10px; white-space: nowrap; }
@@ -117,7 +118,7 @@ button, input { font: inherit; }
 }
 .cuoti-page-btn:hover:not(:disabled) { color: var(--cuoti-text); border-color: var(--cuoti-accent); }
 .cuoti-page-btn:disabled { color: var(--cuoti-muted); background: var(--cuoti-surface-2); cursor: not-allowed; }
-.cuoti-student-index .cuoti-pager-row { margin-top: auto; padding: 10px 8px 4px; border-top: 1px solid var(--cuoti-border); }
+.cuoti-student-index .cuoti-pager-row { margin-top: 0; padding: 10px 8px 4px; border-top: 1px solid var(--cuoti-border); }
 .cuoti-student-index .cuoti-pagination { justify-content: flex-end; }
 #errors-pager .cuoti-pager-row { padding-top: 8px; }
 #errors-pager .cuoti-pagination { justify-content: flex-end; }
@@ -410,10 +411,10 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-empty-mini { padding: 28px 18px; border: 1px dashed var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface); color: var(--cuoti-muted); font-size: 12px; text-align: center; }
 
 /* student master-detail */
-.cuoti-student-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.cuoti-student-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
 .cuoti-student-index {
-  display: flex; flex-direction: column;
-  min-width: 0; height: 100%; overflow: hidden;
+  display: flex; flex-direction: column; align-self: start;
+  min-width: 0; height: auto; overflow: visible;
   border: 1px solid var(--cuoti-border); border-radius: 16px;
   background: var(--cuoti-surface);
 }
@@ -423,7 +424,7 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-student-search-mode { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--cuoti-text); font-size: 11px; }
 .cuoti-student-search-mode span { color: var(--cuoti-muted); font-size: 10px; }
 .cuoti-student-index-count { padding: 9px 14px 6px; color: var(--cuoti-muted); font-size: 10px; }
-.cuoti-student-index-list { flex: 1; min-height: 0; display: grid; align-content: start; gap: 3px; overflow: auto; padding: 2px 8px 10px; }
+.cuoti-student-index-list { flex: none; min-height: 0; display: grid; align-content: start; gap: 3px; overflow: visible; padding: 2px 8px 10px; }
 .cuoti-student-index-item {
   display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0;
   padding: 9px 8px; border: 1px solid transparent; border-radius: 10px;
