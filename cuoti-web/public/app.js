@@ -63,6 +63,7 @@ const state = {
   studentPageSize: initialPageSizes.student,
   studentRecordPage: 1,
   studentRecordPageSize: initialPageSizes.records,
+  studentTab: 'records',
   errorFilter: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
@@ -449,6 +450,99 @@ function studentRecordHtml(card) {
   </button>`
 }
 
+function countEntries(cards, key) {
+  const map = new Map()
+  for (const card of cards) {
+    const value = card[key] || '未填写'
+    map.set(value, (map.get(value) || 0) + 1)
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+}
+
+function analysisBars(entries, total, limit = 6) {
+  if (!entries.length) return '<div class="cuoti-empty-mini">暂无数据</div>'
+  return entries.slice(0, limit).map(([label, count]) => `<div class="cuoti-analysis-bar">
+    <span class="cuoti-analysis-bar-label" title="${esc(label)}">${esc(label)}</span>
+    <span class="cuoti-analysis-bar-count">${count}</span>
+    <span class="cuoti-analysis-bar-track"><span style="width:${Math.max(4, Math.round(count / Math.max(1, total) * 100))}%"></span></span>
+    <span class="cuoti-analysis-bar-pct">${Math.round(count / Math.max(1, total) * 100)}%</span>
+  </div>`).join('')
+}
+
+function studentAnalysisHtml(student) {
+  const cards = student.cards || []
+  if (!cards.length) return '<div class="cuoti-profile-analysis"><div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>'
+  const causes = countEntries(cards, 'cause')
+  const topics = countEntries(cards, 'topic')
+  const difficulties = countEntries(cards, 'difficulty')
+  const causesTotal = cards.length
+  const reviewed = cards.filter(card => (card.reviewCount || 0) > 0).length
+  const reviewedPct = Math.round(reviewed / cards.length * 100)
+  const hard = cards.filter(card => card.difficulty === '难').length
+  const topCause = causes[0]?.[0] || '未填写'
+  const topTopic = topics[0]?.[0] || '未填写'
+  const pending = cards.filter(card => card.status === '待分析').length
+  const suggestions = []
+  if (causes[0]) suggestions.push(`「${topCause}」是当前最主要的错因，占 ${Math.round(causes[0][1] / causesTotal * 100)}%，优先安排同类变式。`)
+  if (student.unanalyzed > 0) suggestions.push(`还有 ${student.unanalyzed} 道待分析，建议先补解析再组卷。`)
+  if (reviewedPct < 60) suggestions.push(`已复习覆盖 ${reviewedPct}%，可以先用复习次数少的题组一张巩固卷。`)
+  if (hard > 0) suggestions.push(`有 ${hard} 道难题，建议单独做提升卷，不要和基础题混在一起。`)
+  if (student.reviewTotal === 0) suggestions.push('还没有复习记录，建议从最近两周的错题开始。')
+  if (!suggestions.length) suggestions.push('目前错题结构比较均衡，可以按专题做小卷保持节奏。')
+
+  const now = new Date()
+  const day = now.getDay() || 7
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  monday.setDate(monday.getDate() - day + 1)
+  const weeks = []
+  for (let i = 7; i >= 0; i -= 1) {
+    const start = new Date(monday)
+    start.setDate(start.getDate() - i * 7)
+    const end = new Date(start)
+    end.setDate(end.getDate() + 7)
+    weeks.push({
+      label: `${start.getMonth() + 1}.${start.getDate()}`,
+      count: cards.filter(card => {
+        const date = new Date(`${card.date}T00:00:00`)
+        return date >= start && date < end
+      }).length,
+    })
+  }
+  const maxWeek = Math.max(1, ...weeks.map(week => week.count))
+  const headline = `${student.name} 目前有 ${cards.length} 道错题，主要集中在「${topTopic}」，最常见错因是「${topCause}」。`
+
+  return `<div class="cuoti-profile-analysis">
+    <div class="cuoti-analysis-hero">
+      <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
+      <div class="cuoti-analysis-hero-score"><b>${reviewedPct}%</b><span>复习覆盖</span></div>
+    </div>
+    <div class="cuoti-analysis-kpis">
+      <div><b>${fmt(cards.length)}</b><span>错题</span></div>
+      <div><b>${fmt(student.reviewTotal || 0)}</b><span>累计复习</span></div>
+      <div><b>${reviewedPct}%</b><span>已复习覆盖</span></div>
+      <div><b>${fmt(pending)}</b><span>待分析</span></div>
+    </div>
+    <div class="cuoti-analysis-grid">
+      <section class="cuoti-analysis-card"><div class="cuoti-analysis-card-head"><h3>错因结构</h3><span>${causes.length} 类</span></div>${analysisBars(causes, causesTotal)}</section>
+      <section class="cuoti-analysis-card"><div class="cuoti-analysis-card-head"><h3>专题结构</h3><span>${topics.length} 个</span></div>${analysisBars(topics, cards.length)}</section>
+    </div>
+    <div class="cuoti-analysis-grid">
+      <section class="cuoti-analysis-card"><div class="cuoti-analysis-card-head"><h3>难度分布</h3><span>${cards.length} 道</span></div>${analysisBars(difficulties, cards.length, 4)}</section>
+      <section class="cuoti-analysis-card"><div class="cuoti-analysis-card-head"><h3>复习状态</h3><span>${reviewed} / ${cards.length}</span></div>
+        <div class="cuoti-analysis-progress"><div style="width:${reviewedPct}%"></div></div>
+        <div class="cuoti-analysis-progress-note">${reviewedPct}% 的错题至少复习过一次${student.reviewTotal ? `，累计复习 ${fmt(student.reviewTotal)} 次` : ''}。</div>
+        <div class="cuoti-analysis-tags">${causes.slice(0, 3).map(([cause, count]) => `<span>${esc(cause)} ${count}</span>`).join('')}</div>
+      </section>
+    </div>
+    <section class="cuoti-analysis-card cuoti-analysis-trend"><div class="cuoti-analysis-card-head"><h3>最近 8 周错题量</h3><span>按周</span></div>
+      <div class="cuoti-analysis-trend-bars">${weeks.map(week => `<div class="cuoti-analysis-trend-item"><span class="cuoti-analysis-trend-value">${week.count || ''}</span><span class="cuoti-analysis-trend-bar"><i style="height:${Math.max(4, Math.round(week.count / maxWeek * 100))}%"></i></span><small>${week.label}</small></div>`).join('')}</div>
+    </section>
+    <section class="cuoti-analysis-card cuoti-analysis-suggestions"><div class="cuoti-analysis-card-head"><h3>画像建议</h3><span>自动规则</span></div>
+      <ul>${suggestions.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+    </section>
+  </div>`
+}
+
 function studentDetailHtml(student) {
   if (!student) return '<div class="cuoti-empty-mini">当前筛选没有学生，换个筛选条件试试。</div>'
   const analyzed = Math.max(0, student.count - student.unanalyzed)
@@ -476,9 +570,13 @@ function studentDetailHtml(student) {
       <div class="cuoti-student-progress-track"><div class="cuoti-student-progress-fill" style="width:${progress}%${student.unanalyzed ? ';background:var(--cuoti-amber)' : ''}"></div></div>
     </div>
     <div class="cuoti-profile-tags">${student.topics.map(topic => `<span class="cuoti-tag">${esc(topic.name)} ${topic.count}</span>`).join('')}${student.unanalyzed ? `<span class="cuoti-tag">待分析 ${student.unanalyzed}</span>` : ''}</div>
-    <div class="cuoti-record-head"><h3>错题记录</h3><span>共 ${fmt(student.count)} 道</span></div>
+    <div class="cuoti-detail-tabs">
+      <button type="button" data-student-tab="records" data-active="${state.studentTab === 'records' ? 'true' : 'false'}">错题记录</button>
+      <button type="button" data-student-tab="profile" data-active="${state.studentTab === 'profile' ? 'true' : 'false'}">画像分析</button>
+    </div>
+    ${state.studentTab === 'profile' ? studentAnalysisHtml(student) : `<div class="cuoti-record-head"><h3>错题记录</h3><span>共 ${fmt(student.count)} 道</span></div>
     <div class="cuoti-record-list">${records.length ? recordPage.map(studentRecordHtml).join('') : '<div class="cuoti-empty-mini">还没有错题卡</div>'}</div>
-    ${records.length ? `<div class="cuoti-record-pager">${pagerHtml('student-record', state.studentRecordPage, recordPages, state.studentRecordPageSize, RECORD_PAGE_SIZES, '道')}</div>` : ''}
+    ${records.length ? `<div class="cuoti-record-pager">${pagerHtml('student-record', state.studentRecordPage, recordPages, state.studentRecordPageSize, RECORD_PAGE_SIZES, '道')}</div>` : ''}`}
   </section>`
 }
 
@@ -1603,6 +1701,12 @@ content.addEventListener('click', event => {
   if (errorPageButton) {
     state.errorPage += errorPageButton.dataset.errorPage === 'next' ? 1 : -1
     renderErrorsResults()
+    return
+  }
+  const studentTab = event.target.closest('[data-student-tab]')
+  if (studentTab) {
+    state.studentTab = studentTab.dataset.studentTab
+    refreshStudentDetail()
     return
   }
   const studentButton = event.target.closest('[data-student-select]')
