@@ -817,6 +817,13 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-compose-count { flex: none; color: var(--cuoti-muted); font-size: 9px; white-space: nowrap; }
 .cuoti-compose-toolbar { flex: none; display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface); }
 .cuoti-compose-toolbar label { min-width: 100px; }
+.cuoti-compose-toolbar .cuoti-compose-name { min-width: 190px; }
+.cuoti-compose-name input {
+  width: 190px; height: 30px; padding: 0 8px; border: 1px solid var(--cuoti-border);
+  border-radius: 7px; background: var(--cuoti-surface); color: var(--cuoti-text);
+  font-size: 11px; outline: none;
+}
+.cuoti-compose-name input:focus { border-color: var(--cuoti-accent); }
 .cuoti-compose-toolbar .cuoti-btn { height: 30px; font-size: 10px; }
 .cuoti-compose-paper { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
 .cuoti-compose-status { flex: none; margin: -4px 0 9px; padding: 7px 10px; border-radius: 7px; color: var(--cuoti-muted); background: var(--cuoti-surface-2); font-size: 10px; }
@@ -848,6 +855,7 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-paper-head { padding-bottom: 18px; border-bottom: 2px solid #1d2430; text-align: center; }
 .cuoti-paper-kicker { color: #708096; font-size: 9px; letter-spacing: .16em; }
 .cuoti-paper-head h1 { margin: 7px 0 8px; font-size: 25px; line-height: 1.3; }
+.cuoti-paper-name { margin-top: 2px; color: #475569; font-size: 11px; }
 .cuoti-paper-meta { color: #64748b; font-size: 10px; }
 .cuoti-paper-studentline { display: flex; justify-content: center; gap: 26px; margin-top: 13px; color: #334155; font-size: 11px; }
 .cuoti-paper-instruction { margin: 12px 0 0; color: #475569; font-size: 11px; text-align: left; }
@@ -937,6 +945,7 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
   .cuoti-paper-head { padding-bottom: 5mm; }
   .cuoti-paper-kicker { font-size: 8pt; }
   .cuoti-paper-head h1 { margin: 2mm 0; font-size: 20pt; }
+  .cuoti-paper-name { margin-top: 1mm; font-size: 9pt; }
   .cuoti-paper-meta { font-size: 8.5pt; }
   .cuoti-paper-studentline { margin-top: 4mm; gap: 8mm; font-size: 9.5pt; }
   .cuoti-paper-instruction { margin-top: 3mm; font-size: 9pt; }

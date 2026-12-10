@@ -74,6 +74,8 @@ const state = {
   composeStatus: 'all',
   composeSelected: [],
   composeAnswerMode: 'end',
+  composeTitle: '',
+  composeTitleCustom: false,
   paper: null,
   paperLoading: false,
   paperSaving: false,
@@ -777,6 +779,17 @@ function paperAnswerBody(body, mode) {
   return [paperSectionText(body, '解题过程'), paperSectionText(body, '易错点'), paperSectionText(body, '总结')].filter(Boolean).join('\n\n')
 }
 
+function defaultPaperName(count) {
+  return `${new Date().toLocaleDateString('sv-SE')} · ${count} 题`
+}
+
+function syncDefaultPaperTitle() {
+  if (state.composeTitleCustom) return
+  state.composeTitle = defaultPaperName(state.composeSelected.length)
+  const input = document.querySelector('[data-compose-title]')
+  if (input) input.value = state.composeTitle
+}
+
 function paperEmptyHtml() {
   return `<div class="cuoti-compose-empty"><b>开始选题</b><span>在右侧勾选题目，试卷会实时生成预览。</span></div>`
 }
@@ -792,6 +805,7 @@ function paperHtml() {
     <header class="cuoti-paper-head">
       <div class="cuoti-paper-kicker">初中数学 · MISTAKE REVIEW PAPER</div>
       <h1>错题重组卷</h1>
+      <div class="cuoti-paper-name">${esc(paper.title || state.composeTitle)}</div>
       <div class="cuoti-paper-meta">题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
       <div class="cuoti-paper-studentline">姓名：${cross ? '________________' : esc(paper.studentName)}　　日期：________________　　得分：________</div>
       <p class="cuoti-paper-instruction">先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
@@ -853,6 +867,7 @@ function updateComposeSelection() {
     const index = state.composeSelected.indexOf(label.dataset.composeOrder)
     label.textContent = index >= 0 ? String(index + 1) : ''
   })
+  syncDefaultPaperTitle()
   const basket = document.getElementById('compose-basket')
   if (basket) basket.outerHTML = composeBasketHtml(composeStudentData())
   scheduleComposePreview()
@@ -966,6 +981,8 @@ async function loadHistoryPaper(path) {
   clearTimeout(composePreviewTimer)
   state.composeStudent = paper.scope === 'all' ? 'all' : (paper.student || state.composeStudent)
   state.composeAnswerMode = paper.answerMode || 'end'
+  state.composeTitle = paper.title || defaultPaperName(paper.items?.length || 0)
+  state.composeTitleCustom = Boolean(paper.title)
   state.composeSelected = (paper.items || []).map(item => item.id)
   state.composeTopic = 'all'
   state.composeCause = 'all'
@@ -1008,6 +1025,7 @@ async function loadHistoryPaper(path) {
     state.paper = {
       studentName: paper.student || '跨学生',
       scope: paper.scope === 'all' ? 'all' : 'student',
+      title: paper.title || defaultPaperName(items.length),
       items,
       hasSimilar: items.some(item => item.kind === 'similar'),
       generatedAt: new Date(paper.createdAt || Date.now()).toLocaleDateString('zh-CN'),
@@ -1048,7 +1066,7 @@ async function saveComposePaper() {
         scope: state.paper.scope || 'student',
         student: state.paper.studentName,
         answerMode: state.composeAnswerMode,
-        title: '错题重组卷',
+        title: state.paper.title || state.composeTitle || defaultPaperName(items.length),
         items,
       }),
     })
@@ -1075,7 +1093,7 @@ async function paperExportHtml() {
 <head>
   <meta charset="utf-8">
   <base href="${location.origin}/">
-  <title>错题重组卷</title>
+  <title>${esc(state.paper?.title || '错题重组卷')}</title>
   <style>${css}</style>
 </head>
 <body>${article}</body>
@@ -1084,8 +1102,8 @@ async function paperExportHtml() {
 
 async function exportPaperPdf() {
   if (!state.paper || state.paperExporting) return
-  const student = state.paper.studentName === '跨学生' ? '跨学生' : state.paper.studentName
-  const name = `${student}-${state.paper.hasSimilar ? '错题与同类题' : '错题'}重组卷-${new Date().toLocaleDateString('sv-SE')}.pdf`
+  const safeTitle = String(state.paper.title || state.composeTitle || defaultPaperName(state.paper.items.length)).replace(/[\\/:*?"<>|]/g, '-')
+  const name = `${safeTitle}.pdf`
   let handle = null
   if (typeof window.showSaveFilePicker === 'function') {
     try {
@@ -1176,12 +1194,14 @@ async function submitPaperResults() {
 function composePageHtml() {
   const student = state.composeStudent === 'all' ? null : composeStudentData()
   if (state.composeStudent !== 'all' && !student) return '<div class="cuoti-empty-mini">还没有学生，先建库。</div>'
+  if (!state.composeTitleCustom) state.composeTitle = defaultPaperName(state.composeSelected.length)
   const allCards = composeAll(student)
   const candidates = composeCandidates(student)
   const selected = state.composeSelected.length
   return `<div class="cuoti-compose">
     <section class="cuoti-compose-main">
       <div class="cuoti-compose-toolbar">
+        <label class="cuoti-compose-name">卷名<input data-compose-title type="text" maxlength="40" value="${esc(state.composeTitle)}" placeholder="日期 · 题数"></label>
         <label>答案<select data-compose-answer-mode><option value="end"${state.composeAnswerMode === 'end' ? ' selected' : ''}>放最后</option><option value="hints"${state.composeAnswerMode === 'hints' ? ' selected' : ''}>只给提示</option><option value="none"${state.composeAnswerMode === 'none' ? ' selected' : ''}>不带答案</option></select></label>
         <button type="button" class="cuoti-btn" data-compose-save ${state.paper && !state.paper.savedPath && !state.paperSaving ? '' : 'disabled'}>${state.paperSaving ? '保存中…' : state.paper?.savedPath ? '已保存' : '保存试卷'}</button>
         <button type="button" class="cuoti-btn" data-compose-history>历史</button>
@@ -1207,6 +1227,8 @@ function composePageHtml() {
 }
 
 async function generatePaper() {
+  // The default title follows the current selection until the user edits it.
+
   const selected = composeAll(null).filter(item => state.composeSelected.includes(item.composeId))
   if (!selected.length) return
   const request = ++composePreviewRequest
@@ -1249,6 +1271,7 @@ async function generatePaper() {
     state.paper = {
       studentName: students.length > 1 ? '跨学生' : (students[0] || '跨学生'),
       scope: students.length > 1 ? 'all' : 'student',
+      title: state.composeTitle || defaultPaperName(items.length),
       items,
       hasSimilar: items.some(item => item.kind === 'similar'),
       generatedAt: new Date().toLocaleDateString('zh-CN'),
@@ -1550,6 +1573,17 @@ document.getElementById('refresh').addEventListener('click', async () => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-compose-title]')) {
+    state.composeTitle = event.target.value
+    state.composeTitleCustom = Boolean(event.target.value.trim())
+    if (!state.composeTitleCustom) {
+      state.composeTitle = defaultPaperName(state.composeSelected.length)
+      event.target.value = state.composeTitle
+    }
+    if (state.paper) state.paper.title = state.composeTitle
+    renderComposePaper()
+    return
+  }
   if (event.target.id !== 'help-search') return
   state.helpQuery = event.target.value
   render()
