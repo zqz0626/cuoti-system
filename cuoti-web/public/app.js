@@ -89,6 +89,7 @@ const state = {
   cardNavQuery: '',
   help: null,
   helpLoading: false,
+  helpQuery: '',
   selected: '',
 }
 
@@ -1165,11 +1166,85 @@ async function generatePaper() {
   }
 }
 
+function splitHelpDoc(doc) {
+  const intro = []
+  const sections = []
+  let current = null
+  for (const raw of String(doc.content || '').replace(/\r\n/g, '\n').split('\n')) {
+    const heading = /^##\s+(.+?)\s*$/.exec(raw)
+    if (heading) {
+      if (current) sections.push(current)
+      current = { id: `help-${doc.id}-${sections.length + 1}`, title: heading[1].trim(), lines: [] }
+      continue
+    }
+    if (current) current.lines.push(raw)
+    else if (!/^#\s+/.test(raw)) intro.push(raw)
+  }
+  if (current) sections.push(current)
+  return {
+    id: `help-${doc.id}`,
+    title: doc.title,
+    idBase: doc.id,
+    intro: intro.join('\n').trim(),
+    sections: sections.map(section => ({ ...section, content: section.lines.join('\n').trim() })),
+  }
+}
+
+function helpData() {
+  const query = state.helpQuery.trim().toLowerCase()
+  return (state.help?.docs || []).map(splitHelpDoc).map(doc => {
+    if (!query) return doc
+    const introMatch = [doc.title, doc.intro].join(' ').toLowerCase().includes(query)
+    const sections = doc.sections.filter(section => [section.title, section.content].join(' ').toLowerCase().includes(query))
+    if (!introMatch && sections.length === 0) return null
+    return { ...doc, sections: introMatch ? doc.sections : sections, introMatch }
+  }).filter(Boolean)
+}
+
+function helpTocHtml(docs) {
+  return docs.map(doc => `<div class="cuoti-help-toc-group">
+    <button type="button" class="cuoti-help-toc-doc" data-help-target="${doc.id}">${esc(doc.title)}</button>
+    ${doc.sections.map(section => `<button type="button" class="cuoti-help-toc-section" data-help-target="${section.id}">${esc(section.title)}</button>`).join('')}
+  </div>`).join('')
+}
+
+function helpDocHtml(doc) {
+  return `<section class="cuoti-help-doc" id="${doc.id}">
+    <div class="cuoti-help-doc-head"><span>${esc(doc.idBase === 'quick' ? 'START' : 'REFERENCE')}</span><h2>${esc(doc.title)}</h2></div>
+    ${doc.intro ? `<div class="cuoti-md">${markdown(doc.intro)}</div>` : ''}
+    ${doc.sections.map(section => `<section class="cuoti-help-section" id="${section.id}"><h3>${esc(section.title)}</h3><div class="cuoti-md">${markdown(section.content)}</div></section>`).join('')}
+  </section>`
+}
+
 function helpHtml() {
   if (state.helpLoading) return '<div class="cuoti-loading">正在读取帮助文档…</div>'
   if (state.help?.error) return `<div class="cuoti-error">${esc(state.help.error)}</div>`
-  return `<div class="cuoti-help"><div class="cuoti-help-head"><h2>帮助中心</h2><p>不用离开看板。先看快速上手；难度和错因的标准也在下面，需要时直接查。</p></div>
-    ${(state.help?.docs || []).map(doc => `<section class="cuoti-help-doc"><h2>${esc(doc.title)}</h2><div class="cuoti-md">${markdown(doc.content)}</div></section>`).join('')}</div>`
+  const docs = helpData()
+  const hasQuery = Boolean(state.helpQuery.trim())
+  return `<div class="cuoti-help-page">
+    <aside class="cuoti-help-side">
+      <div class="cuoti-help-side-head"><span>LOCAL GUIDE</span><b>帮助中心</b><small>先看快速上手，再查标准和排错。</small></div>
+      <label class="cuoti-help-search"><span>搜索帮助</span><input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="建库 / 组卷 / 导出 / 错因"></label>
+      <nav class="cuoti-help-toc">${docs.length ? helpTocHtml(docs) : '<div class="cuoti-empty-mini">没有匹配的帮助内容</div>'}</nav>
+      <div class="cuoti-help-side-foot">还有问题？在对话里发 <code>/错题</code> 继续问助手。</div>
+    </aside>
+    <main class="cuoti-help-content">
+      <header class="cuoti-help-hero">
+        <div><div class="cuoti-help-kicker">不离开看板</div><h1>帮助中心</h1><p>建库、录错题、找同类题、组卷和导出，先从这里找答案。</p></div>
+        <div class="cuoti-help-stats"><div><b>${state.data?.totals?.students ?? '—'}</b><span>学生</span></div><div><b>${state.data?.totals?.cards ?? '—'}</b><span>错题</span></div><div><b>${state.data?.totals?.similar ?? '—'}</b><span>同类题</span></div></div>
+      </header>
+      ${!hasQuery ? `<div class="cuoti-help-quick">
+        <div class="cuoti-help-quick-card"><span>01</span><b>建库</b><code>/错题 建库</code><small>第一次使用时先建目录</small></div>
+        <div class="cuoti-help-quick-card"><span>02</span><b>录错题</b><code>/错题 录入 张三</code><small>按提示填题目和解析</small></div>
+        <div class="cuoti-help-quick-card"><span>03</span><b>找同类题</b><code>/错题 同类 张三 全等三角形</code><small>找过的题会自动进组卷</small></div>
+        <div class="cuoti-help-quick-card"><span>04</span><b>组卷</b><code>学生 → 勾题 → 导出 PDF</code><small>右侧勾题，左侧实时出卷</small></div>
+      </div>` : `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · ${docs.length} 个文档匹配</div>`}
+      <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
+      ${!hasQuery ? `<details class="cuoti-help-faq"><summary>常见问题</summary>
+        <div><p><b>建库后看不到数据？</b>回来看板点右上角「刷新」。</p><p><b>导出的 PDF 在哪里？</b>点「导出 PDF」后自己选择文件夹和文件名。</p><p><b>换了筛选，已选题会没吗？</b>不会，右边筛选和左侧卷子是分开的。</p></div>
+      </details>` : ''}
+    </main>
+  </div>`
 }
 
 function emptyHtml() {
@@ -1376,6 +1451,17 @@ document.getElementById('refresh').addEventListener('click', async () => {
   if (state.view === 'help') showHelp()
 })
 
+content.addEventListener('input', event => {
+  if (event.target.id !== 'help-search') return
+  state.helpQuery = event.target.value
+  render()
+  const next = document.getElementById('help-search')
+  if (next) {
+    next.focus()
+    next.setSelectionRange(next.value.length, next.value.length)
+  }
+})
+
 content.addEventListener('change', event => {
   const composeFilter = event.target.closest('[data-compose-filter]')
   if (composeFilter) {
@@ -1445,6 +1531,11 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const helpTarget = event.target.closest('[data-help-target]')
+  if (helpTarget) {
+    document.getElementById(helpTarget.dataset.helpTarget)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    return
+  }
   if (event.target.closest('[data-compose-recommend]')) {
     recommendCompose()
     return
