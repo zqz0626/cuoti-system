@@ -24,19 +24,19 @@ function applyTheme(theme, persist = true) {
 }
 
 const STUDENT_PAGE_SIZES = [5, 6, 8, 10, 20]
-const ERROR_PAGE_SIZES = [10, 20, 50]
-const RECORD_PAGE_SIZES = [5, 10, 20]
+const ERROR_PAGE_SIZES = [10, 11, 12, 20, 50]
+const RECORD_PAGE_SIZES = [5, 6, 10, 20]
 
 function savedPageSizes() {
   try {
-    const value = JSON.parse(localStorage.getItem('cuoti-page-sizes-v2') || '{}')
+    const value = JSON.parse(localStorage.getItem('cuoti-page-sizes-v4') || '{}')
     return {
-      student: STUDENT_PAGE_SIZES.includes(Number(value.student)) ? Number(value.student) : 5,
-      error: ERROR_PAGE_SIZES.includes(Number(value.error)) ? Number(value.error) : 10,
+      student: STUDENT_PAGE_SIZES.includes(Number(value.student)) ? Number(value.student) : 6,
+      error: ERROR_PAGE_SIZES.includes(Number(value.error)) ? Number(value.error) : 11,
       records: RECORD_PAGE_SIZES.includes(Number(value.records)) ? Number(value.records) : 5,
     }
   } catch (_) {
-    return { student: 5, error: 10, records: 5 }
+    return { student: 6, error: 11, records: 5 }
   }
 }
 
@@ -44,7 +44,7 @@ const initialPageSizes = savedPageSizes()
 
 function savePageSizes() {
   try {
-    localStorage.setItem('cuoti-page-sizes-v2', JSON.stringify({
+    localStorage.setItem('cuoti-page-sizes-v4', JSON.stringify({
       student: state.studentPageSize,
       error: state.errorPageSize,
       records: state.studentRecordPageSize,
