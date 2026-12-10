@@ -102,7 +102,6 @@ export function savePaper(root, payload) {
     student,
     date,
     title: String(payload.title || (scope === 'all' ? '跨学生 · 同类型重组卷' : `${student} · 重组卷`)),
-    purpose: String(payload.purpose || '复习'),
     answerMode: String(payload.answerMode || 'end'),
     createdAt: new Date().toISOString(),
     completedAt: '',
@@ -111,7 +110,7 @@ export function savePaper(root, payload) {
   }
   const manifestPath = path.join(dayDir, `${base}.json`)
   const markdownPath = path.join(dayDir, `${base}.md`)
-  const markdown = `---\ntype: paper\nstudent: ${yamlValue(student)}\ndate: ${date}\npurpose: ${yamlValue(manifest.purpose)}\nanswer_mode: ${yamlValue(manifest.answerMode)}\nquestion_count: ${items.length}\ncreated_at: ${yamlValue(manifest.createdAt)}\n---\n\n# ${manifest.title}\n\n> 用途：${manifest.purpose} ｜ 题数：${items.length}\n\n## 选题\n\n${items.map((item, index) => `${index + 1}. ${item.label || item.topic || item.file}`).join('\n')}\n\n## 使用说明\n\n- 打开浏览器「组卷」页面查看并打印这份卷子。\n- 做完后可在历史记录里录入结果，系统会更新对应错题的复习次数。\n`
+  const markdown = `---\ntype: paper\nstudent: ${yamlValue(student)}\ndate: ${date}\nanswer_mode: ${yamlValue(manifest.answerMode)}\nquestion_count: ${items.length}\ncreated_at: ${yamlValue(manifest.createdAt)}\n---\n\n# ${manifest.title}\n\n> 题数：${items.length}\n\n## 选题\n\n${items.map((item, index) => `${index + 1}. ${item.label || item.topic || item.file}`).join('\n')}\n\n## 使用说明\n\n- 打开浏览器「组卷」页面查看并导出这份卷子。\n- 做完后可在历史记录里录入结果，系统会更新对应错题的复习次数。\n`
   writeAtomic(manifestPath, JSON.stringify(manifest, null, 2))
   writeAtomic(markdownPath, markdown)
   return {

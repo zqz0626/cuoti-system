@@ -72,7 +72,6 @@ const state = {
   composeCause: 'all',
   composeStatus: 'all',
   composeSelected: [],
-  composePurpose: '复习',
   composeAnswerMode: 'end',
   paper: null,
   paperLoading: false,
@@ -691,7 +690,7 @@ function paperHtml() {
     <header class="cuoti-paper-head">
       <div class="cuoti-paper-kicker">初中数学 · MISTAKE REVIEW PAPER</div>
       <h1>错题重组卷</h1>
-      <div class="cuoti-paper-meta">用途：${esc(state.composePurpose)}　·　题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
+      <div class="cuoti-paper-meta">题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
       <div class="cuoti-paper-studentline">姓名：${cross ? '________________' : esc(paper.studentName)}　　日期：________________　　得分：________</div>
       <p class="cuoti-paper-instruction">先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
     </header>
@@ -864,7 +863,6 @@ async function loadHistoryPaper(path) {
   composePreviewRequest += 1
   clearTimeout(composePreviewTimer)
   state.composeStudent = paper.scope === 'all' ? 'all' : (paper.student || state.composeStudent)
-  state.composePurpose = paper.purpose || '复习'
   state.composeAnswerMode = paper.answerMode || 'end'
   state.composeSelected = (paper.items || []).map(item => item.id)
   state.composeTopic = 'all'
@@ -947,7 +945,6 @@ async function saveComposePaper() {
       body: JSON.stringify({
         scope: state.paper.scope || 'student',
         student: state.paper.studentName,
-        purpose: state.composePurpose,
         answerMode: state.composeAnswerMode,
         title: '错题重组卷',
         items,
@@ -1083,7 +1080,6 @@ function composePageHtml() {
   return `<div class="cuoti-compose">
     <section class="cuoti-compose-main">
       <div class="cuoti-compose-toolbar">
-        <label>用途<select data-compose-purpose><option value="复习"${state.composePurpose === '复习' ? ' selected' : ''}>复习</option><option value="考前专项"${state.composePurpose === '考前专项' ? ' selected' : ''}>考前专项</option><option value="错因专项"${state.composePurpose === '错因专项' ? ' selected' : ''}>错因专项</option><option value="作业检查"${state.composePurpose === '作业检查' ? ' selected' : ''}>作业检查</option></select></label>
         <label>答案<select data-compose-answer-mode><option value="end"${state.composeAnswerMode === 'end' ? ' selected' : ''}>放最后</option><option value="hints"${state.composeAnswerMode === 'hints' ? ' selected' : ''}>只给提示</option><option value="none"${state.composeAnswerMode === 'none' ? ' selected' : ''}>不带答案</option></select></label>
         <button type="button" class="cuoti-btn" data-compose-save ${state.paper && !state.paper.savedPath && !state.paperSaving ? '' : 'disabled'}>${state.paperSaving ? '保存中…' : state.paper?.savedPath ? '已保存' : '保存试卷'}</button>
         <button type="button" class="cuoti-btn" data-compose-history>历史</button>
@@ -1485,16 +1481,6 @@ content.addEventListener('change', event => {
       state.composeSelected = state.composeSelected.filter(item => item !== path)
     }
     updateComposeSelection()
-    return
-  }
-  if (event.target.matches('[data-compose-purpose]')) {
-    state.composePurpose = event.target.value
-    if (state.paper) {
-      state.paper.savedPath = ''
-      state.paper.completedAt = ''
-      state.paper.results = []
-    }
-    renderComposePaper()
     return
   }
   if (event.target.matches('[data-compose-answer-mode]')) {
