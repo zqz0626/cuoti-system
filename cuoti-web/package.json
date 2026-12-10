@@ -1,6 +1,6 @@
 {
   "name": "cuoti-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "初中数学错题系统 · 独立浏览器前端"
