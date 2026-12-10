@@ -689,7 +689,7 @@ function paperHtml() {
   return `<article class="cuoti-paper-sheet">
     <header class="cuoti-paper-head">
       <div class="cuoti-paper-kicker">初中数学 · MISTAKE REVIEW PAPER</div>
-      <h1>${cross ? '跨学生 · 同类型错题重组卷' : `${esc(paper.studentName)} · ${paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}`}</h1>
+      <h1>错题重组卷</h1>
       <div class="cuoti-paper-meta">用途：${esc(state.composePurpose)}　·　题数：${paper.items.length}　·　生成：${esc(paper.generatedAt)}</div>
       <div class="cuoti-paper-studentline">姓名：${cross ? '________________' : esc(paper.studentName)}　　日期：________________　　得分：________</div>
       <p class="cuoti-paper-instruction">先独立重做，不看答案；做完在每题下方记录对错和错因。</p>
@@ -948,7 +948,7 @@ async function saveComposePaper() {
         student: state.paper.studentName,
         purpose: state.composePurpose,
         answerMode: state.composeAnswerMode,
-        title: state.paper.scope === 'all' ? '跨学生 · 同类型错题重组卷' : `${state.paper.studentName} · ${state.paper.hasSimilar ? '错题与同类题重组卷' : '错题重组卷'}`,
+        title: '错题重组卷',
         items,
       }),
     })
@@ -975,7 +975,7 @@ async function paperExportHtml() {
 <head>
   <meta charset="utf-8">
   <base href="${location.origin}/">
-  <title>${esc(state.paper?.studentName || '错题重组卷')} · 重组卷</title>
+  <title>错题重组卷</title>
   <style>${css}</style>
 </head>
 <body>${article}</body>
