@@ -23,20 +23,20 @@ function applyTheme(theme, persist = true) {
   }
 }
 
-const STUDENT_PAGE_SIZES = [5, 8, 10, 20]
+const STUDENT_PAGE_SIZES = [5, 6, 8, 10, 20]
 const ERROR_PAGE_SIZES = [10, 20, 50]
 const RECORD_PAGE_SIZES = [5, 10, 20]
 
 function savedPageSizes() {
   try {
-    const value = JSON.parse(localStorage.getItem('cuoti-page-sizes') || '{}')
+    const value = JSON.parse(localStorage.getItem('cuoti-page-sizes-v2') || '{}')
     return {
-      student: STUDENT_PAGE_SIZES.includes(Number(value.student)) ? Number(value.student) : 8,
-      error: ERROR_PAGE_SIZES.includes(Number(value.error)) ? Number(value.error) : 20,
+      student: STUDENT_PAGE_SIZES.includes(Number(value.student)) ? Number(value.student) : 5,
+      error: ERROR_PAGE_SIZES.includes(Number(value.error)) ? Number(value.error) : 10,
       records: RECORD_PAGE_SIZES.includes(Number(value.records)) ? Number(value.records) : 5,
     }
   } catch (_) {
-    return { student: 8, error: 20, records: 5 }
+    return { student: 5, error: 10, records: 5 }
   }
 }
 
@@ -44,7 +44,7 @@ const initialPageSizes = savedPageSizes()
 
 function savePageSizes() {
   try {
-    localStorage.setItem('cuoti-page-sizes', JSON.stringify({
+    localStorage.setItem('cuoti-page-sizes-v2', JSON.stringify({
       student: state.studentPageSize,
       error: state.errorPageSize,
       records: state.studentRecordPageSize,
@@ -198,6 +198,10 @@ function markdown(text, baseDir = '') {
   return out.join('')
 }
 
+function difficultyKind(value) {
+  return value === '易' ? 'easy' : value === '难' ? 'hard' : value === '中' ? 'medium' : ''
+}
+
 function nameTone(name) {
   let hash = 0
   for (const char of String(name || '')) hash = (hash * 31 + char.codePointAt(0)) % 997
@@ -246,7 +250,7 @@ function barsHtml(title, hint, items, color) {
 function cardRow(card) {
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td><td>${esc(card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
-    <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${card.difficulty === '易' ? 'easy' : card.difficulty === '难' ? 'hard' : ''}">${esc(card.difficulty)}</span></td>
+    <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
     <td>${fmt(card.reviewCount || 0)} 次</td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
   </tr>`
 }
@@ -410,7 +414,7 @@ function pagerHtml(kind, page, pages, size, sizes, unit) {
   const controls = pages > 1
     ? `<div class="cuoti-pagination">
         <button class="cuoti-page-btn" type="button" data-${kind}-page="prev" ${page <= 1 ? 'disabled' : ''}>← 上一页</button>
-        <span>${page} / ${pages}</span>
+        <span class="cuoti-page-current">第 ${page} / ${pages} 页</span>
         <button class="cuoti-page-btn" type="button" data-${kind}-page="next" ${page >= pages ? 'disabled' : ''}>下一页 →</button>
       </div>`
     : ''
@@ -446,7 +450,7 @@ function studentRecordHtml(card) {
     <span class="cuoti-record-main"><b>${esc(card.topic)}</b><small>${esc(card.point || '未标知识点')}</small></span>
     <span class="cuoti-record-cause">${esc(card.cause)}</span>
     <span class="cuoti-record-review">复习 ${fmt(card.reviewCount || 0)}</span>
-    <span class="cuoti-record-diff"><span class="cuoti-pill" data-kind="${card.difficulty === '易' ? 'easy' : card.difficulty === '难' ? 'hard' : ''}">${esc(card.difficulty)}</span></span>
+    <span class="cuoti-record-diff"><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></span>
   </button>`
 }
 
@@ -606,7 +610,7 @@ function searchPanelHtml(matches, query) {
     ${matches.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的错题，换个学生名、专题或错因试试。</div>' : `<div class="cuoti-search-list">${matches.map(({ student, card }) => `<button class="cuoti-search-row" type="button" data-card="${esc(card.relPath)}">
       <span class="cuoti-avatar" data-tone="${nameTone(student.name)}">${esc(student.name.slice(0, 1))}</span>
       <span class="cuoti-search-main"><span class="cuoti-search-title">${esc(student.name)} · ${esc(card.topic)}${card.point ? ' · ' + esc(card.point) : ''}</span><span class="cuoti-search-meta">${esc(card.date)} · ${esc(card.cause)} · ${esc(card.status)}</span></span>
-      <span class="cuoti-pill" data-kind="${card.difficulty === '易' ? 'easy' : card.difficulty === '难' ? 'hard' : ''}">${esc(card.difficulty)}</span>
+      <span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span>
     </button>`).join('')}</div>`}
   </section>`
 }
