@@ -1100,12 +1100,21 @@ async function paperExportHtml() {
 </html>`
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.onerror = () => reject(reader.error || new Error('读取 PDF 失败'))
+    reader.readAsDataURL(blob)
+  })
+}
+
 async function exportPaperPdf() {
   if (!state.paper || state.paperExporting) return
   const safeTitle = String(state.paper.title || state.composeTitle || defaultPaperName(state.paper.items.length)).replace(/[\\/:*?"<>|]/g, '-')
   const name = `${safeTitle}.pdf`
   let handle = null
-  if (typeof window.showSaveFilePicker === 'function') {
+  if (!window.CuotiAndroid && typeof window.showSaveFilePicker === 'function') {
     try {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
@@ -1133,7 +1142,9 @@ async function exportPaperPdf() {
       throw new Error(body.error || `HTTP ${response.status}`)
     }
     const blob = await response.blob()
-    if (handle) {
+    if (window.CuotiAndroid && typeof window.CuotiAndroid.saveFile === 'function') {
+      window.CuotiAndroid.saveFile(await blobToBase64(blob), name)
+    } else if (handle) {
       const writable = await handle.createWritable()
       await writable.write(blob)
       await writable.close()

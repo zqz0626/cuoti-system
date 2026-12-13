@@ -5,6 +5,8 @@
 !/cuoti-system/**
 !/cuoti-web/
 !/cuoti-web/**
+!/cuoti-android/
+!/cuoti-android/**
 __pycache__/
 *.pyc
 *.zip
