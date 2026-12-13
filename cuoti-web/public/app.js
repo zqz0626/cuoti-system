@@ -1800,5 +1800,11 @@ window.addEventListener('keydown', event => {
   if (event.key === 'ArrowRight') { event.preventDefault(); navigateCard(1) }
 })
 
+if ('serviceWorker' in navigator && location.protocol === 'http:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
+
 loadDashboard()
 

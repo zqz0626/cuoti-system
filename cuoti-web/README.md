@@ -67,6 +67,10 @@ powershell -ExecutionPolicy Bypass -File .\start-lan.ps1 -Port 8788
 
 手机浏览器打开打印出来的那个地址即可。
 
+手机浏览器里所有页面都能用：学生、错题、组卷、历史、结果回写和导出 PDF。PDF 在手机上会走浏览器下载。
+
+可以把这个地址“添加到主屏幕”，但它本质还是连接电脑上的数据服务，电脑上的服务必须一直开着。普通局域网是 `http://`，浏览器不允许完整 PWA 安装/离线缓存；想要真正的手机 App 体验，需要用 Tailscale 或 Cloudflare Tunnel 提供 HTTPS。
+
 如果手机打不开，用管理员 PowerShell 执行一次：
 
 ```powershell
