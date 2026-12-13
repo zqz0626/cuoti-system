@@ -12,6 +12,9 @@ services:
       CUOTI_HOME: /data/.cuoti-system
       CUOTI_CHROME: /usr/bin/chromium
       CUOTI_NO_SANDBOX: "1"
+      CUOTI_AI_BASE_URL: ${CUOTI_AI_BASE_URL:-}
+      CUOTI_AI_API_KEY: ${CUOTI_AI_API_KEY:-}
+      CUOTI_AI_MODEL: ${CUOTI_AI_MODEL:-}
     volumes:
       - ./data:/data
     expose:

@@ -1,0 +1,132 @@
+# API
+
+手机 WebView、网页或其他客户端都走同一套 HTTP API。
+
+## 登录（云服务器启用密码时）
+
+```http
+POST /api/login
+content-type: application/json
+
+{"password":"..."}
+```
+
+成功后服务器下发 Cookie：
+
+```text
+cuoti_session=...
+```
+
+后续请求带上这个 Cookie。浏览器会自动带；脚本要保存 Cookie。
+
+退出：
+
+```http
+GET /logout
+```
+
+## 大纲
+
+```http
+GET /api/taxonomy
+```
+
+返回年级、专题、知识点、错因、难度。手机录入页用它生成选择框。
+
+## 分析草稿
+
+```http
+POST /api/analyze
+content-type: application/json
+
+{
+  "student": "王小明",
+  "grade": "七上",
+  "question": "计算：-3² + (-2) × 4。",
+  "answer": "学生写错的答案",
+  "source": "作业"
+}
+```
+
+返回：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "mode": "local",
+    "topic_id": "A01",
+    "topic": "有理数",
+    "point": "正数与负数",
+    "cause": "计算失误",
+    "difficulty": "中",
+    "answer": "",
+    "analysis": ""
+  }
+}
+```
+
+- 未配置 AI：`mode` 为 `local`，用本地关键词规则；
+- 配置了 `CUOTI_AI_*`：`mode` 为 `ai`。
+
+## 保存错题卡
+
+```http
+POST /api/cards
+content-type: application/json
+
+{
+  "student": "王小明",
+  "grade": "七上",
+  "question": "计算：-3² + (-2) × 4。",
+  "myAnswer": "-9-8=-1",
+  "correctAnswer": "-17",
+  "topic_id": "A01",
+  "topic": "有理数",
+  "point": "有理数混合运算",
+  "cause": "计算失误",
+  "difficulty": "中",
+  "source": "手机录入",
+  "analysis": "先算乘方，再算乘法。",
+  "image": "data:image/png;base64,...",
+  "status": "已分析"
+}
+```
+
+`image` 可选，最大 8MB，保存为同目录下的题图。
+
+返回：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "path": "王小明/2026-12-13/有理数_2026-12-13_01.md",
+    "image": "",
+    "date": "2026-12-13"
+  }
+}
+```
+
+## 其他已有接口
+
+```text
+GET  /api/dashboard
+GET  /api/card?path=...
+GET  /api/papers
+POST /api/paper
+POST /api/paper/result
+POST /api/export/pdf
+```
+
+## 配置 AI
+
+在服务器 `.env` 里放：
+
+```text
+CUOTI_AI_BASE_URL=https://api.deepseek.com
+CUOTI_AI_API_KEY=...
+CUOTI_AI_MODEL=deepseek-chat
+```
+
+接口按 OpenAI 兼容格式调用 `${CUOTI_AI_BASE_URL}/chat/completions`。如果地址带 `/v1`，也可以正常工作。

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
+import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -95,7 +96,7 @@ function readBody(req) {
     const chunks = []
     req.on('data', chunk => {
       size += chunk.length
-      if (size > 8 * 1024 * 1024) {
+      if (size > 12 * 1024 * 1024) {
         reject(new Error('请求内容太大'))
         req.destroy()
         return
@@ -267,6 +268,31 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/help') {
       const root = dashboardRoot()
       json(res, 200, { ok: true, data: { configured: Boolean(root), root: root || null, docs: helpDocs(root) } })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/taxonomy') {
+      json(res, 200, { ok: true, data: taxonomyData() })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/analyze') {
+      const payload = await readBody(req)
+      if (!payload.question || typeof payload.question !== 'string') {
+        json(res, 400, { ok: false, error: '缺少原题' })
+        return
+      }
+      const data = await analyzeDraft(payload)
+      json(res, 200, { ok: true, data })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/cards') {
+      const root = dashboardRoot()
+      if (!root) {
+        json(res, 409, { ok: false, error: '还没有建库，先运行 /错题 建库' })
+        return
+      }
+      const payload = await readBody(req)
+      const data = saveIntakeCard(root, payload)
+      json(res, 200, { ok: true, data })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/papers') {

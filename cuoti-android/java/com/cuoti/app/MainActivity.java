@@ -21,6 +21,8 @@ import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -28,6 +30,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -36,9 +39,11 @@ public class MainActivity extends Activity {
     private static final String PREFS = "cuoti_android";
     private static final String KEY_URL = "server_url";
     private static final String DEFAULT_URL = "http://10.27.194.227:8788";
+    private static final int REQUEST_FILE = 9;
 
     private WebView webView;
     private SharedPreferences prefs;
+    private ValueCallback<Uri[]> fileCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,6 +79,21 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 21) cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.addJavascriptInterface(new SaveBridge(), "CuotiAndroid");
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                try {
+                    startActivityForResult(params.createIntent(), REQUEST_FILE);
+                    return true;
+                } catch (Exception error) {
+                    fileCallback = null;
+                    Toast.makeText(MainActivity.this, "打不开文件选择器：" + error.getMessage(), Toast.LENGTH_LONG).show();
+                    return false;
+                }
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -156,6 +176,29 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQUEST_FILE) {
+            if (fileCallback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK) {
+                    if (data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                        results = new Uri[data.getClipData().getItemCount()];
+                        for (int i = 0; i < results.length; i += 1) {
+                            results[i] = data.getClipData().getItemAt(i).getUri();
+                        }
+                    } else if (data != null && data.getData() != null) {
+                        results = new Uri[]{data.getData()};
+                    }
+                }
+                fileCallback.onReceiveValue(results);
+                fileCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
@@ -184,40 +227,81 @@ public class MainActivity extends Activity {
     }
 
     private class SaveBridge {
+        private String pendingName;
+        private ByteArrayOutputStream pendingData;
+
         @JavascriptInterface
         public void saveFile(String base64, String rawName) {
             try {
-                String name = rawName == null || rawName.trim().isEmpty() ? "错题重组卷.pdf" : rawName.trim();
-                name = name.replaceAll("[\\\\/:*?\"<>|]", "-");
-                if (!name.toLowerCase().endsWith(".pdf")) name += ".pdf";
-                byte[] data = Base64.decode(base64, Base64.DEFAULT);
-                if (Build.VERSION.SDK_INT >= 29) {
-                    ContentValues values = new ContentValues();
-                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/错题系统");
-                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) throw new IllegalStateException("无法创建下载文件");
-                    try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
-                        if (stream == null) throw new IllegalStateException("无法写入下载文件");
-                        stream.write(data);
-                    }
-                } else {
-                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "错题系统");
-                    if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("无法创建下载目录");
-                    File file = new File(dir, name);
-                    try (FileOutputStream stream = new FileOutputStream(file)) {
-                        stream.write(data);
-                    }
-                }
-                runOnUiThread(new Runnable() {
-                    @Override public void run() { Toast.makeText(MainActivity.this, "PDF 已保存到下载/错题系统", Toast.LENGTH_LONG).show(); }
-                });
+                writePdf(Base64.decode(base64, Base64.DEFAULT), rawName);
             } catch (Exception error) {
-                runOnUiThread(new Runnable() {
-                    @Override public void run() { Toast.makeText(MainActivity.this, "保存失败：" + error.getMessage(), Toast.LENGTH_LONG).show(); }
-                });
+                toastError(error);
             }
+        }
+
+        @JavascriptInterface
+        public void startFile(String rawName) {
+            pendingName = rawName;
+            pendingData = new ByteArrayOutputStream();
+        }
+
+        @JavascriptInterface
+        public void appendFile(String chunk) {
+            if (pendingData == null) return;
+            try {
+                byte[] bytes = Base64.decode(chunk, Base64.DEFAULT);
+                pendingData.write(bytes, 0, bytes.length);
+            } catch (Exception error) {
+                pendingData = null;
+                toastError(error);
+            }
+        }
+
+        @JavascriptInterface
+        public void finishFile() {
+            if (pendingData == null) return;
+            try {
+                writePdf(pendingData.toByteArray(), pendingName);
+            } catch (Exception error) {
+                toastError(error);
+            } finally {
+                pendingData = null;
+                pendingName = null;
+            }
+        }
+
+        private void writePdf(byte[] data, String rawName) throws Exception {
+            String name = rawName == null || rawName.trim().isEmpty() ? "错题重组卷.pdf" : rawName.trim();
+            name = name.replaceAll("[\\\\/:*?\"<>|]", "-");
+            if (!name.toLowerCase().endsWith(".pdf")) name += ".pdf";
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/错题系统");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IllegalStateException("无法创建下载文件");
+                try (OutputStream stream = getContentResolver().openOutputStream(uri)) {
+                    if (stream == null) throw new IllegalStateException("无法写入下载文件");
+                    stream.write(data);
+                }
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "错题系统");
+                if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("无法创建下载目录");
+                File file = new File(dir, name);
+                try (FileOutputStream stream = new FileOutputStream(file)) {
+                    stream.write(data);
+                }
+            }
+            runOnUiThread(new Runnable() {
+                @Override public void run() { Toast.makeText(MainActivity.this, "PDF 已保存到下载/错题系统", Toast.LENGTH_LONG).show(); }
+            });
+        }
+
+        private void toastError(Exception error) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { Toast.makeText(MainActivity.this, "保存失败：" + error.getMessage(), Toast.LENGTH_LONG).show(); }
+            });
         }
     }
 }

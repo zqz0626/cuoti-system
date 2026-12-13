@@ -37,7 +37,7 @@ New-Item -ItemType Directory -Force -Path $build, (Join-Path $build 'classes'), 
 & $aapt2 compile --dir $res -o (Join-Path $build 'res.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 
-& $aapt2 link -o (Join-Path $build 'base.apk') -I $androidJar --manifest $manifest -R (Join-Path $build 'res.zip') --min-sdk-version 24 --target-sdk-version 35 --version-code 1 --version-name 1.0.0
+& $aapt2 link -o (Join-Path $build 'base.apk') -I $androidJar --manifest $manifest -R (Join-Path $build 'res.zip') --min-sdk-version 24 --target-sdk-version 35 --version-code 2 --version-name 1.1.0
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 $sources = Get-ChildItem -LiteralPath $javaDir -Recurse -Filter '*.java' | ForEach-Object { $_.FullName }

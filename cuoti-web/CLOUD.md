@@ -76,6 +76,16 @@ CUOTI_SESSION_SECRET=随机字符串
 openssl rand -hex 32
 ```
 
+如果要在手机录入时用 AI 分析，再填：
+
+```text
+CUOTI_AI_BASE_URL=https://api.deepseek.com
+CUOTI_AI_API_KEY=你的模型密钥
+CUOTI_AI_MODEL=deepseek-chat
+```
+
+不填这三项时，手机录入仍然可用，只是“分析题目”走本地关键词规则，分类可以手动改。
+
 ## 3. 启动
 
 ```bash

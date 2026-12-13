@@ -92,6 +92,26 @@ const state = {
   help: null,
   helpLoading: false,
   helpQuery: '',
+  taxonomy: null,
+  taxonomyLoading: false,
+  taxonomyError: '',
+  intakeStudent: '',
+  intakeQuestion: '',
+  intakeMyAnswer: '',
+  intakeCorrectAnswer: '',
+  intakeSource: '',
+  intakeImage: '',
+  intakeTopicId: '',
+  intakeTopic: '',
+  intakePoint: '',
+  intakeCause: '',
+  intakeDifficulty: '中',
+  intakeAnalysis: '',
+  intakeAnalyzed: null,
+  intakeAnalyzing: false,
+  intakeSaving: false,
+  intakeError: '',
+  intakeSaved: null,
   selected: '',
 }
 
@@ -1143,7 +1163,16 @@ async function exportPaperPdf() {
     }
     const blob = await response.blob()
     if (window.CuotiAndroid && typeof window.CuotiAndroid.saveFile === 'function') {
-      window.CuotiAndroid.saveFile(await blobToBase64(blob), name)
+      const base64 = await blobToBase64(blob)
+      if (base64.length > 500000 && typeof window.CuotiAndroid.startFile === 'function') {
+        window.CuotiAndroid.startFile(name)
+        for (let offset = 0; offset < base64.length; offset += 240000) {
+          window.CuotiAndroid.appendFile(base64.slice(offset, offset + 240000))
+        }
+        window.CuotiAndroid.finishFile()
+      } else {
+        window.CuotiAndroid.saveFile(base64, name)
+      }
     } else if (handle) {
       const writable = await handle.createWritable()
       await writable.write(blob)
@@ -1385,6 +1414,215 @@ function emptyHtml() {
     <button class="cuoti-btn cuoti-primary" type="button" data-help>先看帮助</button></div>`
 }
 
+async function loadTaxonomy() {
+  state.taxonomyLoading = true
+  state.taxonomyError = ''
+  if (state.view === 'intake') render()
+  try {
+    const response = await fetch('/api/taxonomy', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.taxonomy = body.data
+  } catch (error) {
+    state.taxonomyError = error.message || String(error)
+  } finally {
+    state.taxonomyLoading = false
+    if (state.view === 'intake') render()
+  }
+}
+
+function intakeStudentData() {
+  return (state.data?.students || []).find(student => student.name === state.intakeStudent) || null
+}
+
+function intakeTopics() {
+  const student = intakeStudentData()
+  if (!state.taxonomy) return []
+  return state.taxonomy.topics.filter(topic => !student?.grade || topic.grade === student.grade)
+}
+
+function intakeSelectedTopic() {
+  return intakeTopics().find(topic => topic.id === state.intakeTopicId) || null
+}
+
+function intakeAnalysisBadge() {
+  if (!state.intakeAnalyzed) return ''
+  if (state.intakeAnalyzed.mode === 'ai') return '<span class="cuoti-intake-badge ai">AI 分析</span>'
+  return '<span class="cuoti-intake-badge">本地规则分析</span>'
+}
+
+function intakePageHtml() {
+  const students = state.data?.students || []
+  if (!state.intakeStudent && students.length) state.intakeStudent = students[0].name
+  const student = intakeStudentData()
+  const date = new Date().toLocaleDateString('zh-CN')
+  if (state.taxonomyLoading) return '<div class="cuoti-loading">正在读取专题大纲…</div>'
+  if (state.taxonomyError) return `<div class="cuoti-error">${esc(state.taxonomyError)}</div><button class="cuoti-btn" type="button" data-intake-reload>重试</button>`
+  if (!students.length) return '<div class="cuoti-empty-mini">还没有学生，先建库或添加学生。</div>'
+  const topics = intakeTopics()
+  const topic = intakeSelectedTopic()
+  const points = topic?.points || []
+  const causes = state.taxonomy?.causes || []
+  const difficulties = state.taxonomy?.difficulty || ['易', '中', '难']
+  const question = state.intakeQuestion
+  const image = state.intakeImage
+  return `<div class="cuoti-intake">
+    <header class="cuoti-intake-head">
+      <div><div class="cuoti-intake-kicker">MOBILE INTAKE</div><h1>录入一道错题</h1><p>手机拍题或粘贴题目，先分析成草稿，确认后再写入错题本。</p></div>
+      <div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '不会直接写入，先确认分类'}</div>
+    </header>
+    ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
+    <div class="cuoti-intake-layout">
+      <section class="cuoti-intake-panel">
+        <div class="cuoti-intake-section-title"><span>01</span><b>题目信息</b><small>学生、原题、答案</small></div>
+        <div class="cuoti-intake-grid two">
+          <label class="cuoti-intake-field"><span>学生</span><select data-intake-student>${students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
+        </div>
+        <label class="cuoti-intake-field"><span>原题 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来，或拍题后在这里补充条件">${esc(question)}</textarea></label>
+        <div class="cuoti-intake-grid two">
+          <label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="3" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>
+          <label class="cuoti-intake-field"><span>正确答案 / 解析</span><textarea data-intake-correct-answer rows="3" placeholder="可以先留空，分析后再补">${esc(state.intakeCorrectAnswer)}</textarea></label>
+        </div>
+        <label class="cuoti-intake-file"><span>题图</span><input type="file" accept="image/*" data-intake-image><small>可选，最大 5MB；建议拍照后先裁剪</small></label>
+        ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><button class="cuoti-btn" type="button" data-intake-remove-image>移除图片</button></div>` : ''}
+        <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析题目'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '已配置 AI' : '未配置 AI 时使用本地规则，可手动改'}</span></div>
+        ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
+
+        <div class="cuoti-intake-section-title"><span>02</span><b>分类与错因</b><small>${intakeAnalysisBadge()}</small></div>
+        <div class="cuoti-intake-grid two">
+          <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">先分析或手动选择</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>知识点</span><select data-intake-point><option value="">选择知识点</option>${points.map(item => `<option value="${esc(item)}"${item === state.intakePoint ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+        </div>
+        <div class="cuoti-intake-grid three">
+          <label class="cuoti-intake-field"><span>错因</span><select data-intake-cause><option value="">选择错因</option>${causes.map(item => `<option value="${esc(item)}"${item === state.intakeCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>难度</span><select data-intake-difficulty>${difficulties.map(item => `<option value="${esc(item)}"${item === state.intakeDifficulty ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
+        </div>
+        <label class="cuoti-intake-field"><span>解题思路</span><textarea data-intake-analysis rows="3" placeholder="分析后可以改">${esc(state.intakeAnalysis)}</textarea></label>
+        <button class="cuoti-btn cuoti-primary cuoti-intake-save" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本'}</button>
+      </section>
+      <aside class="cuoti-intake-preview">
+        <div class="cuoti-intake-preview-head"><span>预览</span><small>${student ? `${esc(student.name)} · ${esc(student.grade)}` : '未选学生'}</small></div>
+        <div class="cuoti-intake-paper">
+          <div class="cuoti-intake-paper-kicker">MISTAKE CARD</div>
+          <h2>${esc(topic?.name || '待分类')}</h2>
+          <div class="cuoti-intake-paper-meta">${esc(student?.name || '学生')}　·　${esc(state.intakePoint || '知识点待定')}　·　${esc(date)}</div>
+          <div class="cuoti-intake-paper-question">${question ? esc(question) : '原题会显示在这里。'}</div>
+          ${image ? `<img class="cuoti-intake-paper-image" src="${esc(image)}" alt="题图预览">` : ''}
+          <div class="cuoti-intake-paper-label">错因</div><p>${esc(state.intakeCause || '分析后填写')}</p>
+          <div class="cuoti-intake-paper-label">解题思路</div><p>${esc(state.intakeAnalysis || '分析后填写')}</p>
+        </div>
+        <div class="cuoti-intake-preview-foot">保存后会写入学生日期目录，并出现在错题列表里。</div>
+      </aside>
+    </div>
+  </div>`
+}
+
+async function analyzeIntake() {
+  if (state.intakeAnalyzing) return
+  const question = state.intakeQuestion.trim()
+  if (!question) { state.intakeError = '先填原题'; render(); return }
+  const student = intakeStudentData()
+  state.intakeAnalyzing = true
+  state.intakeError = ''
+  render()
+  try {
+    const response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        student: state.intakeStudent,
+        grade: student?.grade || '',
+        question,
+        answer: state.intakeMyAnswer,
+        source: state.intakeSource,
+      }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const data = body.data
+    state.intakeAnalyzed = data
+    state.intakeTopicId = data.topic_id || ''
+    state.intakeTopic = data.topic || ''
+    state.intakePoint = data.point || ''
+    state.intakeCause = data.cause || ''
+    state.intakeDifficulty = data.difficulty || '中'
+    if (!state.intakeCorrectAnswer) state.intakeCorrectAnswer = data.answer || ''
+    if (!state.intakeAnalysis) state.intakeAnalysis = data.analysis || ''
+  } catch (error) {
+    state.intakeError = error.message || String(error)
+  } finally {
+    state.intakeAnalyzing = false
+    render()
+  }
+}
+
+async function saveIntake() {
+  if (state.intakeSaving) return
+  const question = state.intakeQuestion.trim()
+  if (!question) { state.intakeError = '先填原题'; render(); return }
+  if (!state.intakeTopicId) { state.intakeError = '先选择专题，或点「分析题目」自动分类'; render(); return }
+  if (!state.intakePoint) { state.intakeError = '先选择知识点'; render(); return }
+  if (!state.intakeCause) { state.intakeError = '先选择错因'; render(); return }
+  const student = intakeStudentData()
+  state.intakeSaving = true
+  state.intakeError = ''
+  render()
+  try {
+    const response = await fetch('/api/cards', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        student: state.intakeStudent,
+        grade: student?.grade || '',
+        question,
+        myAnswer: state.intakeMyAnswer,
+        correctAnswer: state.intakeCorrectAnswer,
+        source: state.intakeSource || '手机录入',
+        image: state.intakeImage,
+        topic_id: state.intakeTopicId,
+        topic: state.intakeTopic || intakeSelectedTopic()?.name || '',
+        point: state.intakePoint,
+        cause: state.intakeCause,
+        difficulty: state.intakeDifficulty,
+        analysis: state.intakeAnalysis,
+        status: state.intakeAnalyzed ? '已分析' : '待分析',
+      }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.intakeSaved = body.data
+    await loadDashboard()
+  } catch (error) {
+    state.intakeError = error.message || String(error)
+    render()
+  } finally {
+    state.intakeSaving = false
+  }
+}
+
+function resetIntake() {
+  state.intakeQuestion = ''
+  state.intakeMyAnswer = ''
+  state.intakeCorrectAnswer = ''
+  state.intakeSource = ''
+  state.intakeImage = ''
+  state.intakeTopicId = ''
+  state.intakeTopic = ''
+  state.intakePoint = ''
+  state.intakeCause = ''
+  state.intakeDifficulty = '中'
+  state.intakeAnalysis = ''
+  state.intakeAnalyzed = null
+  state.intakeError = ''
+  state.intakeSaved = null
+  render()
+}
+
 function render() {
   const data = state.data
   rootLabel.textContent = data?.configured ? data.root : '本地错题系统 · 只读'
@@ -1392,7 +1630,7 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', compose: '组卷', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -1406,10 +1644,11 @@ function render() {
     searchSlot.innerHTML = ''
   }
   if (state.view === 'help') { content.innerHTML = helpHtml(); return }
+  if (state.view === 'intake' && !state.taxonomy && !state.taxonomyLoading) loadTaxonomy()
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
   if (!data?.configured) { content.innerHTML = emptyHtml(); return }
-  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'compose' ? composePageHtml() : overviewHtml(data)
+  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'intake' ? intakePageHtml() : state.view === 'compose' ? composePageHtml() : overviewHtml(data)
   const search = document.getElementById('page-search')
   if (search) {
     search.addEventListener('input', event => {
@@ -1584,6 +1823,11 @@ document.getElementById('refresh').addEventListener('click', async () => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-intake-question]')) { state.intakeQuestion = event.target.value; return }
+  if (event.target.matches('[data-intake-my-answer]')) { state.intakeMyAnswer = event.target.value; return }
+  if (event.target.matches('[data-intake-correct-answer]')) { state.intakeCorrectAnswer = event.target.value; return }
+  if (event.target.matches('[data-intake-source]')) { state.intakeSource = event.target.value; return }
+  if (event.target.matches('[data-intake-analysis]')) { state.intakeAnalysis = event.target.value; return }
   if (event.target.matches('[data-compose-title]')) {
     state.composeTitle = event.target.value
     state.composeTitleCustom = Boolean(event.target.value.trim())
@@ -1606,6 +1850,43 @@ content.addEventListener('input', event => {
 })
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-intake-student]')) {
+    state.intakeStudent = event.target.value
+    state.intakeTopicId = ''
+    state.intakeTopic = ''
+    state.intakePoint = ''
+    render()
+    return
+  }
+  if (event.target.matches('[data-intake-topic]')) {
+    const topic = intakeTopics().find(item => item.id === event.target.value)
+    state.intakeTopicId = topic?.id || ''
+    state.intakeTopic = topic?.name || ''
+    state.intakePoint = topic?.points?.[0] || ''
+    render()
+    return
+  }
+  if (event.target.matches('[data-intake-point]')) { state.intakePoint = event.target.value; return }
+  if (event.target.matches('[data-intake-cause]')) { state.intakeCause = event.target.value; return }
+  if (event.target.matches('[data-intake-difficulty]')) { state.intakeDifficulty = event.target.value; return }
+  if (event.target.matches('[data-intake-image]')) {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      state.intakeError = '图片太大，最大 5MB'
+      render()
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      state.intakeImage = String(reader.result || '')
+      state.intakeError = ''
+      render()
+    }
+    reader.onerror = () => { state.intakeError = '读取图片失败'; render() }
+    reader.readAsDataURL(file)
+    return
+  }
   const composeFilter = event.target.closest('[data-compose-filter]')
   if (composeFilter) {
     const key = composeFilter.dataset.composeFilter
@@ -1664,6 +1945,17 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  if (event.target.closest('[data-intake-reload]')) { loadTaxonomy(); return }
+  if (event.target.closest('[data-intake-analyze]')) { analyzeIntake(); return }
+  if (event.target.closest('[data-intake-save]')) { saveIntake(); return }
+  if (event.target.closest('[data-intake-reset]') || event.target.closest('[data-intake-again]')) { resetIntake(); return }
+  if (event.target.closest('[data-intake-remove-image]')) { state.intakeImage = ''; render(); return }
+  if (event.target.closest('[data-intake-view]')) {
+    state.view = 'students'
+    state.selectedStudent = state.intakeStudent
+    render()
+    return
+  }
   const helpTarget = event.target.closest('[data-help-target]')
   if (helpTarget) {
     document.getElementById(helpTarget.dataset.helpTarget)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
