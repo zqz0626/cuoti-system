@@ -44,6 +44,44 @@ node server.js
 http://127.0.0.1:8787
 ```
 
+## 手机访问（同一 Wi-Fi）
+
+电脑和手机连同一个 Wi-Fi，双击：
+
+```text
+cuoti-web\start-lan.cmd
+```
+
+或者：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-lan.ps1 -Port 8788
+```
+
+它会启动一个局域网服务，并打印类似：
+
+```text
+电脑本机：http://127.0.0.1:8788
+手机访问：http://10.27.194.227:8788
+```
+
+手机浏览器打开打印出来的那个地址即可。
+
+如果手机打不开，用管理员 PowerShell 执行一次：
+
+```powershell
+New-NetFirewallRule -DisplayName "Cuoti Web 8788" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8788 -Profile Private
+```
+
+注意：
+
+- 电脑上的服务要一直开着；
+- 手机和电脑必须同一 Wi-Fi；
+- 访客网络/AP 隔离会导致手机访问不了；
+- 公网访问建议 Tailscale 或 Cloudflare Tunnel，不要直接暴露端口。
+
+![手机布局](screenshots/mobile.png)
+
 ## 数据
 
 读取 `~/.cuoti-system/config.json` 指向的错题库。组卷页会写入重组卷记录，并在录入结果时回写复习次数。当前指向：

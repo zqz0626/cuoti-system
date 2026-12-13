@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
 const PORT = Number(process.env.CUOTI_WEB_PORT || 8787)
-const HOST = '127.0.0.1'
+const HOST = process.env.CUOTI_WEB_HOST || '127.0.0.1'
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
