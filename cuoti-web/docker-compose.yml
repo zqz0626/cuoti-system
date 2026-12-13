@@ -1,0 +1,37 @@
+services:
+  cuoti:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      CUOTI_PASSWORD: ${CUOTI_PASSWORD:?请在 .env 设置 CUOTI_PASSWORD}
+      CUOTI_SESSION_SECRET: ${CUOTI_SESSION_SECRET:?请在 .env 设置 CUOTI_SESSION_SECRET}
+      CUOTI_SECURE_COOKIE: "1"
+      CUOTI_WEB_HOST: 0.0.0.0
+      CUOTI_WEB_PORT: 8787
+      CUOTI_HOME: /data/.cuoti-system
+      CUOTI_CHROME: /usr/bin/chromium
+      CUOTI_NO_SANDBOX: "1"
+    volumes:
+      - ./data:/data
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - cuoti
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?请在 .env 设置 DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

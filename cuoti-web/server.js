@@ -1,4 +1,5 @@
 import http from 'node:http'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,6 +12,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
 const PORT = Number(process.env.CUOTI_WEB_PORT || 8787)
 const HOST = process.env.CUOTI_WEB_HOST || '127.0.0.1'
+const PASSWORD = process.env.CUOTI_PASSWORD || ''
+const SESSION_SECRET = process.env.CUOTI_SESSION_SECRET || crypto.randomBytes(32).toString('hex')
+const SESSION_COOKIE = 'cuoti_session'
+const SESSION_TTL = 7 * 24 * 60 * 60
+const loginAttempts = new Map()
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -25,6 +31,62 @@ const MIME = {
 function json(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
+}
+
+function safeEqualText(left, right) {
+  const a = crypto.createHash('sha256').update(String(left)).digest()
+  const b = crypto.createHash('sha256').update(String(right)).digest()
+  return crypto.timingSafeEqual(a, b)
+}
+
+function sessionToken() {
+  const expires = Date.now() + SESSION_TTL * 1000
+  const signature = crypto.createHmac('sha256', SESSION_SECRET).update(String(expires)).digest('hex')
+  return `${expires}.${signature}`
+}
+
+function cookies(req) {
+  const out = {}
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const at = part.indexOf('=')
+    if (at === -1) continue
+    out[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim())
+  }
+  return out
+}
+
+function isAuthenticated(req) {
+  if (!PASSWORD) return true
+  const token = cookies(req)[SESSION_COOKIE] || ''
+  const dot = token.lastIndexOf('.')
+  if (dot === -1) return false
+  const expires = token.slice(0, dot)
+  const signature = token.slice(dot + 1)
+  if (!/^\d+$/.test(expires) || Number(expires) < Date.now()) return false
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(expires).digest('hex')
+  return safeEqualText(signature, expected)
+}
+
+function isSecureRequest(req) {
+  return Boolean(req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' || process.env.CUOTI_SECURE_COOKIE === '1')
+}
+
+function setSession(req, res) {
+  const secure = isSecureRequest(req) ? '; Secure' : ''
+  res.setHeader('set-cookie', `${SESSION_COOKIE}=${encodeURIComponent(sessionToken())}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL}${secure}`)
+}
+
+function clearSession(res) {
+  res.setHeader('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`)
+}
+
+function loginAllowed(ip) {
+  const now = Date.now()
+  const item = loginAttempts.get(ip) || { count: 0, reset: now + 60_000 }
+  if (item.reset <= now) { item.count = 0; item.reset = now + 60_000 }
+  item.count += 1
+  loginAttempts.set(ip, item)
+  return item.count <= 10
 }
 
 function readBody(req) {
@@ -76,9 +138,13 @@ function serveStatic(res, pathname) {
 
 function edgePath() {
   const candidates = [
+    process.env.CUOTI_CHROME,
     process.env.CUOTI_EDGE,
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
   ].filter(Boolean)
   return candidates.find(file => fs.existsSync(file)) || ''
 }
@@ -95,6 +161,7 @@ function printPdf(html, filename) {
     const target = path.join(dir, 'paper.pdf')
     const profile = path.join(dir, 'profile')
     fs.writeFileSync(source, html, 'utf8')
+    const sourceUrl = source.replace(/\\/g, '/')
     const args = [
       '--headless=new',
       '--disable-gpu',
@@ -106,8 +173,11 @@ function printPdf(html, filename) {
       '--run-all-compositor-stages-before-draw',
       '--virtual-time-budget=5000',
       `--print-to-pdf=${target}`,
-      `file:///${source.replace(/\\/g, '/')}`,
+      sourceUrl.startsWith('/') ? `file://${sourceUrl}` : `file:///${sourceUrl}`,
     ]
+    if (process.env.CUOTI_NO_SANDBOX === '1' || process.platform === 'linux') {
+      args.unshift('--no-sandbox', '--disable-dev-shm-usage')
+    }
     const child = spawn(edge, args, { windowsHide: true, stdio: 'ignore' })
     let settled = false
     const finish = (error) => {
@@ -142,6 +212,54 @@ function printPdf(html, filename) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || HOST}`)
   try {
+    if (url.pathname === '/logout') {
+      clearSession(res)
+      res.writeHead(302, { location: PASSWORD ? '/login' : '/' })
+      res.end()
+      return
+    }
+    if (PASSWORD && (url.pathname === '/login' || url.pathname === '/login.html')) {
+      if (isAuthenticated(req)) {
+        res.writeHead(302, { location: '/' })
+        res.end()
+        return
+      }
+      serveStatic(res, '/login.html')
+      return
+    }
+    if (PASSWORD && req.method === 'POST' && url.pathname === '/api/login') {
+      const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown'
+      if (!loginAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '尝试次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      if (!payload.password || !safeEqualText(payload.password, PASSWORD)) {
+        json(res, 401, { ok: false, error: '密码不正确' })
+        return
+      }
+      setSession(req, res)
+      json(res, 200, { ok: true })
+      return
+    }
+    if (PASSWORD && !isAuthenticated(req)) {
+      if (url.pathname.startsWith('/api/')) json(res, 401, { ok: false, error: '需要登录' })
+      else {
+        res.writeHead(302, { location: '/login' })
+        res.end()
+      }
+      return
+    }
+    if (!PASSWORD && url.pathname === '/login') {
+      res.writeHead(302, { location: '/' })
+      res.end()
+      return
+    }
+    if (url.pathname === '/api/logout') {
+      clearSession(res)
+      json(res, 200, { ok: true })
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
       json(res, 200, { ok: true, data: buildDashboard() })
       return

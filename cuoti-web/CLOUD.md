@@ -1,0 +1,135 @@
+# 云服务器部署
+
+这个版本带登录鉴权、HTTPS 反向代理和服务器端 Chromium PDF 导出，不再使用电脑上的 Edge。
+
+## 需要什么
+
+- 一台 Linux 云服务器，建议 1 核 1G 以上（Chromium 比较吃内存，1G 起步）；
+- 一个域名，DNS A 记录指向服务器公网 IP；
+- 服务器已安装 Docker 和 Docker Compose。
+
+## 1. 上传文件和错题库
+
+把 `cuoti-web` 放到服务器，例如：
+
+```text
+/opt/cuoti
+```
+
+在服务器上准备数据目录：
+
+```bash
+mkdir -p /opt/cuoti/data/.cuoti-system
+mkdir -p /opt/cuoti/data/错题库
+```
+
+把电脑上的错题库上传到：
+
+```text
+/opt/cuoti/data/错题库
+```
+
+把电脑上的：
+
+```text
+C:\Users\<用户名>\.cuoti-system\config.json
+```
+
+上传到：
+
+```text
+/opt/cuoti/data/.cuoti-system/config.json
+```
+
+然后修改配置里的 `root`：
+
+```json
+"root": "/data/错题库"
+```
+
+容器里的 `/data` 对应宿主机的 `/opt/cuoti/data`。
+
+如果上传文件后容器里的 Node 用户没有写权限，执行一次：
+
+```bash
+sudo chown -R 1000:1000 /opt/cuoti/data
+```
+
+## 2. 配置环境变量
+
+```bash
+cd /opt/cuoti
+cp .env.example .env
+```
+
+编辑 `.env`：
+
+```text
+DOMAIN=你的域名
+CUOTI_PASSWORD=一个长密码
+CUOTI_SESSION_SECRET=随机字符串
+```
+
+生成随机密钥：
+
+```bash
+openssl rand -hex 32
+```
+
+## 3. 启动
+
+```bash
+docker compose up -d --build
+```
+
+Caddy 会自动申请 HTTPS 证书。
+
+浏览器打开：
+
+```text
+https://你的域名
+```
+
+会先进入登录页，输入 `CUOTI_PASSWORD`。
+
+## 4. 防火墙
+
+云厂商安全组和服务器防火墙都要放行：
+
+- 80/tcp
+- 443/tcp
+
+不要把 8787 直接暴露到公网。
+
+## 5. 更新
+
+```bash
+cd /opt/cuoti
+git pull
+docker compose up -d --build
+```
+
+## 6. 备份
+
+需要备份的是：
+
+```text
+/opt/cuoti/data
+```
+
+里面包含错题卡、组卷记录和结果。
+
+## 本机验证登录
+
+PDF 由容器里的 Chromium 生成，不依赖 Windows Edge。
+
+在本地可以不启 Docker，直接验证密码保护：
+
+```powershell
+$env:CUOTI_PASSWORD="testpass"
+$env:CUOTI_SESSION_SECRET="test-secret"
+$env:CUOTI_WEB_PORT="8790"
+node server.js
+```
+
+打开 `http://127.0.0.1:8790` 会跳转到登录页。
