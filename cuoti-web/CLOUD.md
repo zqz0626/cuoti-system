@@ -111,7 +111,7 @@ MONGODB_DB=cuoti
 
 DSH Skill 在服务器上也可以读同一个 `mongo.json`，或设置 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
-空库首次启动会把旧 Markdown 题卡导入 MongoDB 一次；之后新增学生、保存题卡、回写复习次数直接写 Mongo，不再生成 Markdown 题卡。旧 Markdown 仅作为迁移归档。
+空库首次启动会把旧 Markdown 题卡导入 MongoDB 一次；之后学生、题卡、题图、学生文档、组卷记录和复习次数都直接写 Mongo，不再生成数据 Markdown。旧 Markdown 仅作为迁移归档。
 
 手动强制同步：
 

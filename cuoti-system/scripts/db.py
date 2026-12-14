@@ -9,6 +9,8 @@ Never scan Markdown one-by-one when MongoDB is enabled. Use this helper:
   python scripts/db.py search --query "全等" --json
   python scripts/db.py card --path "..." --json
   python scripts/db.py dashboard --json
+  python scripts/db.py documents --student "王小明" --json
+  python scripts/db.py papers --json
   python scripts/db.py add-card --json-file card.json --json
 
 When MongoDB is enabled, cards are written directly to MongoDB; no Markdown file is created.
@@ -179,8 +181,13 @@ def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("status", "students", "dashboard"):
+    for name in ("status", "students", "dashboard", "papers"):
         sub.add_parser(name).add_argument("--json", action="store_true")
+
+    documents = sub.add_parser("documents")
+    documents.add_argument("--student")
+    documents.add_argument("--type")
+    documents.add_argument("--json", action="store_true")
 
     configure = sub.add_parser("configure")
     configure.add_argument("--uri", required=True)
@@ -253,6 +260,8 @@ def main():
                 "database": db.name,
                 "cards": db.cards.count_documents({}),
                 "students": db.students.count_documents({}),
+                "papers": db.papers.count_documents({}),
+                "documents": db.documents.count_documents({}),
                 "snapshot": bool(db.snapshots.find_one({"_id": "dashboard"}, {"_id": 1})),
             }
         elif args.command == "students":
@@ -260,6 +269,20 @@ def main():
         elif args.command == "dashboard":
             snapshot = db.snapshots.find_one({"_id": "dashboard"})
             data = {"ok": True, "dashboard": snapshot.get("data") if snapshot else None}
+        elif args.command == "papers":
+            rows = list(db.papers.find({}, {"_id": 0, "path": 1, "title": 1, "student": 1, "date": 1, "completedAt": 1}).sort("createdAt", -1))
+            data = {"ok": True, "papers": rows}
+        elif args.command == "documents":
+            query = {}
+            if args.student:
+                query["student"] = args.student
+            if args.type:
+                query["type"] = args.type
+            rows = list(db.documents.find(query, {"content": 0}).sort("updatedAt", -1))
+            for row in rows:
+                if hasattr(row.get("updatedAt"), "isoformat"):
+                    row["updatedAt"] = row["updatedAt"].isoformat()
+            data = {"ok": True, "documents": rows}
         elif args.command == "cards":
             query = {}
             if args.student:

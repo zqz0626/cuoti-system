@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults } from './lib/mongo-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -281,6 +281,10 @@ const server = http.createServer(async (req, res) => {
         json(res, 409, { ok: false, error: '没有配置 MONGODB_URI' })
         return
       }
+      if (mongoStatus().cards > 0 && url.searchParams.get('force') !== '1') {
+        json(res, 409, { ok: false, error: 'MongoDB 已有题卡，禁止从文件覆盖；确需重建请加 ?force=1' })
+        return
+      }
       json(res, 200, { ok: true, data: await syncFromFiles() })
       return
     }
@@ -339,7 +343,7 @@ const server = http.createServer(async (req, res) => {
         json(res, 409, { ok: false, error: '还没有建库，先运行 /错题 建库' })
         return
       }
-      json(res, 200, { ok: true, data: { papers: listPapers(root) } })
+      json(res, 200, { ok: true, data: { papers: mongoEnabled() ? await mongoListPapers() : listPapers(root) } })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/card') {
@@ -396,7 +400,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: savePaper(root, payload, { writeMarkdown: !mongoEnabled() }) })
+      json(res, 200, { ok: true, data: mongoEnabled() ? await mongoSavePaper(payload) : savePaper(root, payload, { writeMarkdown: true }) })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/paper/result') {
@@ -410,8 +414,9 @@ const server = http.createServer(async (req, res) => {
         json(res, 400, { ok: false, error: '缺少试卷路径' })
         return
       }
-      const data = recordPaperResults(root, payload.path, payload.results, { skipFileBump: mongoEnabled() })
-      if (mongoEnabled()) await mongoUpdateReviews(data.updatedFiles)
+      const data = mongoEnabled()
+        ? await mongoRecordPaperResults(payload.path, payload.results)
+        : recordPaperResults(root, payload.path, payload.results, { skipFileBump: false })
       json(res, 200, { ok: true, data })
       return
     }

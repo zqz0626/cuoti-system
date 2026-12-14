@@ -130,7 +130,7 @@ GET  /api/mongo/status
 POST /api/mongo/sync
 ```
 
-`MONGODB_URI` 未配置时，状态为文件模式；配置后，Markdown 同步到 MongoDB。外部直接改文件后，可以手动调用同步接口。
+`MONGODB_URI` 未配置时，状态为文件模式；配置后，题卡、学生、题图、学生文档和组卷记录都在 MongoDB。Mongo 已有题卡时，`/api/mongo/sync` 默认拒绝文件覆盖；确需重建必须加 `?force=1`。
 
 ## 新增学生
 

@@ -342,6 +342,87 @@ export async function mongoUpdateReviews(paths) {
   await db.collection('cards').updateMany({ relPath: { $in: paths } }, { $inc: { reviewCount: 1 } })
 }
 
+export async function mongoSavePaper(payload) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const items = (Array.isArray(payload.items) ? payload.items : []).filter(item => item && item.id).map(item => ({
+    id: String(item.id),
+    file: String(item.file || item.id).split('#')[0],
+    kind: item.kind === 'similar' ? 'similar' : 'wrong',
+    label: String(item.label || ''),
+    topic: String(item.topic || ''),
+    point: String(item.point || ''),
+    date: String(item.date || ''),
+    student: String(item.student || ''),
+    question: String(item.question || ''),
+    answer: String(item.answer || ''),
+    similarity: String(item.similarity || ''),
+  }))
+  if (!items.length) throw new Error('没有选中的题目')
+  const scope = payload.scope === 'all' ? 'all' : 'student'
+  const student = String(payload.student || '')
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(payload.date || '') ? payload.date : new Date().toLocaleDateString('sv-SE')
+  const id = `paper_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  const doc = {
+    _id: id,
+    path: id,
+    version: 1,
+    scope,
+    student,
+    date,
+    title: String(payload.title || (scope === 'all' ? '跨学生 · 同类型重组卷' : `${student} · 重组卷`)),
+    answerMode: String(payload.answerMode || 'end'),
+    createdAt: new Date().toISOString(),
+    completedAt: '',
+    results: [],
+    items,
+  }
+  await db.collection('papers').insertOne(doc)
+  return doc
+}
+
+export async function mongoListPapers() {
+  if (!state.ready) return []
+  const rows = await db.collection('papers').find({}).sort({ createdAt: -1 }).toArray()
+  return rows.map(row => ({ ...row, path: row._id }))
+}
+
+export async function mongoRecordPaperResults(paperId, results) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const paper = await db.collection('papers').findOne({ _id: paperId })
+  if (!paper) throw new Error('找不到这份试卷记录')
+  const byId = new Map((paper.items || []).map(item => [item.id, item]))
+  const rows = (Array.isArray(results) ? results : []).map(result => {
+    const item = byId.get(String(result.id))
+    if (!item) return null
+    return {
+      id: item.id,
+      label: item.label || '',
+      correct: Boolean(result.correct),
+      cause: String(result.cause || '').slice(0, 80),
+    }
+  }).filter(Boolean)
+  if (!rows.length) throw new Error('没有可记录的结果')
+  const reviewed = new Set()
+  for (const row of rows) {
+    const item = byId.get(row.id)
+    if (item) reviewed.add(item.file)
+  }
+  if (reviewed.size) {
+    await db.collection('cards').updateMany(
+      { $or: [{ _id: { $in: [...reviewed] } }, { relPath: { $in: [...reviewed] } }] },
+      { $inc: { reviewCount: 1 } },
+    )
+  }
+  const completedAt = new Date().toISOString()
+  await db.collection('papers').updateOne({ _id: paperId }, { $set: { completedAt, results: rows } })
+  return {
+    path: paperId,
+    completedAt,
+    updatedFiles: [...reviewed],
+    results: rows,
+  }
+}
+
 export async function readMongoCard(relPath) {
   if (!state.ready) return null
   const card = await db.collection('cards').findOne({ _id: relPath })

@@ -110,7 +110,15 @@ MONGODB_DB=cuoti
 错题库/学生/日期/题卡.md
 ```
 
-Mongo 模式下组卷记录仍是 JSON，不再生成 Markdown 卷子摘要。
+Mongo 模式下数据全部在文档库里：
+
+- `students`：学生；
+- `cards`：题卡、正文、标签、图片 Data URL；
+- `papers`：组卷记录和结果；
+- `documents`：学生档案、画像、学情摘要，以及静态说明文档副本；
+- `snapshots`：看板快照。
+
+网页不再生成题卡/卷子 Markdown。`_系统` 和根目录的说明文档仍作为 Skill/网页静态文件保留，同时在 `documents` 有副本。
 
 网页服务和 DSH Skill 也可以共用：
 

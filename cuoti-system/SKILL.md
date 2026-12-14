@@ -29,6 +29,8 @@ python scripts/db.py cards --student "王小明" --json
 python scripts/db.py search --query "全等" --json
 python scripts/db.py card --path "..." --json
 python scripts/db.py dashboard --json
+python scripts/db.py documents --student "王小明" --json
+python scripts/db.py papers --json
 ```
 
 Mongo 模式下新建题卡，不写 Markdown，先写一个 JSON 再插入：
@@ -60,7 +62,7 @@ python scripts/db.py add-card --json-file card.json --json
 
 - `status` 返回 `ok: false`、`MONGODB_URI 未设置` 或 Mongo 连接失败时，才回退到 `index.py`/Markdown 文件；
 - 写操作仍然走现有 `scripts/`（新建、校验、索引都不能绕过）；
-- Mongo 模式下新卡用 `db.py add-card`，不要再调 `new_card.py`，也不要创建 Markdown；
+- Mongo 模式下学生、题卡、题图、学生档案/画像、学情文档、组卷记录都在库里；新卡用 `db.py add-card`，不要再调 `new_card.py`，也不要创建 Markdown；
 - 文件模式才用 `new_card.py`/`verify.py`；
 - 如果老师或脚本直接改了 Markdown，先让网页端 `POST /api/mongo/sync`，或重启网页服务。
 - 不要把整个 `cards` 集合一次性拉进上下文，先 `cards --student` 或 `search --query` 缩小范围。
