@@ -282,7 +282,6 @@ function readStudentCards(root, student) {
       if (!text) continue
       const meta = parseFrontmatter(text)
       if (meta.type === 'similar') continue
-      if (!meta.topic_id) continue
       const date = meta.date || entry.name
       const d = dateValue(date)
       if (!d) continue
@@ -292,8 +291,8 @@ function readStudentCards(root, student) {
         group: student.group || '',
         date,
         ts: d.getTime(),
-        topicId: meta.topic_id,
-        topic: meta.topic || meta.topic_id,
+        topicId: meta.topic_id || '',
+        topic: meta.topic || meta.topic_id || '未分类',
         point: meta.point || '',
         cause: meta.cause || '未填写',
         difficulty: meta.difficulty || '未标定',

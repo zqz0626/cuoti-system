@@ -1060,3 +1060,12 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
   .cuoti-settings-layout { grid-template-columns:1fr; }
   .cuoti-intake-head-actions { justify-content:flex-start; }
 }
+.cuoti-student-pick { display:flex; gap:7px; align-items:center; }
+.cuoti-student-pick select { flex:1; min-width:0; }
+.cuoti-student-pick .cuoti-btn { flex:none; height:35px; white-space:nowrap; }
+.cuoti-new-student { margin:2px 0 14px; padding:12px 13px 4px; border:1px dashed var(--cuoti-border); border-radius:10px; background:var(--cuoti-bg); }
+.cuoti-new-student .cuoti-intake-section-title { margin-top:0; }
+@media (max-width: 680px) {
+  .cuoti-student-pick { align-items:stretch; }
+  .cuoti-student-pick .cuoti-btn { padding:0 9px; }
+}

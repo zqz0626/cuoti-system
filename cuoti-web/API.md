@@ -93,14 +93,22 @@ content-type: application/json
   "point": "有理数混合运算",
   "cause": "计算失误",
   "difficulty": "中",
-  "source": "手机录入",
+  "source": "手动录入",
   "analysis": "先算乘方，再算乘法。",
+  "tags": ["期中", "易错"],
+  "notes": "课堂订正情况",
   "image": "data:image/png;base64,...",
   "status": "已分析"
 }
 ```
 
-`image` 可选，最大 8MB，保存为同目录下的题图。
+除 `student` 和 `question` 外都可以省略：
+
+- 不传 `topic` 记为「未分类」；
+- 不传 `point`、`cause` 留空/「待分析」；
+- 不传 `status` 默认「待分析」；
+- `tags` 会写入 frontmatter，`notes` 写入「补充备注」；
+- `image` 可选，最大 8MB，保存为同目录下的题图。
 
 返回：
 
@@ -114,6 +122,22 @@ content-type: application/json
   }
 }
 ```
+
+## 新增学生
+
+```http
+POST /api/students
+content-type: application/json
+
+{
+  "name": "王小明",
+  "grade": "七上",
+  "className": "2 班",
+  "group": "A 组"
+}
+```
+
+`name` 和 `grade` 必填；`className`、`group` 可选。会创建学生目录，并写回 `~/.cuoti-system/config.json`。
 
 ## 模型设置（页面保存）
 

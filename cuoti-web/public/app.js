@@ -101,6 +101,16 @@ const state = {
   intakeCorrectAnswer: '',
   intakeSource: '',
   intakeImage: '',
+  intakeTags: '',
+  intakeNotes: '',
+  intakeCustomTopic: '',
+  newStudentOpen: false,
+  newStudentName: '',
+  newStudentGrade: '七上',
+  newStudentClass: '',
+  newStudentGroup: '',
+  newStudentSaving: false,
+  newStudentError: '',
   intakeTopicId: '',
   intakeTopic: '',
   intakePoint: '',
@@ -1628,7 +1638,6 @@ function intakePageHtml() {
   const date = new Date().toLocaleDateString('zh-CN')
   if (state.taxonomyLoading) return '<div class="cuoti-loading">正在读取专题大纲…</div>'
   if (state.taxonomyError) return `<div class="cuoti-error">${esc(state.taxonomyError)}</div><button class="cuoti-btn" type="button" data-intake-reload>重试</button>`
-  if (!students.length) return '<div class="cuoti-empty-mini">还没有学生，先建库或添加学生。</div>'
   const topics = intakeTopics()
   const topic = intakeSelectedTopic()
   const points = topic?.points || []
@@ -1636,9 +1645,10 @@ function intakePageHtml() {
   const difficulties = state.taxonomy?.difficulty || ['易', '中', '难']
   const question = state.intakeQuestion
   const image = state.intakeImage
+  const displayTopic = state.intakeCustomTopic.trim() || topic?.name || '待分类'
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
-      <div><div class="cuoti-intake-kicker">MOBILE INTAKE</div><h1>录入一道错题</h1><p>手机拍题或粘贴题目，先分析成草稿，确认后再写入错题本。</p></div>
+      <div><div class="cuoti-intake-kicker">MISTAKE INTAKE</div><h1>录入一道错题</h1><p>电脑或手机拍题、粘贴题目都可以；分类可以不填，先保存成草稿也算入库。</p></div>
       <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>模型设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '不会直接写入，先确认分类'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
@@ -1646,9 +1656,22 @@ function intakePageHtml() {
       <section class="cuoti-intake-panel">
         <div class="cuoti-intake-section-title"><span>01</span><b>题目信息</b><small>学生、原题、答案</small></div>
         <div class="cuoti-intake-grid two">
-          <label class="cuoti-intake-field"><span>学生</span><select data-intake-student>${students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
+          <div class="cuoti-intake-field"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
           <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
         </div>
+        ${state.newStudentOpen ? `<div class="cuoti-new-student">
+          <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>会创建学生目录</small></div>
+          <div class="cuoti-intake-grid three">
+            <label class="cuoti-intake-field"><span>姓名</span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="学生姓名"></label>
+            <label class="cuoti-intake-field"><span>年级</span><select data-new-student-grade>${(state.taxonomy?.grades || ['七上','七下','八上','八下','九上','九下']).map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+            <label class="cuoti-intake-field"><span>班级（可选）</span><input data-new-student-class value="${esc(state.newStudentClass)}" placeholder="例如 2 班"></label>
+          </div>
+          <div class="cuoti-intake-grid two">
+            <label class="cuoti-intake-field"><span>分组（可选）</span><input data-new-student-group value="${esc(state.newStudentGroup)}" placeholder="例如 A 组"></label>
+            <div class="cuoti-intake-field"><span>&nbsp;</span><div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-new-student-save${state.newStudentSaving ? ' disabled' : ''}>${state.newStudentSaving ? '创建中…' : '创建并选中'}</button><button class="cuoti-btn" type="button" data-new-student-cancel>取消</button></div></div>
+          </div>
+          ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
+        </div>` : ''}
         <label class="cuoti-intake-field"><span>原题 / 图片 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来；也可以只上传图片，由多模态模型读题">${esc(question)}</textarea></label>
         <div class="cuoti-intake-grid two">
           <label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="3" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>
@@ -1659,24 +1682,29 @@ function intakePageHtml() {
         <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析题目'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '已配置 AI' : '未配置 AI 时使用本地规则，可手动改'}</span></div>
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
 
-        <div class="cuoti-intake-section-title"><span>02</span><b>分类与错因</b><small>${intakeAnalysisBadge()}</small></div>
+        <div class="cuoti-intake-section-title"><span>02</span><b>分类与补充</b><small>全部可选 · ${intakeAnalysisBadge()}</small></div>
         <div class="cuoti-intake-grid two">
-          <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">先分析或手动选择</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
-          <label class="cuoti-intake-field"><span>知识点</span><select data-intake-point><option value="">选择知识点</option>${points.map(item => `<option value="${esc(item)}"${item === state.intakePoint ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">不分类也可以</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>自定义专题（可选）</span><input data-intake-custom-topic value="${esc(state.intakeCustomTopic)}" placeholder="不在大纲里就自己写"></label>
         </div>
         <div class="cuoti-intake-grid three">
-          <label class="cuoti-intake-field"><span>错因</span><select data-intake-cause><option value="">选择错因</option>${causes.map(item => `<option value="${esc(item)}"${item === state.intakeCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>知识点（可选）</span><select data-intake-point><option value="">不填也可以</option>${points.map(item => `<option value="${esc(item)}"${item === state.intakePoint ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label class="cuoti-intake-field"><span>错因（可选）</span><select data-intake-cause><option value="">不填也可以</option>${causes.map(item => `<option value="${esc(item)}"${item === state.intakeCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
           <label class="cuoti-intake-field"><span>难度</span><select data-intake-difficulty>${difficulties.map(item => `<option value="${esc(item)}"${item === state.intakeDifficulty ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+        </div>
+        <div class="cuoti-intake-grid two">
+          <label class="cuoti-intake-field"><span>标签（可选）</span><input data-intake-tags value="${esc(state.intakeTags)}" placeholder="逗号分隔，例如：期中,易错"></label>
           <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
         </div>
-        <label class="cuoti-intake-field"><span>解题思路</span><textarea data-intake-analysis rows="3" placeholder="分析后可以改">${esc(state.intakeAnalysis)}</textarea></label>
-        <button class="cuoti-btn cuoti-primary cuoti-intake-save" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本'}</button>
+        <label class="cuoti-intake-field"><span>解题思路（可选）</span><textarea data-intake-analysis rows="3" placeholder="分析后可以改，不写也能保存">${esc(state.intakeAnalysis)}</textarea></label>
+        <label class="cuoti-intake-field"><span>补充备注（可选）</span><textarea data-intake-notes rows="2" placeholder="课堂表现、订正情况、其它想记的内容">${esc(state.intakeNotes)}</textarea></label>
+        <button class="cuoti-btn cuoti-primary cuoti-intake-save" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本（不分类也可以）'}</button>
       </section>
       <aside class="cuoti-intake-preview">
         <div class="cuoti-intake-preview-head"><span>预览</span><small>${student ? `${esc(student.name)} · ${esc(student.grade)}` : '未选学生'}</small></div>
         <div class="cuoti-intake-paper">
           <div class="cuoti-intake-paper-kicker">MISTAKE CARD</div>
-          <h2>${esc(topic?.name || '待分类')}</h2>
+          <h2>${esc(displayTopic)}</h2>
           <div class="cuoti-intake-paper-meta">${esc(student?.name || '学生')}　·　${esc(state.intakePoint || '知识点待定')}　·　${esc(date)}</div>
           <div class="cuoti-intake-paper-question">${question ? esc(question) : '原题会显示在这里。'}</div>
           ${image ? `<img class="cuoti-intake-paper-image" src="${esc(image)}" alt="题图预览">` : ''}
@@ -1733,14 +1761,55 @@ async function analyzeIntake() {
   }
 }
 
+async function createIntakeStudent() {
+  if (state.newStudentSaving) return
+  if (!state.newStudentName.trim()) {
+    state.newStudentError = '先填学生姓名'
+    render()
+    return
+  }
+  state.newStudentSaving = true
+  state.newStudentError = ''
+  render()
+  try {
+    const response = await fetch('/api/students', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: state.newStudentName,
+        grade: state.newStudentGrade,
+        className: state.newStudentClass,
+        group: state.newStudentGroup,
+      }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const student = body.data
+    state.newStudentOpen = false
+    state.newStudentName = ''
+    state.newStudentClass = ''
+    state.newStudentGroup = ''
+    state.intakeStudent = student.name
+    state.intakeTopicId = ''
+    state.intakeTopic = ''
+    state.intakePoint = ''
+    await loadDashboard()
+  } catch (error) {
+    state.newStudentError = error.message || String(error)
+    render()
+  } finally {
+    state.newStudentSaving = false
+  }
+}
+
 async function saveIntake() {
   if (state.intakeSaving) return
   const question = state.intakeQuestion.trim()
-  if (!question) { state.intakeError = '先填原题'; render(); return }
-  if (!state.intakeTopicId) { state.intakeError = '先选择专题，或点「分析题目」自动分类'; render(); return }
-  if (!state.intakePoint) { state.intakeError = '先选择知识点'; render(); return }
-  if (!state.intakeCause) { state.intakeError = '先选择错因'; render(); return }
+  if (!question) { state.intakeError = '先填原题，或先分析一张题目图片'; render(); return }
+  if (!state.intakeStudent) { state.intakeError = '先选择学生，或新增一个学生'; render(); return }
   const student = intakeStudentData()
+  const customTopic = state.intakeCustomTopic.trim()
   state.intakeSaving = true
   state.intakeError = ''
   render()
@@ -1754,15 +1823,17 @@ async function saveIntake() {
         question,
         myAnswer: state.intakeMyAnswer,
         correctAnswer: state.intakeCorrectAnswer,
-        source: state.intakeSource || '手机录入',
+        source: state.intakeSource || '手动录入',
         image: state.intakeImage,
-        topic_id: state.intakeTopicId,
-        topic: state.intakeTopic || intakeSelectedTopic()?.name || '',
+        topic_id: customTopic ? '' : state.intakeTopicId,
+        topic: customTopic || state.intakeTopic || intakeSelectedTopic()?.name || '未分类',
         point: state.intakePoint,
         cause: state.intakeCause,
         difficulty: state.intakeDifficulty,
         analysis: state.intakeAnalysis,
         steps: state.intakeSteps,
+        tags: state.intakeTags.split(/[,，\s]+/).map(tag => tag.trim()).filter(Boolean),
+        notes: state.intakeNotes,
         status: state.intakeAnalyzed ? '已分析' : '待分析',
       }),
     })
@@ -1785,6 +1856,9 @@ function resetIntake() {
   state.intakeCorrectAnswer = ''
   state.intakeSource = ''
   state.intakeImage = ''
+  state.intakeTags = ''
+  state.intakeNotes = ''
+  state.intakeCustomTopic = ''
   state.intakeTopicId = ''
   state.intakeTopic = ''
   state.intakePoint = ''
@@ -2003,6 +2077,12 @@ document.getElementById('refresh').addEventListener('click', async () => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-intake-tags]')) { state.intakeTags = event.target.value; return }
+  if (event.target.matches('[data-intake-notes]')) { state.intakeNotes = event.target.value; return }
+  if (event.target.matches('[data-intake-custom-topic]')) { state.intakeCustomTopic = event.target.value; return }
+  if (event.target.matches('[data-new-student-name]')) { state.newStudentName = event.target.value; return }
+  if (event.target.matches('[data-new-student-class]')) { state.newStudentClass = event.target.value; return }
+  if (event.target.matches('[data-new-student-group]')) { state.newStudentGroup = event.target.value; return }
   if (event.target.matches('[data-ai-base]')) { state.aiBaseUrl = event.target.value; return }
   if (event.target.matches('[data-ai-model]')) { state.aiModel = event.target.value; return }
   if (event.target.matches('[data-ai-key]')) { state.aiKey = event.target.value; return }
@@ -2041,6 +2121,7 @@ content.addEventListener('change', event => {
     render()
     return
   }
+  if (event.target.matches('[data-new-student-grade]')) { state.newStudentGrade = event.target.value; return }
   if (event.target.matches('[data-intake-topic]')) {
     const topic = intakeTopics().find(item => item.id === event.target.value)
     state.intakeTopicId = topic?.id || ''
@@ -2130,6 +2211,19 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  if (event.target.closest('[data-new-student]')) {
+    state.newStudentOpen = true
+    state.newStudentError = ''
+    render()
+    return
+  }
+  if (event.target.closest('[data-new-student-cancel]')) {
+    state.newStudentOpen = false
+    state.newStudentError = ''
+    render()
+    return
+  }
+  if (event.target.closest('[data-new-student-save]')) { createIntakeStudent(); return }
   if (event.target.closest('[data-ai-settings]')) {
     state.view = 'settings'
     state.aiSettingsError = ''

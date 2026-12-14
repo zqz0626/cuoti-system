@@ -161,6 +161,10 @@ function safeName(value) {
   return String(value || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '错题'
 }
 
+function yamlValue(value) {
+  return String(value || '').replace(/\r?\n/g, ' ').replace(/"/g, "'").trim()
+}
+
 function imageExtension(dataUrl) {
   const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.exec(dataUrl || '')
   if (!match) return ''
@@ -177,7 +181,14 @@ export function saveIntakeCard(root, payload) {
   const date = new Date().toLocaleDateString('sv-SE')
   const dayDir = path.join(studentDir, date)
   fs.mkdirSync(dayDir, { recursive: true })
-  const topic = String(payload.topic || '未分类')
+  const topic = String(payload.topic || payload.customTopic || '未分类').trim() || '未分类'
+  const point = String(payload.point || '').trim()
+  const cause = String(payload.cause || '待分析').trim() || '待分析'
+  const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
+    .map(tag => String(tag || '').trim())
+    .filter(Boolean)
+    .slice(0, 20)
+  const notes = String(payload.notes || '').trim()
   const base = `${safeName(topic)}_${date}`
   let seq = 1
   while (seq < 1000) {
@@ -201,9 +212,10 @@ export function saveIntakeCard(root, payload) {
             return detail ? `${index + 1}. **${title}**：${detail}` : ''
           }).filter(Boolean).join('\n')
         : ''
-      const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}${imageName ? `\n\n![题图](${imageName})` : ''}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${String(payload.cause || '待分析')}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n## 总结\n\n- 识别信号：${String(payload.point || topic)}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
-      const source = String(payload.source || '手机录入').replace(/"/g, "'")
-      const frontmatter = `---\nstudent: ${student}\ngrade: ${String(payload.grade || '')}\ndate: ${date}\nrecorded_at: "${new Date().toISOString()}"\ntopic_id: ${String(payload.topic_id || '')}\ntopic: ${topic}\npoint: ${String(payload.point || '')}\ncause: ${String(payload.cause || '待分析')}\ncause_2: \nsource: "${source}"\ndifficulty: ${['易', '中', '难'].includes(payload.difficulty) ? payload.difficulty : '中'}\nstatus: ${payload.status === '待分析' ? '待分析' : '已分析'}\nreview_count: 0\n---\n\n# ${topic} · ${date} · 第${seq}题\n\n${body}`
+      const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}${imageName ? `\n\n![题图](${imageName})` : ''}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${cause}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n${notes ? `## 补充备注\n\n${notes}\n\n` : ''}## 总结\n\n- 识别信号：${point || topic}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
+      const source = yamlValue(payload.source || '手动录入')
+      const tagLine = tags.length ? `[${tags.map(tag => JSON.stringify(yamlValue(tag))).join(', ')}]` : '[]'
+      const frontmatter = `---\nstudent: ${student}\ngrade: ${yamlValue(payload.grade)}\ndate: ${date}\nrecorded_at: "${new Date().toISOString()}"\ntopic_id: ${yamlValue(payload.topic_id)}\ntopic: "${yamlValue(topic)}"\npoint: "${yamlValue(point)}"\ncause: "${yamlValue(cause)}"\ncause_2: \nsource: "${source}"\ndifficulty: ${['易', '中', '难'].includes(payload.difficulty) ? payload.difficulty : '中'}\nstatus: ${payload.status === '已分析' ? '已分析' : '待分析'}\ntags: ${tagLine}\nreview_count: 0\n---\n\n# ${topic} · ${date} · 第${seq}题\n\n${body}`
       fs.writeFileSync(path.join(dayDir, name), frontmatter, 'utf8')
       return {
         path: path.relative(root, path.join(dayDir, name)).split(path.sep).join('/'),
