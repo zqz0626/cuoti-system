@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -53,8 +54,13 @@ export async function initMongo() {
     await db.command({ ping: 1 })
     await db.collection('cards').createIndex({ relPath: 1 }, { unique: true, sparse: true })
     state.ready = true
-    if (process.env.CUOTI_MONGO_AUTOSYNC !== '0') {
-      await syncFromFiles()
+    state.cards = await db.collection('cards').estimatedDocumentCount()
+    if (state.cards === 0 && process.env.CUOTI_MONGO_AUTOSYNC !== '0') {
+      try {
+        await syncFromFiles()
+      } catch (error) {
+        state.error = `初始导入失败：${error.message || error}`
+      }
     }
     return true
   } catch (error) {
@@ -120,10 +126,220 @@ export async function syncFromFiles() {
   return { cards: cards.length, students: dashboard.students?.length || 0 }
 }
 
+function configRoot() {
+  try {
+    const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
+    const config = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'))
+    return config.root || ''
+  } catch {
+    return ''
+  }
+}
+
+function dateMs(value) {
+  const time = new Date(`${value || ''}T00:00:00`).getTime()
+  return Number.isFinite(time) ? time : 0
+}
+
+function sortedEntries(record, limit) {
+  return Object.entries(record).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, count]) => ({ name, count }))
+}
+
+function startOfWeek() {
+  const now = new Date()
+  const day = now.getDay() || 7
+  const date = new Date(now)
+  date.setDate(now.getDate() - day + 1)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+export async function buildMongoDashboard() {
+  if (!state.ready) return null
+  const students = await db.collection('students').find({}).toArray()
+  const cardDocs = await db.collection('cards').find({}).toArray()
+  const allCards = []
+  const byStudent = students.map(student => {
+    const cards = cardDocs.filter(card => card.student === student.name).map(card => ({
+      student: card.student,
+      studentGrade: card.grade || student.grade || '',
+      group: student.group || '',
+      date: card.date || '',
+      ts: dateMs(card.date),
+      topicId: card.topicId || '',
+      topic: card.topic || '未分类',
+      point: card.point || '',
+      cause: card.cause || '未填写',
+      difficulty: card.difficulty || '未标定',
+      status: card.status || '待分析',
+      reviewCount: Math.max(0, Number(card.reviewCount || 0)),
+      source: card.meta?.source || '',
+      relPath: card.relPath || card._id,
+    }))
+    allCards.push(...cards)
+    const topics = {}
+    let unanalyzed = 0
+    let reviewTotal = 0
+    for (const card of cards) {
+      topics[card.topic] = (topics[card.topic] || 0) + 1
+      reviewTotal += card.reviewCount
+      if (card.status === '待分析') unanalyzed += 1
+    }
+    const similar = cardDocs.filter(card => card.student === student.name).flatMap(card => card.similar || [])
+    return {
+      name: student.name,
+      grade: student.grade || '',
+      group: student.group || '',
+      count: cards.length,
+      unanalyzed,
+      reviewTotal,
+      topics: sortedEntries(topics, 4),
+      lastDate: cards.map(card => card.date).sort().at(-1) || '',
+      cards: cards.sort((a, b) => b.ts - a.ts).slice(0, 60),
+      similar,
+      similarCount: similar.length,
+    }
+  })
+
+  const topics = {}
+  const causes = {}
+  for (const card of allCards) {
+    topics[card.topic] = (topics[card.topic] || 0) + 1
+    causes[card.cause] = (causes[card.cause] || 0) + 1
+  }
+  const monday = startOfWeek()
+  const weekStart = monday.getTime()
+  const trend = []
+  for (let i = 7; i >= 0; i -= 1) {
+    const start = new Date(monday)
+    start.setDate(start.getDate() - i * 7)
+    const end = new Date(start)
+    end.setDate(end.getDate() + 7)
+    trend.push({
+      label: `${start.getMonth() + 1}.${start.getDate()}`,
+      start: start.toISOString().slice(0, 10),
+      count: allCards.filter(card => card.ts >= start.getTime() && card.ts < end.getTime()).length,
+    })
+  }
+  return {
+    configured: true,
+    root: configRoot(),
+    groupBy: 'none',
+    generatedAt: new Date().toISOString(),
+    totals: {
+      students: students.length,
+      cards: allCards.length,
+      thisWeek: allCards.filter(card => card.ts >= weekStart).length,
+      unanalyzed: allCards.filter(card => card.status === '待分析').length,
+      reviewTotal: allCards.reduce((sum, card) => sum + card.reviewCount, 0),
+      similar: byStudent.reduce((sum, student) => sum + student.similarCount, 0),
+    },
+    topics: sortedEntries(topics, 8),
+    causes: sortedEntries(causes, 8),
+    trend,
+    students: byStudent,
+    recent: [...allCards].sort((a, b) => b.ts - a.ts).slice(0, 12),
+  }
+}
+
 export async function readMongoDashboard() {
   if (!state.ready) return null
-  const snapshot = await db.collection('snapshots').findOne({ _id: 'dashboard' })
-  return snapshot?.data || null
+  return buildMongoDashboard()
+}
+
+export async function mongoAddStudent(input) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const name = String(input.name || '').trim()
+  const grade = String(input.grade || '').trim()
+  if (!name || !grade) throw new Error('缺少学生姓名或年级')
+  if (await db.collection('students').findOne({ name })) throw new Error(`学生「${name}」已经存在`)
+  const student = {
+    name,
+    grade,
+    class_name: String(input.className || '').trim(),
+    group: String(input.group || '').trim(),
+    created_at: new Date().toISOString(),
+  }
+  const root = configRoot()
+  if (root) {
+    try { fs.mkdirSync(path.join(root, name), { recursive: true }) } catch {}
+  }
+  const result = await db.collection('students').insertOne(student)
+  return { ...student, _id: undefined, id: String(result.insertedId) }
+}
+
+export async function mongoSaveCard(payload) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const student = String(payload.student || '').trim()
+  const question = String(payload.question || '').trim()
+  if (!student || !question) throw new Error('缺少学生或原题')
+  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在，先新增学生`)
+  const id = `mongo_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  const date = new Date().toLocaleDateString('sv-SE')
+  const topic = String(payload.topic || payload.customTopic || '未分类').trim() || '未分类'
+  const point = String(payload.point || '').trim()
+  const cause = String(payload.cause || '待分析').trim() || '待分析'
+  const answer = String(payload.correctAnswer || payload.answer || '').trim()
+  const analysis = String(payload.analysis || '').trim()
+  const notes = String(payload.notes || '').trim()
+  const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
+    .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
+  const image = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
+  const images = image ? [{ name: '题图', path: image }] : []
+  const steps = Array.isArray(payload.steps)
+    ? payload.steps.map((step, index) => {
+        const title = String(step?.title || `第 ${index + 1} 步`)
+        const detail = String(step?.detail || '')
+        return detail ? `${index + 1}. **${title}**：${detail}` : ''
+      }).filter(Boolean).join('\n')
+    : ''
+  const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${cause}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n${notes ? `## 补充备注\n\n${notes}\n\n` : ''}## 总结\n\n- 识别信号：${point || topic}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
+  const meta = {
+    student,
+    grade: String(payload.grade || ''),
+    date,
+    recorded_at: new Date().toISOString(),
+    topic_id: String(payload.topic_id || ''),
+    topic,
+    point,
+    cause,
+    cause_2: '',
+    source: String(payload.source || '手动录入'),
+    difficulty: ['易', '中', '难'].includes(payload.difficulty) ? payload.difficulty : '中',
+    status: payload.status === '已分析' ? '已分析' : '待分析',
+    tags,
+    review_count: '0',
+  }
+  const card = {
+    _id: id,
+    relPath: id,
+    student,
+    grade: meta.grade,
+    topicId: meta.topic_id,
+    topic,
+    point,
+    cause,
+    status: meta.status,
+    difficulty: meta.difficulty,
+    reviewCount: 0,
+    date,
+    dir: '',
+    images,
+    meta,
+    body,
+    similar: [],
+    tags,
+    notes,
+    createdAt: new Date(),
+  }
+  await db.collection('cards').insertOne(card)
+  state.cards += 1
+  return { path: id, image: '', date }
+}
+
+export async function mongoUpdateReviews(paths) {
+  if (!state.ready || !Array.isArray(paths) || !paths.length) return
+  await db.collection('cards').updateMany({ relPath: { $in: paths } }, { $inc: { reviewCount: 1 } })
 }
 
 export async function readMongoCard(relPath) {

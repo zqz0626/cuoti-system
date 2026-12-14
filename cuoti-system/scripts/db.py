@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only MongoDB query helper for the DSH cuoti skill.
+"""MongoDB query and card-import helper for the DSH cuoti skill.
 
 Never scan Markdown one-by-one when MongoDB is enabled. Use this helper:
 
@@ -7,16 +7,19 @@ Never scan Markdown one-by-one when MongoDB is enabled. Use this helper:
   python scripts/db.py students --json
   python scripts/db.py cards --student "王小明" --json
   python scripts/db.py search --query "全等" --json
-  python scripts/db.py card --path "王小明/2026-11-27/..." --json
+  python scripts/db.py card --path "..." --json
   python scripts/db.py dashboard --json
+  python scripts/db.py add-card --json-file card.json --json
 
-Requires MONGODB_URI. Falls back only when the caller decides to use files.
+When MongoDB is enabled, cards are written directly to MongoDB; no Markdown file is created.
 """
 import argparse
 import json
 import os
 import re
 import sys
+import uuid
+from datetime import date as date_cls, datetime
 from pathlib import Path
 
 try:
@@ -89,6 +92,89 @@ def card_projection():
     }
 
 
+def add_card(payload, db):
+    student = str(payload.get("student", "")).strip()
+    question = str(payload.get("question", "")).strip()
+    if not student or not question:
+        raise RuntimeError("缺少 student 或 question")
+    if not db.students.find_one({"name": student}):
+        raise RuntimeError(f"MongoDB 里没有学生：{student}，先建学生")
+    topic = str(payload.get("topic") or payload.get("customTopic") or "未分类").strip() or "未分类"
+    point = str(payload.get("point", "")).strip()
+    cause = str(payload.get("cause", "")).strip() or "待分析"
+    answer = str(payload.get("correctAnswer") or payload.get("answer") or "").strip()
+    analysis = str(payload.get("analysis", "")).strip()
+    notes = str(payload.get("notes", "")).strip()
+    status = "已分析" if str(payload.get("status", "")) == "已分析" else "待分析"
+    tags = payload.get("tags") or []
+    if isinstance(tags, str):
+        tags = [item for item in re.split(r"[,，\s]+", tags) if item]
+    tags = [str(item).strip() for item in tags if str(item).strip()][:20]
+    steps = payload.get("steps") or []
+    step_lines = []
+    for index, step in enumerate(steps):
+        if isinstance(step, str):
+            step_lines.append(f"{index + 1}. {step}")
+        elif isinstance(step, dict) and step.get("detail"):
+            step_lines.append(f"{index + 1}. **{step.get('title') or f'第 {index + 1} 步'}**：{step['detail']}")
+    image = payload.get("image") if isinstance(payload.get("image"), str) and payload["image"].startswith("data:image/") else ""
+    step_text = "\n".join(step_lines)
+    body = payload.get("body")
+    if not body:
+        body = (
+            f"> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n{question}\n\n"
+            f"**我的答案：** {str(payload.get('myAnswer', '')).strip()}\n\n**正确答案：** {answer}\n\n"
+            f"## 错因\n\n{cause}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n"
+            f"## 解题过程\n\n**思路：** {analysis or '先提取条件，再按对应知识点一步步处理。'}\n\n"
+            f"{'**分析过程：**\n\n' + step_text + '\n\n' if step_text else ''}**答案：** {answer}\n\n"
+            f"{'## 补充备注\n\n' + notes + '\n\n' if notes else ''}"
+            f"## 总结\n\n- 识别信号：{point or topic}\n- 通法：先列条件，再计算，最后检验\n"
+            f"- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n"
+        )
+    day = datetime.now().strftime("%Y-%m-%d")
+    card_id = f"mongo_{int(datetime.now().timestamp() * 1000)}_{uuid.uuid4().hex[:10]}"
+    meta = {
+        "student": student,
+        "grade": str(payload.get("grade", "")),
+        "date": day,
+        "recorded_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "topic_id": str(payload.get("topic_id", "")),
+        "topic": topic,
+        "point": point,
+        "cause": cause,
+        "cause_2": "",
+        "source": str(payload.get("source", "DSH 录入")),
+        "difficulty": payload.get("difficulty") if payload.get("difficulty") in ("易", "中", "难") else "中",
+        "status": status,
+        "tags": tags,
+        "review_count": "0",
+    }
+    doc = {
+        "_id": card_id,
+        "relPath": card_id,
+        "student": student,
+        "grade": meta["grade"],
+        "topicId": meta["topic_id"],
+        "topic": topic,
+        "point": point,
+        "cause": cause,
+        "status": status,
+        "difficulty": meta["difficulty"],
+        "reviewCount": 0,
+        "date": day,
+        "dir": "",
+        "images": [{"name": "题图", "path": image}] if image else [],
+        "meta": meta,
+        "body": body,
+        "similar": [],
+        "tags": tags,
+        "notes": notes,
+        "createdAt": datetime.now().astimezone(),
+    }
+    db.cards.insert_one(doc)
+    return {"path": card_id, "date": day, "topic": topic, "status": status}
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
@@ -117,6 +203,17 @@ def main():
     card.add_argument("--path", required=True)
     card.add_argument("--json", action="store_true")
 
+    add = sub.add_parser("add-card")
+    add.add_argument("--json-file", required=True)
+    add.add_argument("--json", action="store_true")
+
+    add_student = sub.add_parser("add-student")
+    add_student.add_argument("--name", required=True)
+    add_student.add_argument("--grade", required=True)
+    add_student.add_argument("--class-name", default="")
+    add_student.add_argument("--group", default="")
+    add_student.add_argument("--json", action="store_true")
+
     args = parser.parse_args()
     client = None
     try:
@@ -131,7 +228,26 @@ def main():
             print(json.dumps({"ok": True, "path": str(path), "db": args.db}, ensure_ascii=False))
             return 0
         client, db = connect()
-        if args.command == "status":
+        if args.command == "add-card":
+            payload = json.loads(Path(args.json_file).read_text(encoding="utf-8-sig"))
+            data = {"ok": True, "card": add_card(payload, db)}
+        elif args.command == "add-student":
+            name = args.name.strip()
+            if not name:
+                raise RuntimeError("学生姓名不能为空")
+            if db.students.find_one({"name": name}):
+                raise RuntimeError(f"学生「{name}」已经存在")
+            student = {
+                "name": name,
+                "grade": args.grade.strip(),
+                "class_name": args.class_name.strip(),
+                "group": args.group.strip(),
+                "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            }
+            result = db.students.insert_one(student)
+            saved = {key: value for key, value in student.items() if key != "_id"}
+            data = {"ok": True, "student": {**saved, "id": str(result.inserted_id)}}
+        elif args.command == "status":
             data = {
                 "ok": True,
                 "database": db.name,

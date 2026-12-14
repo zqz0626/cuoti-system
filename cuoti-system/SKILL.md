@@ -18,24 +18,51 @@ description: 初中数学错题系统（教培老师专用）：首次使用扫�
 
 ## MongoDB 查询优先
 
-如果环境里配置了 `MONGODB_URI`，**查学生、错题、单题、看板时先用 `scripts/db.py` 查 MongoDB，不要逐张打开 Markdown，也不要在 `_系统/索引/` 里自己拼检索逻辑。**
+如果环境里配置了 `MONGODB_URI` 或 `~/.cuoti-system/mongo.json`，**查学生、错题、单题、看板时先用 `scripts/db.py` 查 MongoDB，不要逐张打开 Markdown，也不要在 `_系统/索引/` 里自己拼检索逻辑。**
 
 ```bash
 python scripts/db.py configure --uri "mongodb://127.0.0.1:27017/cuoti" --db "cuoti" --json
+python scripts/db.py add-student --name "王小明" --grade "七上" --json
 python scripts/db.py status --json
 python scripts/db.py students --json
 python scripts/db.py cards --student "王小明" --json
 python scripts/db.py search --query "全等" --json
-python scripts/db.py card --path "王小明/2026-11-27/..." --json
+python scripts/db.py card --path "..." --json
 python scripts/db.py dashboard --json
+```
+
+Mongo 模式下新建题卡，不写 Markdown，先写一个 JSON 再插入：
+
+```bash
+python scripts/db.py add-card --json-file card.json --json
+```
+
+```json
+{
+  "student": "王小明",
+  "grade": "七上",
+  "question": "原题全文",
+  "topic": "有理数",
+  "topic_id": "A01",
+  "point": "有理数混合运算",
+  "cause": "计算失误",
+  "difficulty": "中",
+  "correctAnswer": "-17",
+  "myAnswer": "-9",
+  "analysis": "先算乘方，再算乘法。",
+  "steps": [{"title": "乘方", "detail": "-3²=-9"}],
+  "tags": ["期中"],
+  "status": "已分析"
+}
 ```
 
 `configure` 会写入 `~/.cuoti-system/mongo.json`，网页服务和 Skill 共用；也可以直接设置环境变量 `MONGODB_URI`。需要先安装 `pymongo`（`pip install -r requirements.txt`）。
 
 - `status` 返回 `ok: false`、`MONGODB_URI 未设置` 或 Mongo 连接失败时，才回退到 `index.py`/Markdown 文件；
 - 写操作仍然走现有 `scripts/`（新建、校验、索引都不能绕过）；
-- 网页端新增题卡会自动同步 Mongo；如果老师或脚本直接改了 Markdown，先让网页端 `POST /api/mongo/sync`，或重启网页服务；
-- `db.py` 是只读查询，不能用来代替 `new_card.py`/`verify.py`。
+- Mongo 模式下新卡用 `db.py add-card`，不要再调 `new_card.py`，也不要创建 Markdown；
+- 文件模式才用 `new_card.py`/`verify.py`；
+- 如果老师或脚本直接改了 Markdown，先让网页端 `POST /api/mongo/sync`，或重启网页服务。
 - 不要把整个 `cards` 集合一次性拉进上下文，先 `cards --student` 或 `search --query` 缩小范围。
 
 > 命令说明：下文 `python scripts/xxx.py` 都指**本 SKILL.md 所在目录**下的 `scripts`。如果 shell 不在技能目录，用绝对路径（技能加载时给出的 base directory）。数据目录用 `setup.py status --json` 的 `root` 字段，不要猜。
@@ -188,13 +215,13 @@ python scripts/setup.py status --json
 
 | 老师说的话 | 先读 | 主要动作 |
 |---|---|---|
-| “整理这道错题”“录一下这张卷子” | `_系统/技能/02-错题录入.md` | 收题 → 查重 → 选题/选错因 → `new_card.py` → 填卡 → `verify.py` → `index.py build` |
+| “整理这道错题”“录一下这张卷子” | `_系统/技能/02-错题录入.md` | 收题 → 查重 → 选题/选错因 → Mongo 模式用 `db.py add-card`，文件模式用 `new_card.py` → 填卡/校验 |
 | “分析一下这道题”“把解析补上” | `_系统/技能/03-单题解析.md` | 读卡 → 年级边界 → 写五块 → 校验 |
-| “找错题”“按计算失误出张卷”“考前复习” | `_系统/技能/04-检索与重组.md` | `index.py search` → 出重组卷 |
+| “找错题”“按计算失误出张卷”“考前复习” | `_系统/技能/04-检索与重组.md` | Mongo 模式 `db.py search/cards`；文件模式 `index.py search` → 出重组卷 |
 | “找几道类似题”“这类型再练几道”“针对这道错题组卷” | `_系统/技能/08-同类题与组卷.md` | **先问自有渠道** → 搜索/筛选 → `similar.py new` → 填候选 |
 | “这周学得怎么样”“出周报” | `_系统/技能/05-周报与学情.md` | `report.py weekly --write` → 补判断 → `report.py profile --write` |
 | “学生画像”“最近怎么样” | `_系统/技能/06-学生画像.md` | `report.py profile --write` → 更新画像 |
-| “换位置/加学生/打不开/备份” | `_系统/技能/01` 或 `07` | 用 `setup.py` 对应命令 |
+| “换位置/加学生/打不开/备份” | `_系统/技能/01` 或 `07` | Mongo 模式加学生用 `db.py add-student`；文件模式用 `setup.py` |
 
 数据目录里的 `_系统/技能/` 是老师可看的副本；如果缺失，读技能包里的 `assets/workflows/` 同名文件。不要凭记忆执行。
 
@@ -202,10 +229,20 @@ python scripts/setup.py status --json
 
 1. `status` 确认建库、确认学生。
 2. 收题：题干/图形/学生答案/正确答案/来源；图不清就问，不要猜。
-3. 查重：`index.py search --student ... --keyword ...`。
+3. 查重：Mongo 模式用 `python scripts/db.py search --query ... --json`；文件模式用 `index.py search --student ... --keyword ...`。
 4. 选题：`taxonomy.py list --grade ...` / `search`；一题一个主专题，一个知识点。
 5. 选错因：给固定 10 类，老师选；选不出来先建议再确认。
 6. 建卡：
+
+   **Mongo 模式（`db.py status` 成功）**：把题目和分析写成 `card.json`，执行：
+
+   ```bash
+   python scripts/db.py add-card --json-file card.json --json
+   ```
+
+   不要再创建 Markdown，也不要跑 `new_card.py`/`verify.py`/`index.py build`。
+
+   **文件模式**：
 
    ```bash
    python scripts/new_card.py --student "张三" --topic "B05" --point "SAS" --cause "C02" --date "2026-11-28" --source "期中卷第18题" --difficulty "中" --json
@@ -213,9 +250,8 @@ python scripts/setup.py status --json
 
    超纲题加 `--out-of-scope`，不要硬讲。
 
-7. 填五块：原题、错因、易错点、解题过程、总结；`status` 改 `已分析`。
-   每次复习后在 frontmatter 的 `review_count` 上加 1；新建卡默认 `review_count: 0`，也可以用 `new_card.py --review-count N` 指定。
-8. 校验：
+7. Mongo 模式下 `status` 直接写在 `card.json` 的 `status`；文件模式填五块后把 frontmatter 改成 `已分析`。
+8. 文件模式才校验和重建索引：
 
    ```bash
    python scripts/verify.py "卡片路径" --json

@@ -95,20 +95,22 @@ New-NetFirewallRule -DisplayName "Cuoti Web 8788" -Direction Inbound -Action All
 
 ## 存储模式
 
-默认使用 Markdown 文件：
-
-```text
-错题库/学生/日期/题卡.md
-```
-
-设置 `MONGODB_URI` 后启用 MongoDB：
+设置 MongoDB 后，**新学生、新题卡、复习次数直接写 MongoDB，不再生成 Markdown 题卡**：
 
 ```text
 MONGODB_URI=mongodb://127.0.0.1:27017/cuoti
 MONGODB_DB=cuoti
 ```
 
-MongoDB 启动时从 Markdown 同步，之后新增学生、保存题卡、回写复习次数会同步更新。Markdown 仍然保留，方便 DSH Skill、备份和人工查看。
+第一次连接空库时，会从旧 Markdown 导入一次作为迁移；之后不再读写题卡 Markdown。旧文件可以保留作归档，也可以在确认迁移完成后自行删除。
+
+没有 `MONGODB_URI` 时才使用文件模式：
+
+```text
+错题库/学生/日期/题卡.md
+```
+
+Mongo 模式下组卷记录仍是 JSON，不再生成 Markdown 卷子摘要。
 
 网页服务和 DSH Skill 也可以共用：
 

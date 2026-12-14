@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews } from './lib/mongo-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -291,8 +291,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/students') {
       const payload = await readBody(req)
-      const data = addStudent(payload)
-      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
+      const data = mongoEnabled() ? await mongoAddStudent(payload) : addStudent(payload)
       json(res, 200, { ok: true, data })
       return
     }
@@ -330,8 +329,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      const data = saveIntakeCard(root, payload)
-      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
+      const data = mongoEnabled() ? await mongoSaveCard(payload) : saveIntakeCard(root, payload)
       json(res, 200, { ok: true, data })
       return
     }
@@ -398,7 +396,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: savePaper(root, payload) })
+      json(res, 200, { ok: true, data: savePaper(root, payload, { writeMarkdown: !mongoEnabled() }) })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/paper/result') {
@@ -412,8 +410,8 @@ const server = http.createServer(async (req, res) => {
         json(res, 400, { ok: false, error: '缺少试卷路径' })
         return
       }
-      const data = recordPaperResults(root, payload.path, payload.results)
-      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
+      const data = recordPaperResults(root, payload.path, payload.results, { skipFileBump: mongoEnabled() })
+      if (mongoEnabled()) await mongoUpdateReviews(data.updatedFiles)
       json(res, 200, { ok: true, data })
       return
     }

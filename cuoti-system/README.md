@@ -33,7 +33,7 @@
 - 检索：按专题、错因、日期、关键词找错题；按范围出重组卷。
 - 同类题：根据一道错题找相似题，先问老师自有题库/渠道，没有再网上搜；结果放在同一日期文件夹的 `同类题_...md`。
 - 复盘：周报（数字脚本算，判断 AI/老师写）、学生画像、学情数据。
-- 可移植：DSH、Claude Code、任何支持 `SKILL.md` 的 agent 都能用；数据是普通 Markdown + JSON，不锁死平台。
+- 可移植：DSH、Claude Code、任何支持 `SKILL.md` 的 agent 都能用；文件模式是 Markdown + JSON，配置 MongoDB 后新数据直接写入 Mongo。
 
 ## 要求
 
@@ -59,7 +59,7 @@ python scripts/db.py card --path "王小明/..." --json
 python scripts/db.py dashboard --json
 ```
 
-有 `MONGODB_URI` 时优先查数据库；查询失败或未配置时才回退到 Markdown 文件。
+有 `MONGODB_URI` 时优先查数据库；查询失败或未配置时才回退到 Markdown 文件。Mongo 模式下新增题卡用 `db.py add-card`，不再生成 Markdown。
 
 ## 给下一个 AI / 开发者
 
