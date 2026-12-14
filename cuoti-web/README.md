@@ -93,6 +93,41 @@ New-NetFirewallRule -DisplayName "Cuoti Web 8788" -Direction Inbound -Action All
 
 ![手机布局](screenshots/mobile.png)
 
+## 存储模式
+
+默认使用 Markdown 文件：
+
+```text
+错题库/学生/日期/题卡.md
+```
+
+设置 `MONGODB_URI` 后启用 MongoDB：
+
+```text
+MONGODB_URI=mongodb://127.0.0.1:27017/cuoti
+MONGODB_DB=cuoti
+```
+
+MongoDB 启动时从 Markdown 同步，之后新增学生、保存题卡、回写复习次数会同步更新。Markdown 仍然保留，方便 DSH Skill、备份和人工查看。
+
+查看状态：
+
+```text
+GET /api/mongo/status
+```
+
+手动同步：
+
+```text
+POST /api/mongo/sync
+```
+
+也可以运行：
+
+```bash
+npm run mongo:sync
+```
+
 ## 数据
 
 读取 `~/.cuoti-system/config.json` 指向的错题库。组卷页会写入重组卷记录，并在录入结果时回写复习次数。当前指向：

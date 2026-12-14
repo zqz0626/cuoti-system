@@ -3,5 +3,11 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "初中数学错题系统 · 独立浏览器前端"
+  "description": "初中数学错题系统 · 独立浏览器前端",
+  "dependencies": {
+    "mongodb": "^6.12.0"
+  },
+  "scripts": {
+    "mongo:sync": "node scripts/mongo-sync.js"
+  }
 }

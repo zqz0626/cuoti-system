@@ -92,7 +92,32 @@ CUOTI_AI_MODEL=支持图片输入的模型名
 
 图片会发给你配置的模型服务商，请用可信的 API 地址。
 
-## 3. 启动
+## 3. MongoDB
+
+Docker Compose 默认会启动一个 `mongo` 容器：
+
+```text
+mongodb://mongo:27017/cuoti
+```
+
+数据保存在 `mongo_data` 卷里。
+
+如果使用 MongoDB Atlas，在 `.env` 里填：
+
+```text
+MONGODB_URI=mongodb+srv://用户:密码@集群/cuoti
+MONGODB_DB=cuoti
+```
+
+应用启动时会把 Markdown 题卡同步进 MongoDB；之后新增学生、保存题卡、回写复习次数都会同步。Markdown 仍然是可读的备份格式。
+
+手动强制同步：
+
+```bash
+curl -X POST https://你的域名/api/mongo/sync
+```
+
+## 4. 启动
 
 ```bash
 docker compose up -d --build
@@ -108,7 +133,7 @@ https://你的域名
 
 会先进入登录页，输入 `CUOTI_PASSWORD`。
 
-## 4. 防火墙
+## 5. 防火墙
 
 云厂商安全组和服务器防火墙都要放行：
 
@@ -117,7 +142,7 @@ https://你的域名
 
 不要把 8787 直接暴露到公网。
 
-## 5. 更新
+## 6. 更新
 
 ```bash
 cd /opt/cuoti
@@ -125,7 +150,7 @@ git pull
 docker compose up -d --build
 ```
 
-## 6. 备份
+## 7. 备份
 
 需要备份的是：
 
@@ -134,6 +159,14 @@ docker compose up -d --build
 ```
 
 里面包含错题卡、组卷记录和结果。
+
+MongoDB 的数据卷也要备份：
+
+```bash
+docker compose exec mongo mongodump --archive=/data/db/cuoti.archive --gzip
+```
+
+Markdown 目录仍然是可读的完整备份；MongoDB 是查询/存储层。
 
 ## 本机验证登录
 

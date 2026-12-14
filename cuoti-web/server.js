@@ -10,6 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard } from './lib/mongo-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -264,7 +265,23 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
-      json(res, 200, { ok: true, data: buildDashboard() })
+      let data = null
+      if (mongoEnabled()) {
+        try { data = await readMongoDashboard() } catch {}
+      }
+      json(res, 200, { ok: true, data: data || buildDashboard() })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/mongo/status') {
+      json(res, 200, { ok: true, data: mongoStatus() })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/mongo/sync') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '没有配置 MONGODB_URI' })
+        return
+      }
+      json(res, 200, { ok: true, data: await syncFromFiles() })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/help') {
@@ -274,7 +291,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/students') {
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: addStudent(payload) })
+      const data = addStudent(payload)
+      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
+      json(res, 200, { ok: true, data })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/settings/ai') {
@@ -312,6 +331,7 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       const data = saveIntakeCard(root, payload)
+      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
       json(res, 200, { ok: true, data })
       return
     }
@@ -331,7 +351,11 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const rel = url.searchParams.get('path') || ''
-      const detail = rel ? readCardDetail(root, rel) : null
+      let detail = null
+      if (mongoEnabled() && rel) {
+        try { detail = await readMongoCard(rel) } catch {}
+      }
+      detail = detail || (rel ? readCardDetail(root, rel) : null)
       if (!detail) {
         json(res, 404, { ok: false, error: '找不到这张错题卡' })
         return
@@ -388,7 +412,9 @@ const server = http.createServer(async (req, res) => {
         json(res, 400, { ok: false, error: '缺少试卷路径' })
         return
       }
-      json(res, 200, { ok: true, data: recordPaperResults(root, payload.path, payload.results) })
+      const data = recordPaperResults(root, payload.path, payload.results)
+      if (mongoEnabled()) { try { await syncFromFiles() } catch {} }
+      json(res, 200, { ok: true, data })
       return
     }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
@@ -401,6 +427,12 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+await initMongo()
+if (mongoEnabled()) {
+  const status = mongoStatus()
+  if (status.ready) console.log(`MongoDB: ${status.database}, ${status.cards} cards`)
+  else console.error(`MongoDB disabled: ${status.error}`)
+}
 server.listen(PORT, HOST, () => {
   console.log(`cuoti web: http://${HOST}:${PORT}`)
 })

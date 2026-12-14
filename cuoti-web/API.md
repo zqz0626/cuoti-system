@@ -123,6 +123,15 @@ content-type: application/json
 }
 ```
 
+## 存储状态 / MongoDB 同步
+
+```http
+GET  /api/mongo/status
+POST /api/mongo/sync
+```
+
+`MONGODB_URI` 未配置时，状态为文件模式；配置后，Markdown 同步到 MongoDB。外部直接改文件后，可以手动调用同步接口。
+
 ## 新增学生
 
 ```http

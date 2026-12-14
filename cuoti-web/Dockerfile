@@ -5,7 +5,9 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY package.json server.js ./
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY server.js ./
 COPY lib ./lib
 COPY public ./public
 

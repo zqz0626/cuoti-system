@@ -3,6 +3,9 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    depends_on:
+      mongo:
+        condition: service_healthy
     environment:
       CUOTI_PASSWORD: ${CUOTI_PASSWORD:?请在 .env 设置 CUOTI_PASSWORD}
       CUOTI_SESSION_SECRET: ${CUOTI_SESSION_SECRET:?请在 .env 设置 CUOTI_SESSION_SECRET}
@@ -15,10 +18,26 @@ services:
       CUOTI_AI_BASE_URL: ${CUOTI_AI_BASE_URL:-}
       CUOTI_AI_API_KEY: ${CUOTI_AI_API_KEY:-}
       CUOTI_AI_MODEL: ${CUOTI_AI_MODEL:-}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/cuoti}
+      MONGODB_DB: ${MONGODB_DB:-cuoti}
+      CUOTI_MONGO_AUTOSYNC: "1"
     volumes:
       - ./data:/data
     expose:
       - "8787"
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    expose:
+      - "27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   caddy:
     image: caddy:2
@@ -38,3 +57,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  mongo_data:
