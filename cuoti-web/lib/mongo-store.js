@@ -185,7 +185,24 @@ export async function buildMongoDashboard() {
       reviewTotal += card.reviewCount
       if (card.status === '待分析') unanalyzed += 1
     }
-    const similar = cardDocs.filter(card => card.student === student.name).flatMap(card => card.similar || [])
+    const similar = cardDocs.filter(card => card.student === student.name).flatMap(card => (card.similar || []).map(item => {
+      const meta = item.meta || {}
+      return {
+        ...item,
+        id: item.id || item.relPath || item.name || '',
+        relPath: item.relPath || '',
+        date: item.date || meta.date || '',
+        student: item.student || meta.student || student.name,
+        grade: item.grade || meta.grade || student.grade || '',
+        topicId: item.topicId || meta.topic_id || '',
+        topic: item.topic || meta.topic || '未分类',
+        point: item.point || meta.point || '',
+        cause: item.cause || meta.cause || '未填写',
+        difficulty: item.difficulty || meta.difficulty || '未标定',
+        status: item.status || meta.status || '待分析',
+        reviewCount: Math.max(0, Number(item.reviewCount ?? meta.review_count ?? 0)),
+      }
+    }))
     return {
       name: student.name,
       grade: student.grade || '',

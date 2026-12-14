@@ -775,7 +775,7 @@ function composeAll(student) {
   const students = student ? [student] : state.data.students
   return students.flatMap(item => [
     ...(item.cards || []).map(card => ({ ...card, kind: 'wrong', composeId: card.relPath, studentName: card.student || item.name, studentGrade: card.studentGrade || item.grade })),
-    ...(item.similar || []).map(card => ({ ...card, kind: 'similar', composeId: card.id, studentName: card.student || item.name, studentGrade: card.grade || item.grade })),
+    ...(item.similar || []).map(card => ({ ...card, kind: 'similar', composeId: card.id || card.relPath || card.name, date: card.date || card.meta?.date || '', studentName: card.student || item.name, studentGrade: card.grade || item.grade })),
   ])
 }
 
@@ -1281,7 +1281,7 @@ function composePageHtml() {
         <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(allCards, 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
       </div>
       <div class="cuoti-compose-tools"><button type="button" class="cuoti-btn" data-compose-recommend>智能推荐</button><button type="button" class="cuoti-btn" data-compose-select-all>全选</button><button type="button" class="cuoti-btn" data-compose-clear>清空</button><span id="compose-selected-count">已选 ${selected} 道</span></div>
-      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-order" data-compose-order="${esc(card.composeId)}">${state.composeSelected.indexOf(card.composeId) + 1 || ''}</span><span class="cuoti-compose-date">${esc(card.date.slice(5))}</span><span class="cuoti-compose-item-main"><b>${state.composeStudent === 'all' && card.studentName ? `<span class="cuoti-compose-student">${esc(card.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
+      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-order" data-compose-order="${esc(card.composeId)}">${state.composeSelected.indexOf(card.composeId) + 1 || ''}</span><span class="cuoti-compose-date">${esc(String(card.date || '').slice(5))}</span><span class="cuoti-compose-item-main"><b>${state.composeStudent === 'all' && card.studentName ? `<span class="cuoti-compose-student">${esc(card.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
     </aside>
   </div>`
 }
