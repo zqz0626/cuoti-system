@@ -121,6 +121,16 @@ python scripts/db.py add-card --json-file card.json --json
 
 ## 第一步：永远先看状态
 
+**Mongo 模式优先：**
+
+```bash
+python scripts/db.py status --json
+```
+
+`ok: true` 就直接用 Mongo；`setup.py status` 只用来确认文件模式的数据目录/标准文件，不要用它的 `next: repair` 去否定 Mongo 数据。
+
+**文件模式再看：**
+
 ```bash
 python scripts/setup.py status --json
 ```
@@ -204,7 +214,7 @@ python scripts/setup.py status --json
 - prompt 要自包含，带学生名，例如：
 
 ```text
-运行初中数学错题系统的周报：先执行 setup.py status --json 找到数据目录，再运行 report.py weekly --student 张三 --write，补写“学情判断/下周建议”，然后运行 report.py profile --student 张三 --write 更新学情数据。不要频繁提问；完成后只回 3 行摘要和报告路径。
+运行初中数学错题系统的周报：先执行 db.py status --json；Mongo 可用就查 db.py dashboard 和 db.py cards 汇总；否则执行 setup.py status --json，再运行 report.py weekly --student 张三 --write 和 report.py profile --student 张三 --write。不要频繁提问；完成后只回 3 行摘要。
 ```
 
 没有 `schedule_create` 就告诉老师怎么手动建，不要假装已经设置。
@@ -221,8 +231,8 @@ python scripts/setup.py status --json
 | “分析一下这道题”“把解析补上” | `_系统/技能/03-单题解析.md` | 读卡 → 年级边界 → 写五块 → 校验 |
 | “找错题”“按计算失误出张卷”“考前复习” | `_系统/技能/04-检索与重组.md` | Mongo 模式 `db.py search/cards`；文件模式 `index.py search` → 出重组卷 |
 | “找几道类似题”“这类型再练几道”“针对这道错题组卷” | `_系统/技能/08-同类题与组卷.md` | **先问自有渠道** → 搜索/筛选 → `similar.py new` → 填候选 |
-| “这周学得怎么样”“出周报” | `_系统/技能/05-周报与学情.md` | `report.py weekly --write` → 补判断 → `report.py profile --write` |
-| “学生画像”“最近怎么样” | `_系统/技能/06-学生画像.md` | `report.py profile --write` → 更新画像 |
+| “这周学得怎么样”“出周报” | `_系统/技能/05-周报与学情.md` | Mongo 模式用 `db.py dashboard/cards` 汇总；文件模式用 `report.py weekly --write` |
+| “学生画像”“最近怎么样” | `_系统/技能/06-学生画像.md` | Mongo 模式用 `db.py cards/documents`；文件模式用 `report.py profile --write` |
 | “换位置/加学生/打不开/备份” | `_系统/技能/01` 或 `07` | Mongo 模式加学生用 `db.py add-student`；文件模式用 `setup.py` |
 
 数据目录里的 `_系统/技能/` 是老师可看的副本；如果缺失，读技能包里的 `assets/workflows/` 同名文件。不要凭记忆执行。

@@ -18,6 +18,12 @@ import os
 import shutil
 import subprocess
 import sys
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
 import tempfile
 from pathlib import Path
 

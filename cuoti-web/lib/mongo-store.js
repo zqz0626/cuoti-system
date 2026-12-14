@@ -262,7 +262,10 @@ export async function mongoAddStudent(input) {
   }
   const root = configRoot()
   if (root) {
-    try { fs.mkdirSync(path.join(root, name), { recursive: true }) } catch {}
+    try {
+      const dir = student.group ? path.join(root, student.group, name) : path.join(root, name)
+      fs.mkdirSync(dir, { recursive: true })
+    } catch {}
   }
   const result = await db.collection('students').insertOne(student)
   return { ...student, _id: undefined, id: String(result.insertedId) }
