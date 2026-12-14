@@ -166,7 +166,6 @@ ${imageManifest(input.images)}
   "highlights": ["本周值得说的 1-3 点，带数据"],
   "issues": ["需要老师注意的点，带数据"],
   "next_week": ["下周具体动作"],
-  "parent_note": "可直接发给家长的一段话，不贴标签",
   "unclear": [],
   "confidence": "high/medium/low"
 }`,
@@ -233,35 +232,6 @@ ${imageManifest(input.images)}
 {
   "point": "",
   "items": [{"question":"","answer":"","steps":["关键步骤"],"difficulty":"易/中/难","variation":"改了什么"}],
-  "unclear": []
-}`,
-  },
-
-  parent_summary: {
-    label: '家长沟通版',
-    description: '把数据翻译成家长能理解的一段话和家庭动作',
-    requiresImages: [],
-    temperature: 0.3,
-    system: BASE,
-    user: input => `场景：家长沟通版。
-学生：${input.student || '未提供'}
-年级：${input.grade || '未提供'}
-结构化数据：
-${dataBlock(input)}
-补充观察：${input.note || '无'}
-
-要求：
-- 只讲事实和下一步，不贴标签、不制造焦虑；
-- 不承诺分数；
-- 给家长 2-3 个在家能做的动作；
-- 语气平和、具体。
-
-返回 JSON：
-{
-  "message": "给家长的一段话",
-  "evidence": ["支撑这句话的数据"],
-  "home_actions": ["家庭可执行动作"],
-  "avoid": ["不建议家长做的事"],
   "unclear": []
 }`,
   },
