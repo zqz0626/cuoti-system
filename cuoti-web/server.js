@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
+import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -268,6 +269,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/help') {
       const root = dashboardRoot()
       json(res, 200, { ok: true, data: { configured: Boolean(root), root: root || null, docs: helpDocs(root) } })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/settings/ai') {
+      json(res, 200, { ok: true, data: publicAiConfig() })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai') {
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: saveAiConfig(payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai/test') {
+      json(res, 200, { ok: true, data: await testAiConfig() })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/taxonomy') {

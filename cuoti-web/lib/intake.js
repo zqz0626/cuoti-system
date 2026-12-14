@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { aiConfig } from './ai-config.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const TAXONOMY = JSON.parse(fs.readFileSync(path.join(HERE, 'taxonomy.json'), 'utf8'))
@@ -29,7 +30,7 @@ export function taxonomyData() {
     ],
     difficulty: ['易', '中', '难'],
     statuses: ['已分析', '待分析', '拓展'],
-    aiEnabled: Boolean(process.env.CUOTI_AI_BASE_URL && process.env.CUOTI_AI_API_KEY && process.env.CUOTI_AI_MODEL),
+    aiEnabled: aiConfig().enabled,
   }
 }
 
@@ -94,10 +95,11 @@ function localAnalysis(payload) {
 }
 
 async function aiAnalysis(payload) {
-  const base = String(process.env.CUOTI_AI_BASE_URL || '').replace(/\/+$/, '')
-  const key = process.env.CUOTI_AI_API_KEY || ''
-  const model = process.env.CUOTI_AI_MODEL || ''
-  if (!base || !key || !model) return null
+  const config = aiConfig()
+  const base = config.baseUrl.replace(/\/+$/, '')
+  const key = config.apiKey
+  const model = config.model
+  if (!config.enabled) return null
   const topics = (TAXONOMY.topics || []).filter(topic => !payload.grade || topic.grade === payload.grade)
   const prompt = `你是初中数学错题录入助手。只输出 JSON，不要 Markdown。\n学生年级：${payload.grade || ''}\n原题文字：${payload.question || '（未提供文字，请从图片读题）'}\n学生答案：${payload.answer || ''}\n来源：${payload.source || ''}\n可选专题：${topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')}\n返回字段：question, topic_id, topic, point, cause, difficulty, answer, analysis, steps, confidence。\nquestion 是完整原题；如果原题文字为空，从图片读题并补全。\nsteps 是数组，每项 {\"title\":\"步骤名\",\"detail\":\"这一步做什么和依据\"}，3 到 6 步。\nanalysis 是简洁解题思路。\ncause 只能从：计算失误、审题偏差、概念不清、步骤不规范、公式定理记错、思路不会、分类讨论遗漏、数形结合不足 中选。difficulty 只能是易/中/难。`
   const messageContent = [{ type: 'text', text: prompt }]

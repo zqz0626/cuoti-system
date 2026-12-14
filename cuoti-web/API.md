@@ -115,6 +115,58 @@ content-type: application/json
 }
 ```
 
+## 模型设置（页面保存）
+
+```http
+GET /api/settings/ai
+```
+
+返回地址、模型名、是否已启用、密钥是否存在，但**不会返回密钥本身**：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "baseUrl": "https://api.openai.com/v1",
+    "model": "gpt-4o",
+    "enabled": true,
+    "source": "file",
+    "hasKey": true
+  }
+}
+```
+
+保存：
+
+```http
+POST /api/settings/ai
+content-type: application/json
+
+{
+  "baseUrl": "https://api.openai.com/v1",
+  "model": "gpt-4o",
+  "apiKey": "sk-..."
+}
+```
+
+- `apiKey` 留空表示保留原密钥；
+- 保存到服务端数据目录的 `ai-settings.json`，权限尽量为 `0600`；
+- 环境变量 `CUOTI_AI_*` 仍然可以作为默认配置。
+
+测试连接：
+
+```http
+POST /api/settings/ai/test
+```
+
+清除页面保存的配置：
+
+```json
+{"clear": true}
+```
+
+如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
+
 ## 其他已有接口
 
 ```text

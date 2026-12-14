@@ -113,6 +113,15 @@ const state = {
   intakeSaving: false,
   intakeError: '',
   intakeSaved: null,
+  aiSettings: null,
+  aiSettingsLoading: false,
+  aiSettingsSaving: false,
+  aiSettingsTesting: false,
+  aiSettingsError: '',
+  aiSettingsMessage: '',
+  aiBaseUrl: '',
+  aiModel: '',
+  aiKey: '',
   selected: '',
 }
 
@@ -1415,6 +1424,133 @@ function emptyHtml() {
     <button class="cuoti-btn cuoti-primary" type="button" data-help>先看帮助</button></div>`
 }
 
+async function loadAiSettings() {
+  state.aiSettingsLoading = true
+  state.aiSettingsError = ''
+  if (state.view === 'settings') render()
+  try {
+    const response = await fetch('/api/settings/ai', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiBaseUrl = body.data.baseUrl || ''
+    state.aiModel = body.data.model || ''
+    state.aiKey = ''
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  } finally {
+    state.aiSettingsLoading = false
+    if (state.view === 'settings') render()
+  }
+}
+
+function aiSettingsPageHtml() {
+  if (state.aiSettingsLoading) return '<div class="cuoti-loading">正在读取模型设置…</div>'
+  if (state.aiSettingsError && !state.aiSettings) return `<div class="cuoti-error">${esc(state.aiSettingsError)}</div><button class="cuoti-btn" type="button" data-ai-retry>重试</button>`
+  const config = state.aiSettings || {}
+  return `<div class="cuoti-settings">
+    <header class="cuoti-intake-head">
+      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>模型设置</h1><p>填写兼容 OpenAI 的多模态模型地址。密钥只保存在服务端，不会回传到手机页面。</p></div>
+      <button class="cuoti-btn" type="button" data-ai-back>返回录入</button>
+    </header>
+    <div class="cuoti-settings-layout">
+      <section class="cuoti-intake-panel">
+        <div class="cuoti-intake-section-title"><span>01</span><b>连接信息</b><small>${config.enabled ? '已启用' : '未启用'}</small></div>
+        <label class="cuoti-intake-field"><span>API 地址</span><input data-ai-base value="${esc(state.aiBaseUrl)}" placeholder="https://api.openai.com/v1 或兼容地址"></label>
+        <label class="cuoti-intake-field"><span>模型名</span><input data-ai-model value="${esc(state.aiModel)}" placeholder="必须是支持图片输入的模型，例如 gpt-4o"></label>
+        <label class="cuoti-intake-field"><span>API Key</span><input data-ai-key type="password" value="" autocomplete="new-password" placeholder="${config.hasKey ? '已保存，留空不修改' : '填写模型服务商密钥'}"></label>
+        <div class="cuoti-settings-note">当前配置来源：${config.source === 'file' ? '页面保存' : config.source === 'env' ? '服务器环境变量' : '未配置'}</div>
+        ${state.aiSettingsError ? `<div class="cuoti-error">${esc(state.aiSettingsError)}</div>` : ''}
+        ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
+        <div class="cuoti-intake-actions">
+          <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : '保存配置'}</button>
+          <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
+          <button class="cuoti-btn" type="button" data-ai-clear>清除页面配置</button>
+        </div>
+      </section>
+      <aside class="cuoti-settings-aside">
+        <div class="cuoti-intake-section-title"><span>02</span><b>说明</b></div>
+        <p>图片会作为 <code>image_url</code> 和文字一起发给模型，所以模型必须支持视觉输入。</p>
+        <p>不配置时，录入页使用本地关键词规则，只能得到分类草稿；只上传图片不填文字时必须配置多模态模型。</p>
+        <p>测试连接只发一句短文本，不读取图片；确认地址和密钥可用后再回录入页拍题。</p>
+        <p>页面保存的密钥在服务端数据目录的 <code>ai-settings.json</code>，文件权限尽量限制为仅服务进程可读。</p>
+      </aside>
+    </div>
+  </div>`
+}
+
+async function saveAiSettings() {
+  if (state.aiSettingsSaving) return
+  state.aiSettingsSaving = true
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  render()
+  try {
+    const response = await fetch('/api/settings/ai', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ baseUrl: state.aiBaseUrl, model: state.aiModel, apiKey: state.aiKey }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiKey = ''
+    state.taxonomy = null
+    state.aiSettingsMessage = '配置已保存，可以测试连接或回录入页使用。'
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  } finally {
+    state.aiSettingsSaving = false
+    render()
+  }
+}
+
+async function testAiConnection() {
+  if (state.aiSettingsTesting) return
+  state.aiSettingsTesting = true
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  render()
+  try {
+    const response = await fetch('/api/settings/ai/test', { method: 'POST' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettingsMessage = `连接成功：${body.data.model}${body.data.reply ? ` · ${body.data.reply}` : ''}`
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  } finally {
+    state.aiSettingsTesting = false
+    render()
+  }
+}
+
+async function clearAiSettings() {
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  try {
+    const response = await fetch('/api/settings/ai', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ clear: true }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiBaseUrl = body.data.baseUrl || ''
+    state.aiModel = body.data.model || ''
+    state.aiKey = ''
+    state.taxonomy = null
+    state.aiSettingsMessage = body.data.enabled ? '页面配置已清除，但服务器环境变量配置仍然生效。' : '页面配置已清除。'
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  }
+  render()
+}
+
 async function loadTaxonomy() {
   state.taxonomyLoading = true
   state.taxonomyError = ''
@@ -1503,7 +1639,7 @@ function intakePageHtml() {
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
       <div><div class="cuoti-intake-kicker">MOBILE INTAKE</div><h1>录入一道错题</h1><p>手机拍题或粘贴题目，先分析成草稿，确认后再写入错题本。</p></div>
-      <div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '不会直接写入，先确认分类'}</div>
+      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>模型设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '不会直接写入，先确认分类'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
@@ -1669,7 +1805,7 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', settings: '模型设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -1683,7 +1819,12 @@ function render() {
     searchSlot.innerHTML = ''
   }
   if (state.view === 'help') { content.innerHTML = helpHtml(); return }
-  if (state.view === 'intake' && !state.taxonomy && !state.taxonomyLoading) loadTaxonomy()
+  if (state.view === 'settings') {
+    if (!state.aiSettings && !state.aiSettingsLoading && !state.aiSettingsError) loadAiSettings()
+    content.innerHTML = aiSettingsPageHtml()
+    return
+  }
+  if (state.view === 'intake' && !state.taxonomy && !state.taxonomyLoading && !state.taxonomyError) loadTaxonomy()
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
   if (!data?.configured) { content.innerHTML = emptyHtml(); return }
@@ -1862,6 +2003,9 @@ document.getElementById('refresh').addEventListener('click', async () => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-ai-base]')) { state.aiBaseUrl = event.target.value; return }
+  if (event.target.matches('[data-ai-model]')) { state.aiModel = event.target.value; return }
+  if (event.target.matches('[data-ai-key]')) { state.aiKey = event.target.value; return }
   if (event.target.matches('[data-intake-question]')) { state.intakeQuestion = event.target.value; return }
   if (event.target.matches('[data-intake-my-answer]')) { state.intakeMyAnswer = event.target.value; return }
   if (event.target.matches('[data-intake-correct-answer]')) { state.intakeCorrectAnswer = event.target.value; return }
@@ -1986,6 +2130,18 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  if (event.target.closest('[data-ai-settings]')) {
+    state.view = 'settings'
+    state.aiSettingsError = ''
+    state.aiSettingsMessage = ''
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-back]')) { state.view = 'intake'; render(); return }
+  if (event.target.closest('[data-ai-retry]')) { loadAiSettings(); return }
+  if (event.target.closest('[data-ai-save]')) { saveAiSettings(); return }
+  if (event.target.closest('[data-ai-test]')) { testAiConnection(); return }
+  if (event.target.closest('[data-ai-clear]')) { clearAiSettings(); return }
   if (event.target.closest('[data-intake-reload]')) { loadTaxonomy(); return }
   if (event.target.closest('[data-intake-analyze]')) { analyzeIntake(); return }
   if (event.target.closest('[data-intake-save]')) { saveIntake(); return }
