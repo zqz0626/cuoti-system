@@ -636,6 +636,13 @@ def _writable(path):
     return _write_test(path)
 
 
+def mongo_configured():
+    if os.environ.get("MONGODB_URI"):
+        return True
+    home = os.environ.get("CUOTI_HOME") or str(Path.home() / ".cuoti-system")
+    return Path(home, "mongo.json").is_file()
+
+
 def status_data():
     cfg = load_config()
     result = {
@@ -648,6 +655,7 @@ def status_data():
         "default_student": None,
         "group_by": None,
         "standards": {},
+        "storage": "mongo" if mongo_configured() else "files",
         "issues": [],
         "next": "onboarding",
     }
@@ -667,6 +675,10 @@ def status_data():
 
     result["root_exists"] = True
     result["writable"] = _writable(root)
+    if result["storage"] == "mongo":
+        result["configured"] = True
+        result["next"] = "ready"
+        return result
     std = root / "_系统" / "标准"
     skills = root / "_系统" / "技能"
     templates = root / "_系统" / "模板"

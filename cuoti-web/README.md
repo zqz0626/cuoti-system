@@ -118,7 +118,7 @@ Mongo 模式下数据全部在文档库里：
 - `documents`：学生档案、画像、学情摘要，以及静态说明文档副本；
 - `snapshots`：看板快照。
 
-网页不再生成题卡/卷子 Markdown。`_系统` 和根目录的说明文档仍作为 Skill/网页静态文件保留，同时在 `documents` 有副本。
+网页不再生成题卡/卷子 Markdown，数据目录也不再保留业务 Markdown。说明/标准/模板同样存入 `documents`，Skill 使用自身 `assets` 中的程序文件。
 
 后端直接提供 Mongo 版统计：
 

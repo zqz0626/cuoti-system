@@ -111,7 +111,7 @@ MONGODB_DB=cuoti
 
 DSH Skill 在服务器上也可以读同一个 `mongo.json`，或设置 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
-空库首次启动会把旧 Markdown 题卡导入 MongoDB 一次；之后学生、题卡、题图、学生文档、组卷记录和复习次数都直接写 Mongo，不再生成数据 Markdown。旧 Markdown 仅作为迁移归档。
+空库首次启动会把旧 Markdown 题卡导入 MongoDB 一次；之后学生、题卡、题图、学生文档、组卷记录和复习次数都直接写 Mongo。迁移完成后数据目录可以保持为空，备份以 Mongo 导出为主。
 
 手动强制同步：
 
@@ -154,21 +154,13 @@ docker compose up -d --build
 
 ## 7. 备份
 
-需要备份的是：
-
-```text
-/opt/cuoti/data
-```
-
-里面包含错题卡、组卷记录和结果。
-
-MongoDB 的数据卷也要备份：
+业务数据都在 MongoDB，主备份是 Mongo 数据卷：
 
 ```bash
-docker compose exec mongo mongodump --archive=/data/db/cuoti.archive --gzip
+docker compose exec -T mongo mongodump --archive --gzip > cuoti-mongo-$(date +%F).archive.gz
 ```
 
-Markdown 目录仍然是可读的完整备份；MongoDB 是查询/存储层。
+`/opt/cuoti/data` 现在只需保留配置和迁移归档；确认数据都在 Mongo 后，可以不再依赖 Markdown。
 
 ## 本机验证登录
 

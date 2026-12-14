@@ -59,7 +59,7 @@ python scripts/db.py card --path "王小明/..." --json
 python scripts/db.py dashboard --json
 ```
 
-有 `MONGODB_URI` 时优先查数据库；查询失败或未配置时才回退到 Markdown 文件。Mongo 模式下学生、题卡、题图、学生档案和组卷记录都在库里；新增题卡用 `db.py add-card`，不再生成 Markdown。
+有 `MONGODB_URI` 时优先查数据库；Mongo 模式下学生、题卡、题图、学生档案、学情、组卷和说明文档都在库里，数据目录可以没有业务文件。新增题卡用 `db.py add-card`。
 
 ## 给下一个 AI / 开发者
 
