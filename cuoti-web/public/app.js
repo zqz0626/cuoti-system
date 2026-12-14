@@ -2025,24 +2025,43 @@ function openCardEditor() {
   const difficulty = state.taxonomy?.difficulty || ['易', '中', '难']
   const statuses = ['待分析', '已分析', '拓展']
   const tags = Array.isArray(data.tags) ? data.tags.join('，') : String(data.tags || '')
-  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
-    <div class="cuoti-card-nav"><div class="cuoti-card-nav-head"><b>编辑题卡</b><span>${esc(data.student || '')} · ${esc(meta.date || '')}</span></div></div>
-    <div class="cuoti-card-content">
-      <form class="cuoti-card-edit" data-card-edit-form data-path="${esc(data.relPath || '')}">
-        <div class="cuoti-card-edit-head"><div><div class="cuoti-modal-title">修改题卡</div><div class="cuoti-modal-sub">${esc(data.relPath || '')}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn cuoti-primary" type="submit">保存修改</button><button class="cuoti-btn" type="button" data-edit-cancel>取消</button></div></div>
-        <div class="cuoti-card-edit-grid">
-          <label>专题<input name="topic" value="${esc(meta.topic || '未分类')}"></label>
-          <label>知识点<input name="point" value="${esc(meta.point || '')}" placeholder="可不填"></label>
-          <label>错因<select name="cause">${causes.map(item => `<option value="${esc(item)}"${item === meta.cause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-          <label>难度<select name="difficulty">${difficulty.map(item => `<option value="${esc(item)}"${item === (meta.difficulty || '中') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-          <label>状态<select name="status">${statuses.map(item => `<option value="${esc(item)}"${item === (meta.status || '待分析') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-          <label>标签<input name="tags" value="${esc(tags)}" placeholder="逗号分隔"></label>
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-edit-modal">
+    <form class="cuoti-edit-form" data-card-edit-form data-path="${esc(data.relPath || '')}">
+      <header class="cuoti-edit-top">
+        <div class="cuoti-edit-identity">
+          <div class="cuoti-edit-kicker">EDIT MISTAKE CARD</div>
+          <h2>${esc(data.student || '未命名学生')}<span>·</span>${esc(meta.topic || '未分类')}</h2>
+          <p>${esc(meta.date || '')}<span>·</span>${esc(data.relPath || '')}</p>
         </div>
-        <label class="cuoti-card-edit-body">题卡正文<textarea name="body" rows="22">${esc(data.body || '')}</textarea><small>原题、答案、错因、解析、总结都在这里；保存后立即更新 Mongo。</small></label>
-        <div class="cuoti-card-edit-error" data-card-edit-error hidden></div>
-      </form>
-    </div>
-  </div></div></div>`
+        <div class="cuoti-edit-actions">
+          <button class="cuoti-btn" type="button" data-edit-cancel>取消</button>
+          <button class="cuoti-btn cuoti-primary" type="submit">保存修改</button>
+        </div>
+      </header>
+      <div class="cuoti-edit-scroll">
+        <div class="cuoti-edit-body">
+          <aside class="cuoti-edit-meta">
+            <div class="cuoti-edit-section-head"><b>分类信息</b><small>只改需要改的</small></div>
+            <label class="cuoti-edit-field"><span>专题</span><input name="topic" value="${esc(meta.topic || '未分类')}"></label>
+            <label class="cuoti-edit-field"><span>知识点</span><input name="point" value="${esc(meta.point || '')}" placeholder="可不填"></label>
+            <label class="cuoti-edit-field"><span>错因</span><select name="cause">${causes.map(item => `<option value="${esc(item)}"${item === meta.cause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+            <div class="cuoti-edit-pair">
+              <label class="cuoti-edit-field"><span>难度</span><select name="difficulty">${difficulty.map(item => `<option value="${esc(item)}"${item === (meta.difficulty || '中') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+              <label class="cuoti-edit-field"><span>状态</span><select name="status">${statuses.map(item => `<option value="${esc(item)}"${item === (meta.status || '待分析') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+            </div>
+            <label class="cuoti-edit-field"><span>标签</span><input name="tags" value="${esc(tags)}" placeholder="逗号分隔，例如：期中，易错"><small>可用逗号或空格分隔</small></label>
+            <div class="cuoti-edit-tip">保存后直接更新 Mongo；原题、答案和解析都在右侧正文里。</div>
+          </aside>
+          <section class="cuoti-edit-content">
+            <div class="cuoti-edit-section-head"><b>题卡正文</b><small>Markdown · 原题 / 答案 / 错因 / 解析 / 总结</small></div>
+            <label class="cuoti-edit-body-field"><textarea name="body" spellcheck="false">${esc(data.body || '')}</textarea></label>
+            <div class="cuoti-edit-hint">支持 Markdown。保存后题卡详情、组卷和统计都会同步更新。</div>
+          </section>
+        </div>
+        <div class="cuoti-edit-error" data-card-edit-error hidden></div>
+      </div>
+    </form>
+  </div></div>`
 }
 
 async function saveCardEdit(form) {
