@@ -44,9 +44,12 @@ content-type: application/json
   "grade": "七上",
   "question": "计算：-3² + (-2) × 4。",
   "answer": "学生写错的答案",
-  "source": "作业"
+  "source": "作业",
+  "image": "data:image/jpeg;base64,..."
 }
 ```
+
+`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。
 
 返回：
 
@@ -55,13 +58,17 @@ content-type: application/json
   "ok": true,
   "data": {
     "mode": "local",
+    "question": "计算：-3² + (-2) × 4。",
     "topic_id": "A01",
     "topic": "有理数",
     "point": "正数与负数",
     "cause": "计算失误",
     "difficulty": "中",
     "answer": "",
-    "analysis": ""
+    "analysis": "",
+    "steps": [
+      {"title": "第 1 步", "detail": "先算乘方，再算乘法。"}
+    ]
   }
 }
 ```
@@ -121,12 +128,16 @@ POST /api/export/pdf
 
 ## 配置 AI
 
-在服务器 `.env` 里放：
+在服务器 `.env` 里放一个支持图片输入的 OpenAI 兼容模型：
 
 ```text
-CUOTI_AI_BASE_URL=https://api.deepseek.com
+CUOTI_AI_BASE_URL=你的服务地址
 CUOTI_AI_API_KEY=...
-CUOTI_AI_MODEL=deepseek-chat
+CUOTI_AI_MODEL=gpt-4o
 ```
 
 接口按 OpenAI 兼容格式调用 `${CUOTI_AI_BASE_URL}/chat/completions`。如果地址带 `/v1`，也可以正常工作。
+
+服务端会把图片作为 `image_url` 内容块和文字一起发送，所以必须是多模态模型；纯文本模型只能处理已经填好文字的题目。
+
+图片会发送给你配置的模型服务商，不要用不可信的第三方地址处理学生题目。

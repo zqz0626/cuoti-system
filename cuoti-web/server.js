@@ -276,8 +276,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/analyze') {
       const payload = await readBody(req)
-      if (!payload.question || typeof payload.question !== 'string') {
-        json(res, 400, { ok: false, error: '缺少原题' })
+      if ((!payload.question || typeof payload.question !== 'string') && !payload.image) {
+        json(res, 400, { ok: false, error: '缺少原题或图片' })
         return
       }
       const data = await analyzeDraft(payload)

@@ -107,6 +107,7 @@ const state = {
   intakeCause: '',
   intakeDifficulty: '中',
   intakeAnalysis: '',
+  intakeSteps: [],
   intakeAnalyzed: null,
   intakeAnalyzing: false,
   intakeSaving: false,
@@ -1448,8 +1449,40 @@ function intakeSelectedTopic() {
 
 function intakeAnalysisBadge() {
   if (!state.intakeAnalyzed) return ''
-  if (state.intakeAnalyzed.mode === 'ai') return '<span class="cuoti-intake-badge ai">AI 分析</span>'
+  if (state.intakeAnalyzed.mode === 'ai') return '<span class="cuoti-intake-badge ai">多模态 AI 分析</span>'
   return '<span class="cuoti-intake-badge">本地规则分析</span>'
+}
+
+function intakeStepsHtml() {
+  if (!state.intakeSteps.length) return ''
+  return `<div class="cuoti-intake-steps"><div class="cuoti-intake-paper-label">分析过程</div><ol>${state.intakeSteps.map(step => `<li><b>${esc(step.title || '步骤')}</b><span>${esc(step.detail || '')}</span></li>`).join('')}</ol></div>`
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(reader.error || new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function prepareIntakeImage(file) {
+  if (file.size <= 1.2 * 1024 * 1024) return fileToDataUrl(file)
+  const raw = await fileToDataUrl(file)
+  return new Promise(resolve => {
+    const image = new Image()
+    image.onload = () => {
+      const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.width * scale))
+      canvas.height = Math.max(1, Math.round(image.height * scale))
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
+      resolve(canvas.toDataURL('image/jpeg', 0.82))
+    }
+    image.onerror = () => resolve(raw)
+    image.src = raw
+  })
 }
 
 function intakePageHtml() {
@@ -1480,7 +1513,7 @@ function intakePageHtml() {
           <label class="cuoti-intake-field"><span>学生</span><select data-intake-student>${students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
           <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
         </div>
-        <label class="cuoti-intake-field"><span>原题 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来，或拍题后在这里补充条件">${esc(question)}</textarea></label>
+        <label class="cuoti-intake-field"><span>原题 / 图片 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来；也可以只上传图片，由多模态模型读题">${esc(question)}</textarea></label>
         <div class="cuoti-intake-grid two">
           <label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="3" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>
           <label class="cuoti-intake-field"><span>正确答案 / 解析</span><textarea data-intake-correct-answer rows="3" placeholder="可以先留空，分析后再补">${esc(state.intakeCorrectAnswer)}</textarea></label>
@@ -1513,6 +1546,7 @@ function intakePageHtml() {
           ${image ? `<img class="cuoti-intake-paper-image" src="${esc(image)}" alt="题图预览">` : ''}
           <div class="cuoti-intake-paper-label">错因</div><p>${esc(state.intakeCause || '分析后填写')}</p>
           <div class="cuoti-intake-paper-label">解题思路</div><p>${esc(state.intakeAnalysis || '分析后填写')}</p>
+          ${intakeStepsHtml()}
         </div>
         <div class="cuoti-intake-preview-foot">保存后会写入学生日期目录，并出现在错题列表里。</div>
       </aside>
@@ -1523,7 +1557,7 @@ function intakePageHtml() {
 async function analyzeIntake() {
   if (state.intakeAnalyzing) return
   const question = state.intakeQuestion.trim()
-  if (!question) { state.intakeError = '先填原题'; render(); return }
+  if (!question && !state.intakeImage) { state.intakeError = '先填原题，或上传一张题目图片'; render(); return }
   const student = intakeStudentData()
   state.intakeAnalyzing = true
   state.intakeError = ''
@@ -1538,6 +1572,7 @@ async function analyzeIntake() {
         question,
         answer: state.intakeMyAnswer,
         source: state.intakeSource,
+        image: state.intakeImage,
       }),
     })
     if (response.status === 401) { location.href = '/login'; return }
@@ -1545,11 +1580,13 @@ async function analyzeIntake() {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     const data = body.data
     state.intakeAnalyzed = data
+    if (!state.intakeQuestion && data.question) state.intakeQuestion = data.question
     state.intakeTopicId = data.topic_id || ''
     state.intakeTopic = data.topic || ''
     state.intakePoint = data.point || ''
     state.intakeCause = data.cause || ''
     state.intakeDifficulty = data.difficulty || '中'
+    state.intakeSteps = Array.isArray(data.steps) ? data.steps : []
     if (!state.intakeCorrectAnswer) state.intakeCorrectAnswer = data.answer || ''
     if (!state.intakeAnalysis) state.intakeAnalysis = data.analysis || ''
   } catch (error) {
@@ -1589,6 +1626,7 @@ async function saveIntake() {
         cause: state.intakeCause,
         difficulty: state.intakeDifficulty,
         analysis: state.intakeAnalysis,
+        steps: state.intakeSteps,
         status: state.intakeAnalyzed ? '已分析' : '待分析',
       }),
     })
@@ -1617,6 +1655,7 @@ function resetIntake() {
   state.intakeCause = ''
   state.intakeDifficulty = '中'
   state.intakeAnalysis = ''
+  state.intakeSteps = []
   state.intakeAnalyzed = null
   state.intakeError = ''
   state.intakeSaved = null
@@ -1877,14 +1916,16 @@ content.addEventListener('change', event => {
       render()
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      state.intakeImage = String(reader.result || '')
-      state.intakeError = ''
-      render()
-    }
-    reader.onerror = () => { state.intakeError = '读取图片失败'; render() }
-    reader.readAsDataURL(file)
+    prepareIntakeImage(file)
+      .then(dataUrl => {
+        state.intakeImage = dataUrl
+        state.intakeError = ''
+        render()
+      })
+      .catch(error => {
+        state.intakeError = error.message || '读取图片失败'
+        render()
+      })
     return
   }
   const composeFilter = event.target.closest('[data-compose-filter]')

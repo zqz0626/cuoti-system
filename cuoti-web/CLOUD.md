@@ -76,15 +76,19 @@ CUOTI_SESSION_SECRET=随机字符串
 openssl rand -hex 32
 ```
 
-如果要在手机录入时用 AI 分析，再填：
+如果要在手机录入时用多模态 AI 分析，再填：
 
 ```text
-CUOTI_AI_BASE_URL=https://api.deepseek.com
+CUOTI_AI_BASE_URL=你的兼容 OpenAI 的地址
 CUOTI_AI_API_KEY=你的模型密钥
-CUOTI_AI_MODEL=deepseek-chat
+CUOTI_AI_MODEL=支持图片输入的模型名
 ```
 
-不填这三项时，手机录入仍然可用，只是“分析题目”走本地关键词规则，分类可以手动改。
+例如通义千问视觉模型、`gpt-4o`、`gemini-2.0-flash` 等。地址按服务商要求带不带 `/v1` 都可以。
+
+不填这三项时，手机录入仍然可用，只是“分析题目”走本地关键词规则，分类可以手动改；只上传图片不填文字时必须配置多模态模型。
+
+图片会发给你配置的模型服务商，请用可信的 API 地址。
 
 ## 3. 启动
 

@@ -85,6 +85,10 @@ function localAnalysis(payload) {
     difficulty,
     answer: payload.answer || '',
     analysis: payload.analysis || '',
+    steps: [
+      { title: '识别专题', detail: `按${grade || '当前'}年级和题目关键词，匹配到「${bestTopic?.name || '未分类'}」。` },
+      { title: '判断错因', detail: `题目里出现了与「${cause}」相关的信号词。` },
+    ],
     title: bestTopic?.name || '未分类',
   }
 }
@@ -95,24 +99,37 @@ async function aiAnalysis(payload) {
   const model = process.env.CUOTI_AI_MODEL || ''
   if (!base || !key || !model) return null
   const topics = (TAXONOMY.topics || []).filter(topic => !payload.grade || topic.grade === payload.grade)
-  const prompt = `你是初中数学错题录入助手。只输出 JSON，不要 Markdown。\n学生年级：${payload.grade || ''}\n原题：${payload.question || ''}\n学生答案：${payload.answer || ''}\n来源：${payload.source || ''}\n可选专题：${topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')}\n返回字段：topic_id, topic, point, cause, difficulty, answer, analysis。\ncause 只能从：计算失误、审题偏差、概念不清、步骤不规范、公式定理记错、思路不会、分类讨论遗漏、数形结合不足 中选。difficulty 只能是易/中/难。`
+  const prompt = `你是初中数学错题录入助手。只输出 JSON，不要 Markdown。\n学生年级：${payload.grade || ''}\n原题文字：${payload.question || '（未提供文字，请从图片读题）'}\n学生答案：${payload.answer || ''}\n来源：${payload.source || ''}\n可选专题：${topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')}\n返回字段：question, topic_id, topic, point, cause, difficulty, answer, analysis, steps, confidence。\nquestion 是完整原题；如果原题文字为空，从图片读题并补全。\nsteps 是数组，每项 {\"title\":\"步骤名\",\"detail\":\"这一步做什么和依据\"}，3 到 6 步。\nanalysis 是简洁解题思路。\ncause 只能从：计算失误、审题偏差、概念不清、步骤不规范、公式定理记错、思路不会、分类讨论遗漏、数形结合不足 中选。difficulty 只能是易/中/难。`
+  const messageContent = [{ type: 'text', text: prompt }]
+  if (payload.image && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(payload.image)) {
+    messageContent.push({ type: 'image_url', image_url: { url: payload.image } })
+  }
   const response = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: messageContent }],
       temperature: 0.2,
-      response_format: { type: 'json_object' },
     }),
   })
   if (!response.ok) throw new Error(`AI HTTP ${response.status}`)
   const body = await response.json()
-  const content = body.choices?.[0]?.message?.content || ''
-  const parsed = JSON.parse(String(content).replace(/^```json\s*|```$/g, '').trim())
+  const content = String(body.choices?.[0]?.message?.content || '')
+  const jsonText = content.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim()
+  const start = jsonText.indexOf('{')
+  const end = jsonText.lastIndexOf('}')
+  if (start === -1 || end === -1) throw new Error('AI 没有返回 JSON')
+  const parsed = JSON.parse(jsonText.slice(start, end + 1))
   const topic = topics.find(item => item.id === parsed.topic_id) || topics.find(item => item.name === parsed.topic)
+  const rawSteps = Array.isArray(parsed.steps) ? parsed.steps : []
+  const steps = rawSteps.map((step, index) => {
+    if (typeof step === 'string') return { title: `第 ${index + 1} 步`, detail: step }
+    return { title: String(step.title || `第 ${index + 1} 步`), detail: String(step.detail || '') }
+  }).filter(step => step.detail)
   return {
     mode: 'ai',
+    question: parsed.question || '',
     topic_id: topic?.id || parsed.topic_id || '',
     topic: topic?.name || parsed.topic || '',
     point: parsed.point || topic?.points?.[0] || '',
@@ -120,16 +137,21 @@ async function aiAnalysis(payload) {
     difficulty: ['易', '中', '难'].includes(parsed.difficulty) ? parsed.difficulty : '中',
     answer: parsed.answer || '',
     analysis: parsed.analysis || '',
+    steps,
+    confidence: parsed.confidence || '',
   }
 }
 
 export async function analyzeDraft(payload) {
+  if (!payload.question && !payload.image) throw new Error('请填写原题，或上传一张题目图片')
   try {
     const ai = await aiAnalysis(payload)
     if (ai) return ai
   } catch (error) {
+    if (!payload.question) throw new Error(`图片分析失败：${error.message || String(error)}`)
     return { ...localAnalysis(payload), aiError: error.message || String(error) }
   }
+  if (!payload.question) throw new Error('图片分析需要配置多模态模型（CUOTI_AI_*）')
   return localAnalysis(payload)
 }
 
@@ -170,7 +192,14 @@ export function saveIntakeCard(root, payload) {
       }
       const answer = String(payload.correctAnswer || payload.answer || '').trim()
       const analysis = String(payload.analysis || '').trim()
-      const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}${imageName ? `\n\n![题图](${imageName})` : ''}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${String(payload.cause || '待分析')}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n**答案：** ${answer}\n\n## 总结\n\n- 识别信号：${String(payload.point || topic)}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
+      const steps = Array.isArray(payload.steps)
+        ? payload.steps.map((step, index) => {
+            const title = String(step?.title || `第 ${index + 1} 步`)
+            const detail = String(step?.detail || '')
+            return detail ? `${index + 1}. **${title}**：${detail}` : ''
+          }).filter(Boolean).join('\n')
+        : ''
+      const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}${imageName ? `\n\n![题图](${imageName})` : ''}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${String(payload.cause || '待分析')}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n## 总结\n\n- 识别信号：${String(payload.point || topic)}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
       const source = String(payload.source || '手机录入').replace(/"/g, "'")
       const frontmatter = `---\nstudent: ${student}\ngrade: ${String(payload.grade || '')}\ndate: ${date}\nrecorded_at: "${new Date().toISOString()}"\ntopic_id: ${String(payload.topic_id || '')}\ntopic: ${topic}\npoint: ${String(payload.point || '')}\ncause: ${String(payload.cause || '待分析')}\ncause_2: \nsource: "${source}"\ndifficulty: ${['易', '中', '难'].includes(payload.difficulty) ? payload.difficulty : '中'}\nstatus: ${payload.status === '待分析' ? '待分析' : '已分析'}\nreview_count: 0\n---\n\n# ${topic} · ${date} · 第${seq}题\n\n${body}`
       fs.writeFileSync(path.join(dayDir, name), frontmatter, 'utf8')

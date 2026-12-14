@@ -1042,3 +1042,8 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
   .cuoti-intake-actions .cuoti-btn { flex:1; }
   .cuoti-intake-hint { flex-basis:100%; }
 }
+.cuoti-intake-steps { margin-top:13px; padding-top:10px; border-top:1px solid var(--cuoti-border); }
+.cuoti-intake-steps ol { margin:6px 0 0; padding-left:16px; }
+.cuoti-intake-steps li { margin:0 0 7px; color:var(--cuoti-muted); font-size:9px; line-height:1.65; }
+.cuoti-intake-steps li b { display:block; color:var(--cuoti-text); font-size:9.5px; }
+.cuoti-intake-steps li span { display:block; margin-top:1px; }
