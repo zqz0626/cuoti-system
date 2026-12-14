@@ -200,6 +200,17 @@ POST /api/settings/ai/test
 
 如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
+## 周报 / 画像 / 文档
+
+```http
+GET /api/reports/weekly?student=王小明&week=2026-12-14
+GET /api/reports/profile?student=王小明
+GET /api/documents?student=王小明&type=学生画像
+GET /api/documents?student=王小明&content=1
+```
+
+周报和画像直接从 Mongo 计算，不依赖 `report.py` 或文件索引。`documents` 包含学生档案、画像、学情数据和静态说明副本。
+
 ## 其他已有接口
 
 ```text

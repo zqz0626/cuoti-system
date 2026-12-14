@@ -33,6 +33,14 @@ python scripts/db.py documents --student "王小明" --json
 python scripts/db.py papers --json
 ```
 
+后端也直接提供：
+
+```text
+GET /api/reports/weekly?student=王小明
+GET /api/reports/profile?student=王小明
+GET /api/documents?student=王小明
+```
+
 Mongo 模式下新建题卡，不写 Markdown，先写一个 JSON 再插入：
 
 ```bash

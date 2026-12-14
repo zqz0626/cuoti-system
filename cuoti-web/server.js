@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -270,6 +270,44 @@ const server = http.createServer(async (req, res) => {
         try { data = await readMongoDashboard() } catch {}
       }
       json(res, 200, { ok: true, data: data || buildDashboard() })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '周报 API 需要 MongoDB' })
+        return
+      }
+      const student = url.searchParams.get('student') || ''
+      if (!student) {
+        json(res, 400, { ok: false, error: '缺少学生' })
+        return
+      }
+      json(res, 200, { ok: true, data: await mongoStudentReport(student, { week: url.searchParams.get('week') || '' }) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/reports/profile') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '画像 API 需要 MongoDB' })
+        return
+      }
+      const student = url.searchParams.get('student') || ''
+      if (!student) {
+        json(res, 400, { ok: false, error: '缺少学生' })
+        return
+      }
+      json(res, 200, { ok: true, data: await mongoStudentReport(student, { profile: true }) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/documents') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '文档 API 需要 MongoDB' })
+        return
+      }
+      json(res, 200, { ok: true, data: await mongoDocuments({
+        student: url.searchParams.get('student') || '',
+        type: url.searchParams.get('type') || '',
+        content: url.searchParams.get('content') === '1',
+      }) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/mongo/status') {

@@ -120,6 +120,14 @@ Mongo 模式下数据全部在文档库里：
 
 网页不再生成题卡/卷子 Markdown。`_系统` 和根目录的说明文档仍作为 Skill/网页静态文件保留，同时在 `documents` 有副本。
 
+后端直接提供 Mongo 版统计：
+
+```text
+GET /api/reports/weekly?student=王小明
+GET /api/reports/profile?student=王小明
+GET /api/documents?student=王小明
+```
+
 网页服务和 DSH Skill 也可以共用：
 
 ```text

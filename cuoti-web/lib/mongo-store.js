@@ -345,6 +345,100 @@ export async function mongoUpdateReviews(paths) {
   await db.collection('cards').updateMany({ relPath: { $in: paths } }, { $inc: { reviewCount: 1 } })
 }
 
+function weekRange(week) {
+  const base = week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? new Date(`${week}T00:00:00`) : new Date()
+  const day = base.getDay() || 7
+  const start = new Date(base)
+  start.setDate(base.getDate() - day + 1)
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(start.getDate() + 7)
+  return { start, end }
+}
+
+function summarizeCards(cards) {
+  const topics = {}
+  const causes = {}
+  const difficulty = {}
+  const status = {}
+  let reviewTotal = 0
+  for (const card of cards) {
+    topics[card.topic || '未分类'] = (topics[card.topic || '未分类'] || 0) + 1
+    causes[card.cause || '未填写'] = (causes[card.cause || '未填写'] || 0) + 1
+    difficulty[card.difficulty || '未标定'] = (difficulty[card.difficulty || '未标定'] || 0) + 1
+    status[card.status || '待分析'] = (status[card.status || '待分析'] || 0) + 1
+    reviewTotal += Math.max(0, Number(card.reviewCount || 0))
+  }
+  return {
+    topics: sortedEntries(topics, 12),
+    causes: sortedEntries(causes, 12),
+    difficulty: sortedEntries(difficulty, 5),
+    status: sortedEntries(status, 5),
+    reviewTotal,
+  }
+}
+
+export async function mongoStudentReport(student, options = {}) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const rows = await db.collection('cards').find({ student }).sort({ date: -1 }).toArray()
+  const { start, end } = weekRange(options.week)
+  const summary = cardDoc => ({
+    relPath: cardDoc.relPath || cardDoc._id,
+    student: cardDoc.student,
+    date: cardDoc.date || '',
+    topic: cardDoc.topic || '未分类',
+    point: cardDoc.point || '',
+    cause: cardDoc.cause || '未填写',
+    difficulty: cardDoc.difficulty || '未标定',
+    status: cardDoc.status || '待分析',
+    reviewCount: Math.max(0, Number(cardDoc.reviewCount || 0)),
+    tags: cardDoc.tags || [],
+  })
+  const all = rows.map(summary)
+  const startKey = start.toLocaleDateString('sv-SE')
+  const endKey = end.toLocaleDateString('sv-SE')
+  const weekCards = all.filter(card => card.date >= startKey && card.date < endKey)
+  const weekly = summarizeCards(weekCards)
+  const profile = summarizeCards(all)
+  const byDay = {}
+  for (const card of all) byDay[card.date] = (byDay[card.date] || 0) + 1
+  const months = {}
+  for (const card of all) {
+    const key = String(card.date || '').slice(0, 7)
+    if (!key) continue
+    months[key] = (months[key] || 0) + 1
+  }
+  return {
+    ok: true,
+    student,
+    range: { start: startKey, end: endKey },
+    totals: {
+      cards: all.length,
+      weeklyCards: weekCards.length,
+      analyzed: all.filter(card => card.status === '已分析').length,
+      pending: all.filter(card => card.status === '待分析').length,
+      reviewed: all.filter(card => card.reviewCount > 0).length,
+      reviewTotal: profile.reviewTotal,
+    },
+    topics: profile.topics,
+    causes: profile.causes,
+    difficulty: profile.difficulty,
+    status: profile.status,
+    weekly,
+    weeks: Object.entries(byDay).sort((a, b) => a[0].localeCompare(b[0])).slice(-30).map(([date, count]) => ({ date, count })),
+    months: Object.entries(months).sort((a, b) => a[0].localeCompare(b[0])).map(([month, count]) => ({ month, count })),
+    recent: all.slice(0, 60),
+  }
+}
+
+export async function mongoDocuments(options = {}) {
+  if (!state.ready) return []
+  const query = {}
+  if (options.student) query.student = options.student
+  if (options.type) query.type = options.type
+  return db.collection('documents').find(query, options.content ? {} : { content: 0 }).sort({ updatedAt: -1 }).toArray()
+}
+
 export async function mongoSavePaper(payload) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const items = (Array.isArray(payload.items) ? payload.items : []).filter(item => item && item.id).map(item => ({
