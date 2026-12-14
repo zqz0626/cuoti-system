@@ -24,7 +24,6 @@ POST /api/analysis
 | `weekly_report` | 学情周报 | 无 | 本周数据、变化、下周建议 |
 | `exam_review` | 整卷复盘 | `page` | 题型失分、题号错因、优先训练 |
 | `similar_problems` | 同类题 | `question` | 变式题、答案、步骤 |
-| `study_plan` | 学习计划 | 无 | 2–4 周计划、每日任务 |
 
 ## 图片角色
 

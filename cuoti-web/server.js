@@ -301,7 +301,6 @@ const server = http.createServer(async (req, res) => {
         note: payload.note || '',
         start: payload.start || '',
         end: payload.end || '',
-        weeks: payload.weeks || 2,
         count: payload.count || 3,
         images: payload.images || [],
         data,

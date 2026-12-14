@@ -236,35 +236,6 @@ ${imageManifest(input.images)}
 }`,
   },
 
-  study_plan: {
-    label: '学习计划',
-    description: '根据画像和错因生成 2-4 周可执行计划',
-    requiresImages: [],
-    temperature: 0.3,
-    system: BASE,
-    user: input => `场景：学习计划。
-学生：${input.student || '未提供'}
-年级：${input.grade || '未提供'}
-周期：${input.weeks || 2} 周
-结构化数据：
-${dataBlock(input)}
-补充观察：${input.note || '无'}
-
-要求：
-- 优先解决高频错因，不平均用力；
-- 每周任务不超过 3 个重点；
-- 每天 15-30 分钟可完成；
-- 留出复盘和检测。
-
-返回 JSON：
-{
-  "goal": "2-4 周目标",
-  "weeks": [{"week":1,"focus":"重点","tasks":["任务"],"check":"怎么验收"}],
-  "daily": ["每天固定动作"],
-  "materials": ["用哪些题/专题"],
-  "unclear": []
-}`,
-  },
 }
 
 function normalizeImages(images) {
