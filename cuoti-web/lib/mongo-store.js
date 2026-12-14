@@ -357,6 +357,41 @@ export async function mongoSaveCard(payload) {
   return { path: id, image: '', date }
 }
 
+export async function mongoUpdateCard(payload) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const path = String(payload.path || '').trim()
+  if (!path) throw new Error('缺少题卡 path')
+  const card = await db.collection('cards').findOne({ _id: path })
+  if (!card) throw new Error('找不到这张题卡')
+  const fields = {}
+  for (const key of ['topic', 'point', 'cause', 'difficulty', 'status']) {
+    if (payload[key] !== undefined) fields[key] = String(payload[key] || '').trim()
+  }
+  if (!fields.topic) fields.topic = '未分类'
+  if (!fields.cause) fields.cause = '待分析'
+  if (!fields.difficulty || !['易', '中', '难'].includes(fields.difficulty)) fields.difficulty = '中'
+  if (!fields.status) fields.status = '待分析'
+  if (payload.body !== undefined) fields.body = String(payload.body || '')
+  if (payload.tags !== undefined) {
+    fields.tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
+      .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
+  }
+  if (payload.topicId !== undefined) fields.topicId = String(payload.topicId || '')
+  fields.updatedAt = new Date()
+  const metaPatch = {}
+  for (const [key, value] of Object.entries(fields)) {
+    if (['topic', 'point', 'cause', 'difficulty', 'status', 'tags'].includes(key)) metaPatch[key === 'status' ? 'status' : key] = value
+  }
+  if (payload.body !== undefined) metaPatch.updated_at = new Date().toISOString()
+  await db.collection('cards').updateOne({ _id: path }, {
+    $set: {
+      ...fields,
+      ...(Object.keys(metaPatch).length ? { meta: { ...(card.meta || {}), ...metaPatch } } : {}),
+    },
+  })
+  return { path }
+}
+
 export async function mongoUpdateReviews(paths) {
   if (!state.ready || !Array.isArray(paths) || !paths.length) return
   await db.collection('cards').updateMany({ relPath: { $in: paths } }, { $inc: { reviewCount: 1 } })

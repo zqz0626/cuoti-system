@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -415,6 +415,15 @@ const server = http.createServer(async (req, res) => {
         return
       }
       json(res, 200, { ok: true, data: { papers: mongoEnabled() ? await mongoListPapers() : listPapers(root) } })
+      return
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/card') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '编辑题卡需要 MongoDB' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await mongoUpdateCard(payload) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/card') {

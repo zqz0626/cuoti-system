@@ -33,6 +33,26 @@ GET /api/taxonomy
 
 返回年级、专题、知识点、错因、难度。手机录入页用它生成选择框。
 
+## 编辑题卡
+
+```http
+PATCH /api/card
+content-type: application/json
+
+{
+  "path": "题卡 path",
+  "topic": "有理数",
+  "point": "有理数加法",
+  "cause": "概念不清",
+  "difficulty": "中",
+  "status": "已分析",
+  "tags": ["期中"],
+  "body": "## 原题 ..."
+}
+```
+
+只需要传 `path`，其余字段按需更新；直接写 MongoDB。
+
 ## 分析草稿
 
 ```http

@@ -1648,17 +1648,14 @@ function intakePageHtml() {
   const displayTopic = state.intakeCustomTopic.trim() || topic?.name || '待分类'
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
-      <div><div class="cuoti-intake-kicker">MISTAKE INTAKE</div><h1>录入一道错题</h1><p>电脑或手机拍题、粘贴题目都可以；分类可以不填，先保存成草稿也算入库。</p></div>
-      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>模型设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '不会直接写入，先确认分类'}</div></div>
+      <div><div class="cuoti-intake-kicker">MISTAKE INTAKE</div><h1>录入一道错题</h1><p>只填学生和题目就能保存；答案、分类、解析都可以以后再补。</p></div>
+      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>模型设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '先保存，再补细节'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
       <section class="cuoti-intake-panel">
         <div class="cuoti-intake-section-title"><span>01</span><b>题目信息</b><small>学生、原题、答案</small></div>
-        <div class="cuoti-intake-grid two">
-          <div class="cuoti-intake-field"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
-          <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
-        </div>
+        <div class="cuoti-intake-field"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
         ${state.newStudentOpen ? `<div class="cuoti-new-student">
           <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>会创建学生目录</small></div>
           <div class="cuoti-intake-grid three">
@@ -1673,32 +1670,35 @@ function intakePageHtml() {
           ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
         </div>` : ''}
         <label class="cuoti-intake-field"><span>原题 / 图片 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来；也可以只上传图片，由多模态模型读题">${esc(question)}</textarea></label>
-        <div class="cuoti-intake-grid two">
-          <label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="3" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>
-          <label class="cuoti-intake-field"><span>正确答案 / 解析</span><textarea data-intake-correct-answer rows="3" placeholder="可以先留空，分析后再补">${esc(state.intakeCorrectAnswer)}</textarea></label>
-        </div>
         <label class="cuoti-intake-file"><span>题图</span><input type="file" accept="image/*" data-intake-image><small>可选，最大 5MB；建议拍照后先裁剪</small></label>
         ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><button class="cuoti-btn" type="button" data-intake-remove-image>移除图片</button></div>` : ''}
-        <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析题目'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '已配置 AI' : '未配置 AI 时使用本地规则，可手动改'}</span></div>
+        <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本'}</button><button class="cuoti-btn" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析题目'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '已配置 AI' : '可先保存，之后再改'}</span></div>
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
 
-        <div class="cuoti-intake-section-title"><span>02</span><b>分类与补充</b><small>全部可选 · ${intakeAnalysisBadge()}</small></div>
-        <div class="cuoti-intake-grid two">
-          <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">不分类也可以</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
-          <label class="cuoti-intake-field"><span>自定义专题（可选）</span><input data-intake-custom-topic value="${esc(state.intakeCustomTopic)}" placeholder="不在大纲里就自己写"></label>
-        </div>
-        <div class="cuoti-intake-grid three">
-          <label class="cuoti-intake-field"><span>知识点（可选）</span><select data-intake-point><option value="">不填也可以</option>${points.map(item => `<option value="${esc(item)}"${item === state.intakePoint ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-          <label class="cuoti-intake-field"><span>错因（可选）</span><select data-intake-cause><option value="">不填也可以</option>${causes.map(item => `<option value="${esc(item)}"${item === state.intakeCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-          <label class="cuoti-intake-field"><span>难度</span><select data-intake-difficulty>${difficulties.map(item => `<option value="${esc(item)}"${item === state.intakeDifficulty ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-        </div>
-        <div class="cuoti-intake-grid two">
-          <label class="cuoti-intake-field"><span>标签（可选）</span><input data-intake-tags value="${esc(state.intakeTags)}" placeholder="逗号分隔，例如：期中,易错"></label>
-          <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
-        </div>
-        <label class="cuoti-intake-field"><span>解题思路（可选）</span><textarea data-intake-analysis rows="3" placeholder="分析后可以改，不写也能保存">${esc(state.intakeAnalysis)}</textarea></label>
-        <label class="cuoti-intake-field"><span>补充备注（可选）</span><textarea data-intake-notes rows="2" placeholder="课堂表现、订正情况、其它想记的内容">${esc(state.intakeNotes)}</textarea></label>
-        <button class="cuoti-btn cuoti-primary cuoti-intake-save" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本（不分类也可以）'}</button>
+        <details class="cuoti-intake-more">
+          <summary>更多信息（可选）<small>答案、分类、错因、解析</small></summary>
+          <div class="cuoti-intake-grid two">
+            <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
+            <label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="2" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>
+            <label class="cuoti-intake-field"><span>正确答案 / 解析</span><textarea data-intake-correct-answer rows="2" placeholder="可以先留空">${esc(state.intakeCorrectAnswer)}</textarea></label>
+          </div>
+          <div class="cuoti-intake-section-title"><span>02</span><b>分类</b><small>全部可选 · ${intakeAnalysisBadge()}</small></div>
+          <div class="cuoti-intake-grid two">
+            <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">不分类也可以</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
+            <label class="cuoti-intake-field"><span>自定义专题</span><input data-intake-custom-topic value="${esc(state.intakeCustomTopic)}" placeholder="不在大纲里就自己写"></label>
+          </div>
+          <div class="cuoti-intake-grid three">
+            <label class="cuoti-intake-field"><span>知识点</span><select data-intake-point><option value="">不填也可以</option>${points.map(item => `<option value="${esc(item)}"${item === state.intakePoint ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+            <label class="cuoti-intake-field"><span>错因</span><select data-intake-cause><option value="">不填也可以</option>${causes.map(item => `<option value="${esc(item)}"${item === state.intakeCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+            <label class="cuoti-intake-field"><span>难度</span><select data-intake-difficulty>${difficulties.map(item => `<option value="${esc(item)}"${item === state.intakeDifficulty ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          </div>
+          <div class="cuoti-intake-grid two">
+            <label class="cuoti-intake-field"><span>标签</span><input data-intake-tags value="${esc(state.intakeTags)}" placeholder="逗号分隔，例如：期中,易错"></label>
+            <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
+          </div>
+          <label class="cuoti-intake-field"><span>解题思路</span><textarea data-intake-analysis rows="2" placeholder="分析后可以改，不写也能保存">${esc(state.intakeAnalysis)}</textarea></label>
+          <label class="cuoti-intake-field"><span>补充备注</span><textarea data-intake-notes rows="2" placeholder="课堂表现、订正情况">${esc(state.intakeNotes)}</textarea></label>
+        </details>
       </section>
       <aside class="cuoti-intake-preview">
         <div class="cuoti-intake-preview-head"><span>预览</span><small>${student ? `${esc(student.name)} · ${esc(student.grade)}` : '未选学生'}</small></div>
@@ -1712,7 +1712,7 @@ function intakePageHtml() {
           <div class="cuoti-intake-paper-label">解题思路</div><p>${esc(state.intakeAnalysis || '分析后填写')}</p>
           ${intakeStepsHtml()}
         </div>
-        <div class="cuoti-intake-preview-foot">保存后会写入学生日期目录，并出现在错题列表里。</div>
+        <div class="cuoti-intake-preview-foot">保存后写入 Mongo，并出现在错题列表里。</div>
       </aside>
     </div>
   </div>`
@@ -1997,10 +1997,11 @@ async function openCard(path, options = {}) {
     if (state.selected !== path) return
     const data = body.data
     const meta = data.meta || {}
+    state.currentCard = data
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
       ${cardNavHtml(path)}
       <div class="cuoti-card-content">
-        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title">${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div>
+        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title">${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
         ${cardMetaTable(meta)}
         ${mediaHtml(data.images, '题图 / 图片', data.body)}
         <div class="cuoti-md">${markdown(data.body, data.dir)}</div>
@@ -2013,6 +2014,59 @@ async function openCard(path, options = {}) {
   } catch (error) {
     if (state.selected !== path) return
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal"><div class="cuoti-error">${esc(error.message || String(error))}</div><button class="cuoti-btn" type="button" data-close-card>关闭</button></div></div>`
+  }
+}
+
+function openCardEditor() {
+  const data = state.currentCard
+  if (!data) return
+  const meta = data.meta || {}
+  const causes = state.taxonomy?.causes || ['计算失误', '审题偏差', '概念不清', '步骤不规范', '公式定理记错', '思路不会', '分类讨论遗漏', '数形结合不足', '知识迁移不足', '时间不够']
+  const difficulty = state.taxonomy?.difficulty || ['易', '中', '难']
+  const statuses = ['待分析', '已分析', '拓展']
+  const tags = Array.isArray(data.tags) ? data.tags.join('，') : String(data.tags || '')
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
+    <div class="cuoti-card-nav"><div class="cuoti-card-nav-head"><b>编辑题卡</b><span>${esc(data.student || '')} · ${esc(meta.date || '')}</span></div></div>
+    <div class="cuoti-card-content">
+      <form class="cuoti-card-edit" data-card-edit-form data-path="${esc(data.relPath || '')}">
+        <div class="cuoti-card-edit-head"><div><div class="cuoti-modal-title">修改题卡</div><div class="cuoti-modal-sub">${esc(data.relPath || '')}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn cuoti-primary" type="submit">保存修改</button><button class="cuoti-btn" type="button" data-edit-cancel>取消</button></div></div>
+        <div class="cuoti-card-edit-grid">
+          <label>专题<input name="topic" value="${esc(meta.topic || '未分类')}"></label>
+          <label>知识点<input name="point" value="${esc(meta.point || '')}" placeholder="可不填"></label>
+          <label>错因<select name="cause">${causes.map(item => `<option value="${esc(item)}"${item === meta.cause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label>难度<select name="difficulty">${difficulty.map(item => `<option value="${esc(item)}"${item === (meta.difficulty || '中') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label>状态<select name="status">${statuses.map(item => `<option value="${esc(item)}"${item === (meta.status || '待分析') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+          <label>标签<input name="tags" value="${esc(tags)}" placeholder="逗号分隔"></label>
+        </div>
+        <label class="cuoti-card-edit-body">题卡正文<textarea name="body" rows="22">${esc(data.body || '')}</textarea><small>原题、答案、错因、解析、总结都在这里；保存后立即更新 Mongo。</small></label>
+        <div class="cuoti-card-edit-error" data-card-edit-error hidden></div>
+      </form>
+    </div>
+  </div></div></div>`
+}
+
+async function saveCardEdit(form) {
+  const button = form.querySelector('button[type="submit"]')
+  const errorBox = form.querySelector('[data-card-edit-error]')
+  const data = Object.fromEntries(new FormData(form).entries())
+  button.disabled = true
+  button.textContent = '保存中…'
+  errorBox.hidden = true
+  try {
+    const response = await fetch('/api/card', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...data, path: form.dataset.path }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    await loadDashboard()
+    await openCard(form.dataset.path)
+  } catch (error) {
+    errorBox.textContent = error.message || String(error)
+    errorBox.hidden = false
+    button.disabled = false
+    button.textContent = '保存修改'
   }
 }
 
@@ -2369,11 +2423,18 @@ content.addEventListener('click', event => {
 modalRoot.addEventListener('click', event => {
   const zoom = event.target.closest('[data-zoom-src]')
   if (zoom) { openLightbox(zoom.dataset.zoomSrc, zoom.dataset.zoomAlt || ''); return }
+  if (event.target.closest('[data-edit-card]')) { openCardEditor(); return }
+  if (event.target.closest('[data-edit-cancel]')) { openCard(state.currentCard?.relPath || state.selected); return }
   if (event.target.closest('[data-card-prev]')) { navigateCard(-1); return }
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
+})
+modalRoot.addEventListener('submit', event => {
+  if (!event.target.matches('[data-card-edit-form]')) return
+  event.preventDefault()
+  saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
   if (event.target.id !== 'card-nav-search') return

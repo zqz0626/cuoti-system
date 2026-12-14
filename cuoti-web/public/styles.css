@@ -1069,3 +1069,23 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
   .cuoti-student-pick { align-items:stretch; }
   .cuoti-student-pick .cuoti-btn { padding:0 9px; }
 }
+
+.cuoti-card-head-actions{display:flex;align-items:center;gap:8px}
+.cuoti-card-edit{display:flex;flex-direction:column;gap:14px;max-width:980px;margin:0 auto;padding:18px 22px 30px}
+.cuoti-card-edit-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cuoti-card-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cuoti-card-edit-grid label,.cuoti-card-edit-body{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--cuoti-muted,#777)}
+.cuoti-card-edit-grid input,.cuoti-card-edit-grid select,.cuoti-card-edit-body textarea{width:100%;box-sizing:border-box;border:1px solid var(--cuoti-line,#d9d2c6);border-radius:8px;background:var(--cuoti-panel,#fffdf8);color:var(--cuoti-text,#2d2923);padding:8px 10px;font:inherit;font-size:13px}
+.cuoti-card-edit-body textarea{resize:vertical;min-height:320px;line-height:1.7;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.cuoti-card-edit-body small{font-size:11px}
+.cuoti-card-edit-error{color:#b42318;background:#fff1f0;border:1px solid #ffd6d2;border-radius:8px;padding:8px 10px;font-size:12px}
+@media (max-width:700px){.cuoti-card-edit-grid{grid-template-columns:1fr}.cuoti-card-edit-head{flex-direction:column}.cuoti-card-head-actions{flex-wrap:wrap}}
+
+.cuoti-intake-more{margin-top:18px;border:1px solid var(--cuoti-line,#d9d2c6);border-radius:10px;padding:0 12px 12px;background:color-mix(in srgb,var(--cuoti-panel,#fffdf8) 82%,transparent)}
+.cuoti-intake-more>summary{cursor:pointer;list-style:none;padding:12px 2px;font-weight:600;color:var(--cuoti-text,#2d2923);display:flex;align-items:baseline;gap:10px}
+.cuoti-intake-more>summary::-webkit-details-marker{display:none}
+.cuoti-intake-more>summary:before{content:'+';font-weight:400;color:var(--cuoti-muted,#777)}
+.cuoti-intake-more[open]>summary:before{content:'−'}
+.cuoti-intake-more>summary small{font-weight:400;font-size:11px;color:var(--cuoti-muted,#777)}
+.cuoti-intake-more .cuoti-intake-grid{margin-top:8px}
+.cuoti-intake-more .cuoti-intake-section-title{margin-top:14px}
