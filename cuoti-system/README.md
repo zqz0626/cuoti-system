@@ -37,9 +37,29 @@
 
 ## 要求
 
-- Python 3.8+（只用标准库，不需要 pip 安装）。
+- Python 3.8+。文件模式只用标准库；启用 MongoDB 查询时需要 `pymongo`：
+
+  ```bash
+  pip install -r requirements.txt
+  ```
+
 - Windows / macOS / Linux 都可以；Windows 的扫盘选项最完整。
 - 一个支持 `SKILL.md` 的 agent（DSH、Claude Code 等）。
+
+## MongoDB
+
+网页端把题卡同步到 MongoDB 后，agent 可以用：
+
+```bash
+python scripts/db.py status --json
+python scripts/db.py students --json
+python scripts/db.py cards --student "王小明" --json
+python scripts/db.py search --query "全等" --json
+python scripts/db.py card --path "王小明/..." --json
+python scripts/db.py dashboard --json
+```
+
+有 `MONGODB_URI` 时优先查数据库；查询失败或未配置时才回退到 Markdown 文件。
 
 ## 给下一个 AI / 开发者
 

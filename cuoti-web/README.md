@@ -110,6 +110,22 @@ MONGODB_DB=cuoti
 
 MongoDB 启动时从 Markdown 同步，之后新增学生、保存题卡、回写复习次数会同步更新。Markdown 仍然保留，方便 DSH Skill、备份和人工查看。
 
+网页服务和 DSH Skill 也可以共用：
+
+```text
+~/.cuoti-system/mongo.json
+```
+
+Skill 查询：
+
+```bash
+python scripts/db.py configure --uri "mongodb://127.0.0.1:27017/cuoti" --db cuoti
+python scripts/db.py status --json
+python scripts/db.py students --json
+python scripts/db.py cards --student "王小明" --json
+python scripts/db.py search --query "全等" --json
+```
+
 查看状态：
 
 ```text

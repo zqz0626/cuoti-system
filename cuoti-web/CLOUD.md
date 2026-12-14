@@ -109,6 +109,8 @@ MONGODB_URI=mongodb+srv://用户:密码@集群/cuoti
 MONGODB_DB=cuoti
 ```
 
+DSH Skill 在服务器上也可以读同一个 `mongo.json`，或设置 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
+
 应用启动时会把 Markdown 题卡同步进 MongoDB；之后新增学生、保存题卡、回写复习次数都会同步。Markdown 仍然是可读的备份格式。
 
 手动强制同步：

@@ -1,14 +1,31 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { buildDashboard, readCardDetail } from './data.js'
 
 let client = null
 let db = null
 
+function localConfig() {
+  try {
+    const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
+    const file = path.join(home, 'mongo.json')
+    if (!fs.existsSync(file)) return {}
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+const local = localConfig()
 const state = {
   ready: false,
-  enabled: Boolean(process.env.MONGODB_URI),
+  enabled: Boolean(process.env.MONGODB_URI || local.uri),
   error: '',
   lastSync: '',
   cards: 0,
+  uri: process.env.MONGODB_URI || local.uri || '',
+  dbName: process.env.MONGODB_DB || local.db || '',
 }
 
 export function mongoEnabled() {
@@ -30,9 +47,9 @@ export async function initMongo() {
   if (!state.enabled) return false
   try {
     const { MongoClient } = await import('mongodb')
-    client = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
+    client = new MongoClient(state.uri, { serverSelectionTimeoutMS: 5000 })
     await client.connect()
-    db = client.db(process.env.MONGODB_DB || undefined)
+    db = client.db(state.dbName || undefined)
     await db.command({ ping: 1 })
     await db.collection('cards').createIndex({ relPath: 1 }, { unique: true, sparse: true })
     state.ready = true

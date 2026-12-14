@@ -16,6 +16,28 @@ description: 初中数学错题系统（教培老师专用）：首次使用扫�
 3. **错因由老师/学生选，固定 10 类，AI 不替选。** 可以给建议，但最后要老师确认；不要发明新错因。
 4. **年级锚在学生档案上。** 升学只改“当前年级”，旧错题卡保留原年级；不要按新年级重判旧卡。新卡默认用当前年级。
 
+## MongoDB 查询优先
+
+如果环境里配置了 `MONGODB_URI`，**查学生、错题、单题、看板时先用 `scripts/db.py` 查 MongoDB，不要逐张打开 Markdown，也不要在 `_系统/索引/` 里自己拼检索逻辑。**
+
+```bash
+python scripts/db.py configure --uri "mongodb://127.0.0.1:27017/cuoti" --db "cuoti" --json
+python scripts/db.py status --json
+python scripts/db.py students --json
+python scripts/db.py cards --student "王小明" --json
+python scripts/db.py search --query "全等" --json
+python scripts/db.py card --path "王小明/2026-11-27/..." --json
+python scripts/db.py dashboard --json
+```
+
+`configure` 会写入 `~/.cuoti-system/mongo.json`，网页服务和 Skill 共用；也可以直接设置环境变量 `MONGODB_URI`。需要先安装 `pymongo`（`pip install -r requirements.txt`）。
+
+- `status` 返回 `ok: false`、`MONGODB_URI 未设置` 或 Mongo 连接失败时，才回退到 `index.py`/Markdown 文件；
+- 写操作仍然走现有 `scripts/`（新建、校验、索引都不能绕过）；
+- 网页端新增题卡会自动同步 Mongo；如果老师或脚本直接改了 Markdown，先让网页端 `POST /api/mongo/sync`，或重启网页服务；
+- `db.py` 是只读查询，不能用来代替 `new_card.py`/`verify.py`。
+- 不要把整个 `cards` 集合一次性拉进上下文，先 `cards --student` 或 `search --query` 缩小范围。
+
 > 命令说明：下文 `python scripts/xxx.py` 都指**本 SKILL.md 所在目录**下的 `scripts`。如果 shell 不在技能目录，用绝对路径（技能加载时给出的 base directory）。数据目录用 `setup.py status --json` 的 `root` 字段，不要猜。
 
 ## 老师的快捷口令
