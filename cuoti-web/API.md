@@ -207,7 +207,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持 6 个场景：单题解析、错因复核、学生画像、学情周报、整卷复盘、同类题。图片用角色区分：
+`POST /api/analysis` 支持 5 个场景：单题解析、错因复核、学生画像、学情周报、同类题。图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}

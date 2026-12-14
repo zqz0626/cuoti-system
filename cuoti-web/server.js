@@ -294,8 +294,6 @@ const server = http.createServer(async (req, res) => {
         question: payload.question || '',
         answer: payload.answer || '',
         correctAnswer: payload.correctAnswer || '',
-        exam: payload.exam || '',
-        score: payload.score || '',
         point: payload.point || '',
         cause: payload.cause || '',
         note: payload.note || '',

@@ -22,7 +22,6 @@ POST /api/analysis
 | `wrong_cause` | 错因复核 | `question` + `student_answer` | 错因、错在哪步、证据、纠正 |
 | `student_profile` | 学生画像 | 无 | 结论、证据、强弱项、优先级 |
 | `weekly_report` | 学情周报 | 无 | 本周数据、变化、下周建议 |
-| `exam_review` | 整卷复盘 | `page` | 题型失分、题号错因、优先训练 |
 | `similar_problems` | 同类题 | `question` | 变式题、答案、步骤 |
 
 ## 图片角色

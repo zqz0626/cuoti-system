@@ -171,42 +171,6 @@ ${imageManifest(input.images)}
 }`,
   },
 
-  exam_review: {
-    label: '整卷复盘',
-    description: '多页试卷/成绩单：失分结构、错因、优先训练',
-    requiresImages: ['page'],
-    temperature: 0.2,
-    system: BASE,
-    user: input => `场景：整卷复盘。
-学生：${input.student || '未提供'}
-年级：${input.grade || '未提供'}
-考试名称：${input.exam || '未提供'}
-总分/得分：${input.score || '未提供'}
-结构化数据：
-${dataBlock(input)}
-图片清单：
-${imageManifest(input.images)}
-
-要求：
-- 按题号/题型整理，不要只给总分；
-- 失分点必须能对应到题号或步骤；
-- 分“知识不会 / 会但做错 / 时间不够”；
-- 看不清的题号放入 unclear。
-
-返回 JSON：
-{
-  "exam": "",
-  "score": "",
-  "sections": [{"name":"题型","lost":"失分","reason":"原因"}],
-  "lost_points": [{"no":"题号","point":"知识点","cause":"固定错因","evidence":"证据"}],
-  "cause_summary": [{"cause":"","count":0}],
-  "priority": ["优先补的 1-3 项"],
-  "training": ["针对性训练建议"],
-  "unclear": [],
-  "confidence": "high/medium/low"
-}`,
-  },
-
   similar_problems: {
     label: '同类题生成',
     description: '围绕一个错题生成变式题和答案',
