@@ -11,6 +11,7 @@ import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
+import { runAnalysis, listScenarios } from './lib/analysis.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -270,6 +271,41 @@ const server = http.createServer(async (req, res) => {
         try { data = await readMongoDashboard() } catch {}
       }
       json(res, 200, { ok: true, data: data || buildDashboard() })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/analysis/scenarios') {
+      json(res, 200, { ok: true, data: { scenarios: listScenarios() } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/analysis') {
+      const payload = await readBody(req)
+      if (!payload.scenario) {
+        json(res, 400, { ok: false, error: '缺少分析场景 scenario' })
+        return
+      }
+      let data = payload.data
+      if (!data && payload.student && mongoEnabled()) {
+        data = await mongoStudentReport(payload.student, { week: payload.week || '' })
+      }
+      json(res, 200, await runAnalysis({
+        scenario: payload.scenario,
+        student: payload.student || '',
+        grade: payload.grade || data?.grade || '',
+        question: payload.question || '',
+        answer: payload.answer || '',
+        correctAnswer: payload.correctAnswer || '',
+        exam: payload.exam || '',
+        score: payload.score || '',
+        point: payload.point || '',
+        cause: payload.cause || '',
+        note: payload.note || '',
+        start: payload.start || '',
+        end: payload.end || '',
+        weeks: payload.weeks || 2,
+        count: payload.count || 3,
+        images: payload.images || [],
+        data,
+      }))
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {

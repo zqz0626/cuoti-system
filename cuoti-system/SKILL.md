@@ -23,6 +23,7 @@ description: 初中数学错题系统（一个 Skill，两种模式）：A 系�
 
 - 先读 `assets/standards/错因分类.md`、`难度标定.md`、`年级边界.md`；
 - 数据从 Mongo/后端只读查询；
+- 需要发给大模型时走 `POST /api/analysis`，场景和图片角色见 [ANALYSIS-PROMPTS.md](ANALYSIS-PROMPTS.md)；
 - 不负责录入、改卡、建学生；需要写入时切回 A 模式。
 
 老师如果发 `/错题 ...`，那是快捷口令，不是文件路径。不要因为一次请求同时把两个模式都执行。

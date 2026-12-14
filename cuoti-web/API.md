@@ -200,6 +200,21 @@ POST /api/settings/ai/test
 
 如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
+## 分析模型（多模态）
+
+```http
+GET /api/analysis/scenarios
+POST /api/analysis
+```
+
+`POST /api/analysis` 支持 8 个场景：单题解析、错因复核、学生画像、学情周报、整卷复盘、同类题、家长沟通版、学习计划。图片用角色区分：
+
+```json
+{"role":"question","url":"data:image/png;base64,..."}
+```
+
+角色：`question`、`student_answer`、`correct_answer`、`score_sheet`、`chart`、`page`。一次最多 8 张。提示词和场景细节见 [cuoti-system/ANALYSIS-PROMPTS.md](../cuoti-system/ANALYSIS-PROMPTS.md)。
+
 ## 周报 / 画像 / 文档
 
 ```http

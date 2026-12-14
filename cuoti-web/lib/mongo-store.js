@@ -380,6 +380,7 @@ function summarizeCards(cards) {
 
 export async function mongoStudentReport(student, options = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
+  const studentDoc = await db.collection('students').findOne({ name: student })
   const rows = await db.collection('cards').find({ student }).sort({ date: -1 }).toArray()
   const { start, end } = weekRange(options.week)
   const summary = cardDoc => ({
@@ -411,6 +412,7 @@ export async function mongoStudentReport(student, options = {}) {
   return {
     ok: true,
     student,
+    grade: studentDoc?.grade || '',
     range: { start: startKey, end: endKey },
     totals: {
       cards: all.length,
