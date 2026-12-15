@@ -1738,3 +1738,153 @@ html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-
 .cuoti-error-tag-filter{display:inline-flex;align-items:center;gap:6px;color:var(--cuoti-muted);font-size:10px}
 .cuoti-error-tag-filter select{height:30px;padding:0 26px 0 10px;border:1px solid var(--cuoti-border);border-radius:9px;background:var(--cuoti-surface);color:var(--cuoti-text);font:inherit;font-size:11px;outline:none}
 .cuoti-error-tag-filter select:focus{border-color:var(--cuoti-accent)}
+
+/* ============================================================
+   Help center refresh
+   ============================================================ */
+.cuoti-help-page { grid-template-columns: 286px minmax(0, 1fr); gap: 22px; }
+.cuoti-help-side {
+  border: 1px solid var(--cuoti-border); border-radius: 20px; background: var(--cuoti-surface);
+  box-shadow: 0 10px 28px rgba(30, 45, 70, .05);
+}
+.cuoti-help-side-head { display: flex; align-items: center; gap: 11px; padding: 18px 16px 15px; border-bottom: 1px solid var(--cuoti-border); }
+.cuoti-help-side-mark {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border-radius: 12px; color: var(--cuoti-accent); background: var(--cuoti-surface-2);
+  border: 1px solid var(--cuoti-border);
+}
+.cuoti-help-side-mark svg { width: 18px; height: 18px; }
+.cuoti-help-side-head > div:last-child { min-width: 0; }
+.cuoti-help-side-head span { display: block; color: var(--cuoti-accent); font-size: 8px; letter-spacing: .14em; }
+.cuoti-help-side-head b { display: block; margin-top: 4px; font-size: 18px; letter-spacing: -.02em; }
+.cuoti-help-side-head small { display: block; margin-top: 4px; color: var(--cuoti-muted); font-size: 10px; line-height: 1.55; }
+.cuoti-help-search { padding: 14px 14px 8px; gap: 7px; }
+.cuoti-help-search > span { font-size: 9px; letter-spacing: .08em; color: var(--cuoti-muted); }
+.cuoti-help-search input {
+  height: 38px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--cuoti-border);
+  background: var(--cuoti-surface-2); font-size: 11px;
+}
+.cuoti-help-search input:focus { border-color: var(--cuoti-accent); background: var(--cuoti-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 10%, transparent); }
+.cuoti-help-toc-label { padding: 10px 17px 5px; color: var(--cuoti-muted); font-size: 9px; letter-spacing: .12em; }
+.cuoti-help-toc { padding: 0 10px 12px; }
+.cuoti-help-toc-group { border-top-color: var(--cuoti-border); padding: 8px 0 9px; }
+.cuoti-help-toc-doc { padding: 7px 8px; font-size: 11px; border-radius: 8px; }
+.cuoti-help-toc-section {
+  position: relative; padding: 6px 8px 6px 21px; border-radius: 8px; font-size: 10px;
+  transition: background .15s ease, color .15s ease;
+}
+.cuoti-help-toc-section::before {
+  content: ""; position: absolute; left: 9px; top: 50%; width: 4px; height: 4px; margin-top: -2px;
+  border-radius: 50%; background: color-mix(in srgb, var(--cuoti-muted) 60%, transparent);
+}
+.cuoti-help-toc-section[data-active="true"] {
+  color: var(--cuoti-accent); background: color-mix(in srgb, var(--cuoti-accent) 9%, var(--cuoti-surface));
+  font-weight: 650;
+}
+.cuoti-help-toc-section[data-active="true"]::before { background: var(--cuoti-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 13%, transparent); }
+.cuoti-help-side-foot { padding: 12px 15px 15px; font-size: 9px; }
+.cuoti-help-side-foot span { display: block; margin-bottom: 4px; color: var(--cuoti-accent); font-size: 8px; letter-spacing: .12em; }
+.cuoti-help-content { padding-right: 8px; padding-bottom: 36px; }
+.cuoti-help-hero {
+  position: relative; overflow: hidden; align-items: flex-end; padding: 27px 28px;
+  border-radius: 20px; border: 1px solid var(--cuoti-border); background: var(--cuoti-surface);
+  box-shadow: 0 10px 28px rgba(30, 45, 70, .05);
+}
+.cuoti-help-hero::before {
+  content: ""; position: absolute; right: -70px; top: -110px; width: 290px; height: 290px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cuoti-accent) 12%, transparent) 0%, transparent 68%);
+  pointer-events: none;
+}
+.cuoti-help-hero::after {
+  content: ""; position: absolute; left: 28px; bottom: 0; width: 46px; height: 4px; border-radius: 4px 4px 0 0;
+  background: var(--cuoti-accent); opacity: .8;
+}
+.cuoti-help-hero-copy { position: relative; z-index: 1; }
+.cuoti-help-hero h1 { margin: 6px 0 8px; font-size: 34px; font-weight: 700; letter-spacing: -.045em; }
+.cuoti-help-hero p { max-width: 540px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.7; }
+.cuoti-help-kicker { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent); font-size: 8px; letter-spacing: .13em; }
+.cuoti-help-stats { position: relative; z-index: 1; gap: 22px; padding: 0 0 2px 20px; }
+.cuoti-help-stats b { font-size: 22px; }
+.cuoti-help-stats span { font-size: 9px; }
+.cuoti-help-quick { gap: 11px; margin-top: 15px; }
+.cuoti-help-quick-card {
+  flex-direction: row; align-items: flex-start; gap: 11px; min-height: 118px; padding: 15px;
+  border-radius: 15px; background: var(--cuoti-surface); box-shadow: 0 5px 16px rgba(30, 45, 70, .035);
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.cuoti-help-quick-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--cuoti-accent) 25%, var(--cuoti-border)); box-shadow: 0 9px 22px rgba(30, 45, 70, .07); }
+.cuoti-help-quick-icon {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px;
+  color: var(--cuoti-accent); background: color-mix(in srgb, var(--cuoti-accent) 9%, transparent);
+}
+.cuoti-help-quick-icon svg { width: 16px; height: 16px; }
+.cuoti-help-quick-card[data-tone="green"] .cuoti-help-quick-icon { color: var(--cuoti-green); background: color-mix(in srgb, var(--cuoti-green) 10%, transparent); }
+.cuoti-help-quick-card[data-tone="amber"] .cuoti-help-quick-icon { color: var(--cuoti-amber); background: color-mix(in srgb, var(--cuoti-amber) 11%, transparent); }
+.cuoti-help-quick-card[data-tone="violet"] .cuoti-help-quick-icon { color: #7a5b9a; background: color-mix(in srgb, #7a5b9a 10%, transparent); }
+.cuoti-help-quick-card > div:last-child { min-width: 0; display: flex; flex-direction: column; }
+.cuoti-help-quick-card > div:last-child > span { color: var(--cuoti-muted); font-size: 8px; letter-spacing: .08em; }
+.cuoti-help-quick-card b { margin: 4px 0 7px; font-size: 13px; }
+.cuoti-help-quick-card code { padding: 4px 7px; border-radius: 6px; font-size: 9px; }
+.cuoti-help-quick-card small { margin-top: 7px; font-size: 9px; }
+.cuoti-help-doc-list { margin-top: 16px; gap: 0; }
+.cuoti-help-doc { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.cuoti-help-doc-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 0 2px; }
+.cuoti-help-doc-head span { display: inline-flex; align-items: center; height: 19px; padding: 0 8px; border-radius: 999px; background: var(--cuoti-surface-2); font-size: 8px; letter-spacing: .12em; }
+.cuoti-help-doc-head h2 { margin: 0; font-size: 17px; letter-spacing: -.015em; }
+.cuoti-help-intro {
+  padding: 17px 20px; border: 1px solid var(--cuoti-border); border-radius: 15px;
+  background: var(--cuoti-surface); color: var(--cuoti-text); font-size: 12px; line-height: 1.8;
+}
+.cuoti-help-section {
+  padding: 20px 22px; margin-top: 12px; border: 1px solid var(--cuoti-border); border-radius: 16px;
+  background: var(--cuoti-surface); box-shadow: 0 6px 18px rgba(30, 45, 70, .035);
+  scroll-margin-top: 16px;
+}
+.cuoti-help-section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.cuoti-help-section-head > span {
+  display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px;
+  background: color-mix(in srgb, var(--cuoti-accent) 9%, transparent); color: var(--cuoti-accent);
+  font-size: 9px; font-weight: 700; letter-spacing: .04em;
+}
+.cuoti-help-section h3 { margin: 0; font-size: 16px; font-weight: 680; letter-spacing: -.015em; }
+.cuoti-help-doc .cuoti-md, .cuoti-help-section .cuoti-md { font-size: 12px; line-height: 1.85; }
+.cuoti-help-section .cuoti-md > :first-child { margin-top: 0; }
+.cuoti-help-section .cuoti-md > :last-child { margin-bottom: 0; }
+.cuoti-help-section .cuoti-md h2, .cuoti-help-section .cuoti-md h3 { font-size: 13px; margin-top: 17px; }
+.cuoti-help-section .cuoti-md code { font-size: 11px; }
+.cuoti-help-section .cuoti-md pre { padding: 12px 14px; border-radius: 10px; }
+.cuoti-help-section .cuoti-md ul, .cuoti-help-section .cuoti-md ol { padding-left: 20px; }
+.cuoti-help-faq-section { margin-top: 18px; }
+.cuoti-help-faq-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 2px 10px; }
+.cuoti-help-faq-head span { display: block; color: var(--cuoti-accent); font-size: 8px; letter-spacing: .12em; }
+.cuoti-help-faq-head b { display: block; margin-top: 3px; font-size: 16px; }
+.cuoti-help-faq-head small { color: var(--cuoti-muted); font-size: 9px; }
+.cuoti-help-faq-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cuoti-help-faq-item {
+  padding: 13px 15px; border: 1px solid var(--cuoti-border); border-radius: 13px;
+  background: var(--cuoti-surface); font-size: 11px;
+}
+.cuoti-help-faq-item summary { cursor: pointer; color: var(--cuoti-text); font-weight: 650; font-size: 11px; }
+.cuoti-help-faq-item summary:hover { color: var(--cuoti-accent); }
+.cuoti-help-faq-item p { margin: 9px 0 0; color: var(--cuoti-muted); font-size: 10px; line-height: 1.7; }
+.cuoti-help-search-result { margin: 14px 0 0; padding: 10px 13px; border-radius: 10px; font-size: 10px; }
+
+@media (max-width: 1100px) {
+  .cuoti-help-quick { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 900px) {
+  .cuoti-help-page { grid-template-columns: 1fr; gap: 14px; overflow: visible; }
+  .cuoti-help-side { max-height: 330px; }
+  .cuoti-help-content { overflow: visible; }
+  .cuoti-help-hero { flex-direction: column; align-items: flex-start; padding: 22px; }
+  .cuoti-help-stats { padding: 0; }
+}
+@media (max-width: 680px) {
+  .cuoti-help-hero h1 { font-size: 28px; }
+  .cuoti-help-quick, .cuoti-help-faq-grid { grid-template-columns: 1fr; }
+  .cuoti-help-quick-card { min-height: 0; }
+  .cuoti-help-section { padding: 17px; }
+}
+
+.cuoti-help-quick-card code { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; overflow-wrap: anywhere; line-height: 1.45; }
+.cuoti-help-quick-card { height: 100%; }
