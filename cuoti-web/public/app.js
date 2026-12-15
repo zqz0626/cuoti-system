@@ -1648,14 +1648,14 @@ function intakePageHtml() {
   const displayTopic = state.intakeCustomTopic.trim() || topic?.name || '待分类'
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
-      <div><div class="cuoti-intake-kicker">MISTAKE INTAKE</div><h1>录入一道错题</h1><p>只填学生和题目就能保存；答案、分类、解析都可以以后再补。</p></div>
+      <div class="cuoti-intake-heading"><div class="cuoti-intake-kicker">NEW MISTAKE</div><h1>记录一道错题</h1><p>先保存题目，分类和解析可以以后再补。</p></div>
       <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>AI 分析设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
       <section class="cuoti-intake-panel">
-        <div class="cuoti-intake-section-title"><span>01</span><b>题目信息</b><small>学生、原题、答案</small></div>
-        <div class="cuoti-intake-field"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
+        <div class="cuoti-intake-section-title"><span>01</span><b>题目</b><small>学生 · 原题或题图</small></div>
+        <div class="cuoti-intake-field cuoti-intake-student"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
         ${state.newStudentOpen ? `<div class="cuoti-new-student">
           <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>会创建学生目录</small></div>
           <div class="cuoti-intake-grid three">
@@ -1670,7 +1670,11 @@ function intakePageHtml() {
           ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
         </div>` : ''}
         <label class="cuoti-intake-field"><span>原题 / 图片 <em>至少填一项</em></span><textarea data-intake-question rows="6" placeholder="把题目粘进来；也可以只上传图片直接保存，需要分析时再点下方按钮">${esc(question)}</textarea></label>
-        <label class="cuoti-intake-file"><span>题图</span><input type="file" accept="image/*" data-intake-image><small>可选，最大 5MB；建议拍照后先裁剪</small></label>
+        <label class="cuoti-intake-dropzone">
+          <input type="file" accept="image/*" data-intake-image>
+          <span class="cuoti-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span>
+          <span class="cuoti-drop-copy"><b>添加题图</b><small>点击选择图片，最大 5MB</small></span>
+        </label>
         ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><button class="cuoti-btn" type="button" data-intake-remove-image>移除图片</button></div>` : ''}
         <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '直接录入'}</button><button class="cuoti-btn" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析并填入'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '需要分析再点「分析并填入」' : '直接录入，不需要先分析'}</span></div>
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
