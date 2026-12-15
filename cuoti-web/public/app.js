@@ -1405,17 +1405,13 @@ function helpSectionTitle(title) {
 }
 
 function helpTocHtml(docs) {
-  return docs.map(doc => `<div class="cuoti-help-toc-group">
-    <button type="button" class="cuoti-help-toc-doc" data-help-target="${doc.id}">${esc(doc.title)}</button>
-    ${doc.sections.map(section => `<button type="button" class="cuoti-help-toc-section" data-help-target="${section.id}" data-active="${state.helpActive === section.id ? 'true' : 'false'}">${esc(helpSectionTitle(section.title))}</button>`).join('')}
-  </div>`).join('')
+  return docs.flatMap(doc => doc.sections.map(section => `<button type="button" class="cuoti-help-nav-item" data-help-target="${section.id}" data-active="${state.helpActive === section.id ? 'true' : 'false'}">${esc(helpSectionTitle(section.title))}</button>`)).join('')
 }
 
 function helpDocHtml(doc) {
   return `<section class="cuoti-help-doc" id="${doc.id}">
-    <div class="cuoti-help-doc-head"><span>${esc(doc.idBase === 'quick' ? 'START' : 'REFERENCE')}</span><h2>${esc(doc.title)}</h2></div>
     ${doc.intro ? `<div class="cuoti-help-intro cuoti-md">${markdown(doc.intro)}</div>` : ''}
-    ${doc.sections.map((section, index) => `<section class="cuoti-help-section" id="${section.id}"><div class="cuoti-help-section-head"><span>${String(index + 1).padStart(2, '0')}</span><h3>${esc(helpSectionTitle(section.title))}</h3></div><div class="cuoti-md">${markdown(section.content)}</div></section>`).join('')}
+    ${doc.sections.map(section => `<section class="cuoti-help-section" id="${section.id}"><h2>${esc(helpSectionTitle(section.title))}</h2><div class="cuoti-md">${markdown(section.content)}</div></section>`).join('')}
   </section>`
 }
 
@@ -1426,47 +1422,20 @@ function helpHtml() {
   const hasQuery = Boolean(state.helpQuery.trim())
   if (!state.helpActive && docs[0]?.sections[0]) state.helpActive = docs[0].sections[0].id
   return `<div class="cuoti-help-page">
-    <header class="cuoti-help-hero">
-      <div class="cuoti-help-hero-copy">
-        <div class="cuoti-help-kicker">LOCAL GUIDE · 使用手册</div>
+    <div class="cuoti-help-shell">
+      <header class="cuoti-help-head">
+        <div class="cuoti-help-kicker">使用说明</div>
         <h1>帮助中心</h1>
-        <p>录入错题、编辑题卡、搜索标签、组卷导出，全部在这里。</p>
-        <label class="cuoti-help-hero-search">
+        <p>先看“开始使用”，需要时再查后面的具体操作。</p>
+        <label class="cuoti-help-search">
           <span search-icon aria-hidden="true">⌕</span>
-          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="搜索：录入 / 编辑 / 标签 / 组卷 / 备份">
+          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="搜索：录入 / 编辑 / 标签 / 组卷 / 数据">
         </label>
-      </div>
-      <div class="cuoti-help-stats"><div><b>${state.data?.totals?.students ?? '—'}</b><span>学生</span></div><div><b>${state.data?.totals?.cards ?? '—'}</b><span>错题</span></div><div><b>${state.data?.totals?.similar ?? '—'}</b><span>同类题</span></div></div>
-    </header>
-    ${!hasQuery ? `<div class="cuoti-help-quick">
-      <article class="cuoti-help-quick-card" data-tone="blue"><div class="cuoti-help-quick-icon">${icon('book')}</div><div><span>01 · 录入</span><b>录入错题</b><code>学生 + 原题/题图 → 直接录入</code><small>不需要先做 AI 分析</small></div></article>
-      <article class="cuoti-help-quick-card" data-tone="green"><div class="cuoti-help-quick-icon">${icon('week')}</div><div><span>02 · 编辑</span><b>编辑题卡</b><code>打开题卡 → 编辑 → 保存</code><small>改分类、错因、正文和标签</small></div></article>
-      <article class="cuoti-help-quick-card" data-tone="amber"><div class="cuoti-help-quick-icon">${icon('users')}</div><div><span>03 · 组卷</span><b>组卷导出</b><code>筛选 → 勾题 → 保存 / 导出 PDF</code><small>支持标签、错因和历史卷</small></div></article>
-      <article class="cuoti-help-quick-card" data-tone="violet"><div class="cuoti-help-quick-icon">${icon('alert')}</div><div><span>04 · 标记</span><b>标签</b><code>期中 / 二刷 / 重点</code><small>用于搜索、错题筛选和组卷</small></div></article>
-    </div>` : ''}
-    <div class="cuoti-help-workspace">
-      <aside class="cuoti-help-side">
-        <div class="cuoti-help-side-head">
-          <div class="cuoti-help-side-mark">${icon('book')}</div>
-          <div><span>CONTENTS</span><b>目录</b><small>点击章节跳转</small></div>
-        </div>
-        <nav class="cuoti-help-toc">${docs.length ? helpTocHtml(docs) : '<div class="cuoti-empty-mini">没有匹配的帮助内容</div>'}</nav>
-        <div class="cuoti-help-side-foot"><span>OFFLINE READY</span>系统独立运行，不需要 AI 助手一直在后台。</div>
-      </aside>
+      </header>
+      ${!hasQuery && docs.length ? `<nav class="cuoti-help-nav">${helpTocHtml(docs)}</nav>` : ''}
       <main class="cuoti-help-content">
         ${hasQuery ? `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · ${docs.length} 个文档匹配</div>` : ''}
         <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
-        ${!hasQuery ? `<section class="cuoti-help-faq-section">
-          <div class="cuoti-help-faq-head"><div><span>QUICK ANSWERS</span><b>常见问题</b></div><small>点开问题直接看答案</small></div>
-          <div class="cuoti-help-faq-grid">
-            <details class="cuoti-help-faq-item"><summary>直接录入需要什么？</summary><p>学生 + 原题文字或题目图片，二者至少有一个。</p></details>
-            <details class="cuoti-help-faq-item"><summary>点“分析并填入”会保存吗？</summary><p>不会，分析只填表单，还要再点“直接录入”。</p></details>
-            <details class="cuoti-help-faq-item"><summary>学生错误答案照片怎么用？</summary><p>在录入页第二个图片入口上传，会和题图一起保存。</p></details>
-            <details class="cuoti-help-faq-item"><summary>标签有什么用？</summary><p>用于搜索、错题页筛选和组卷筛选，例如“期中”“二刷”。</p></details>
-            <details class="cuoti-help-faq-item"><summary>导出的 PDF 在哪里？</summary><p>导出时自己选择文件夹和文件名。</p></details>
-            <details class="cuoti-help-faq-item"><summary>数据在哪里？</summary><p>全部在 MongoDB，不在网页文件里。</p></details>
-          </div>
-        </section>` : ''}
       </main>
     </div>
   </div>`
