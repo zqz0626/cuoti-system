@@ -1732,3 +1732,9 @@ html[data-theme="dark"] .cuoti-side-link:hover,
 html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuoti-text) !important; }
 .cuoti-intake-section-title > span { color: var(--cuoti-primary-text) !important; }
 html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-primary-text) !important; }
+
+/* tag filters */
+.cuoti-error-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.cuoti-error-tag-filter{display:inline-flex;align-items:center;gap:6px;color:var(--cuoti-muted);font-size:10px}
+.cuoti-error-tag-filter select{height:30px;padding:0 26px 0 10px;border:1px solid var(--cuoti-border);border-radius:9px;background:var(--cuoti-surface);color:var(--cuoti-text);font:inherit;font-size:11px;outline:none}
+.cuoti-error-tag-filter select:focus{border-color:var(--cuoti-accent)}

@@ -174,6 +174,7 @@ export async function buildMongoDashboard() {
       status: card.status || '待分析',
       reviewCount: Math.max(0, Number(card.reviewCount || 0)),
       source: card.meta?.source || '',
+      tags: Array.isArray(card.tags) ? card.tags : (Array.isArray(card.meta?.tags) ? card.meta.tags : []),
       relPath: card.relPath || card._id,
     }))
     allCards.push(...cards)
@@ -200,6 +201,7 @@ export async function buildMongoDashboard() {
         cause: item.cause || meta.cause || '未填写',
         difficulty: item.difficulty || meta.difficulty || '未标定',
         status: item.status || meta.status || '待分析',
+        tags: Array.isArray(item.tags) ? item.tags : (Array.isArray(meta.tags) ? meta.tags : []),
         reviewCount: Math.max(0, Number(item.reviewCount ?? meta.review_count ?? 0)),
       }
     }))

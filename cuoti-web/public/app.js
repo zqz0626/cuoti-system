@@ -65,11 +65,13 @@ const state = {
   studentRecordPageSize: initialPageSizes.records,
   studentTab: 'records',
   errorFilter: 'all',
+  errorTag: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
   composeStudent: 'all',
   composeKind: 'all',
   composeTopic: 'all',
+  composeTag: 'all',
   composeCause: 'all',
   composeStatus: 'all',
   composeSelected: [],
@@ -335,7 +337,7 @@ function allCards() {
 function cardNavMatches(card, query) {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  return [card.studentName, card.topic, card.point, card.cause, card.date, card.status, card.source]
+  return [card.studentName, card.topic, card.point, card.cause, card.date, card.status, card.source, ...(card.tags || [])]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
@@ -423,7 +425,7 @@ function searchMatches(query) {
   for (const student of state.data.students) {
     const studentText = [student.name, student.grade, student.group].join(' ').toLowerCase()
     for (const card of student.cards || []) {
-      const cardText = [student.name, student.grade, student.group, card.date, card.topic, card.point, card.cause, card.source, card.difficulty, card.status].join(' ').toLowerCase()
+      const cardText = [student.name, student.grade, student.group, card.date, card.topic, card.point, card.cause, card.source, card.difficulty, card.status, ...(card.tags || [])].join(' ').toLowerCase()
       if (studentText.includes(q) || cardText.includes(q)) matches.push({ student, card })
     }
   }
@@ -637,6 +639,7 @@ function cardMetaTable(meta) {
       <tr><th>错因</th><td>${cell(cause)}</td><th>难度</th><td>${cell(meta.difficulty)}</td></tr>
       <tr><th>复习</th><td>${fmt(Number(meta.review_count) || 0)} 次</td><th>状态</th><td>${cell(meta.status)}</td></tr>
       <tr><th>日期</th><td>${cell(meta.date)}</td><th>来源</th><td>${cell(meta.source)}</td></tr>
+      <tr><th>标签</th><td colspan="3">${(Array.isArray(meta.tags) ? meta.tags : String(meta.tags || '').split(/[,，\s]+/).filter(Boolean)).map(tag => `<span class="cuoti-pill">${esc(tag)}</span>`).join(' ') || '—'}</td></tr>
     </tbody>
   </table>`
 }
@@ -710,8 +713,11 @@ function errorCards() {
     const grade = state.errorFilter.slice('grade:'.length)
     list = list.filter(card => gradeGroup(card.grade || card.studentGrade) === grade)
   }
+  if (state.errorTag !== 'all') {
+    list = list.filter(card => (card.tags || []).includes(state.errorTag))
+  }
   if (q) {
-    list = list.filter(card => [card.student, card.topic, card.point, card.cause, card.source, card.date, card.status]
+    list = list.filter(card => [card.student, card.topic, card.point, card.cause, card.source, card.date, card.status, ...(card.tags || [])]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
@@ -747,7 +753,7 @@ function errorsPageHtml() {
   return `<div class="cuoti-errors-page">
     <div class="cuoti-error-toolbar">
       <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
-      <span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span>
+      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
     </div>
     <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '错题记录')}</div>
     <div class="cuoti-errors-pager" id="errors-pager">${pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')}</div>
@@ -785,11 +791,20 @@ function composeCandidates(student) {
     (state.composeKind === 'all' || card.kind === state.composeKind) &&
     (state.composeTopic === 'all' || card.topic === state.composeTopic) &&
     (state.composeCause === 'all' || card.cause === state.composeCause) &&
+    (state.composeTag === 'all' || (card.tags || []).includes(state.composeTag)) &&
     (state.composeStatus === 'all' || card.status === state.composeStatus))
 }
 
 function composeOptions(cards, key) {
   return [...new Set(cards.map(card => card[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+}
+
+function composeTagOptions(cards) {
+  return [...new Set(cards.flatMap(card => Array.isArray(card.tags) ? card.tags : []).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
+}
+
+function errorTagOptions(cards) {
+  return [...new Set(cards.flatMap(card => Array.isArray(card.tags) ? card.tags : []).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN'))
 }
 
 function paperSections(body) {
@@ -1027,6 +1042,7 @@ async function loadHistoryPaper(path) {
   state.composeSelected = (paper.items || []).map(item => item.id)
   state.composeTopic = 'all'
   state.composeCause = 'all'
+  state.composeTag = 'all'
   state.composeStatus = 'all'
   state.paper = null
   state.paperHistoryOpen = false
@@ -1279,6 +1295,7 @@ function composePageHtml() {
         <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类题</option></select></label>
         <label>专题<select data-compose-filter="topic"><option value="all">全部专题</option>${composeOptions(allCards, 'topic').map(topic => `<option value="${esc(topic)}"${state.composeTopic === topic ? ' selected' : ''}>${esc(topic)}</option>`).join('')}</select></label>
         <label>错因<select data-compose-filter="cause"><option value="all">全部错因</option>${composeOptions(allCards, 'cause').map(cause => `<option value="${esc(cause)}"${state.composeCause === cause ? ' selected' : ''}>${esc(cause)}</option>`).join('')}</select></label>
+        <label>标签<select data-compose-filter="tag"><option value="all">全部标签</option>${composeTagOptions(allCards).map(tag => `<option value="${esc(tag)}"${state.composeTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label>
         <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(allCards, 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
       </div>
       <div class="cuoti-compose-tools"><button type="button" class="cuoti-btn" data-compose-recommend>智能推荐</button><button type="button" class="cuoti-btn" data-compose-select-all>全选</button><button type="button" class="cuoti-btn" data-compose-clear>清空</button><span id="compose-selected-count">已选 ${selected} 道</span></div>
@@ -1905,8 +1922,8 @@ function render() {
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
     searchSlot.hidden = false
     const placeholder = state.view === 'students'
-      ? '检索学生、专题、知识点、错因…'
-      : '检索学生、专题、错因、日期…'
+      ? '检索学生、专题、知识点、错因、标签…'
+      : '检索学生、专题、错因、标签、日期…'
     searchSlot.innerHTML = `<div class="cuoti-search"><input id="page-search" value="${esc(state.query)}" placeholder="${placeholder}" aria-label="检索错题"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div>`
   } else {
     searchSlot.hidden = true
@@ -1958,6 +1975,13 @@ function render() {
   content.querySelectorAll('[data-error-filter]').forEach(button => {
     button.addEventListener('click', () => {
       state.errorFilter = button.dataset.errorFilter
+      state.errorPage = 1
+      render()
+    })
+  })
+  content.querySelectorAll('[data-error-tag]').forEach(select => {
+    select.addEventListener('change', () => {
+      state.errorTag = select.value
       state.errorPage = 1
       render()
     })
@@ -2255,6 +2279,7 @@ content.addEventListener('change', event => {
       state.composeStudent = composeFilter.value
       state.composeTopic = 'all'
       state.composeCause = 'all'
+      state.composeTag = 'all'
       state.composeStatus = 'all'
     } else {
       state[`compose${key[0].toUpperCase()}${key.slice(1)}`] = composeFilter.value

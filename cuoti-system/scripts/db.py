@@ -300,6 +300,7 @@ def main():
                 {"point": {"$regex": pattern, "$options": "i"}},
                 {"cause": {"$regex": pattern, "$options": "i"}},
                 {"body": {"$regex": pattern, "$options": "i"}},
+                {"tags": {"$regex": pattern, "$options": "i"}},
             ]}
             rows = list(db.cards.find(query, card_projection()).sort("date", -1).limit(max(1, args.limit)))
             data = {"ok": True, "cards": rows, "count": len(rows)}
