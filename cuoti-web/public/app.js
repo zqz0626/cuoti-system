@@ -1649,7 +1649,7 @@ function intakePageHtml() {
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
       <div><div class="cuoti-intake-kicker">MISTAKE INTAKE</div><h1>录入一道错题</h1><p>只填学生和题目就能保存；答案、分类、解析都可以以后再补。</p></div>
-      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>模型设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '先保存，再补细节'}</div></div>
+      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>AI 分析设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
@@ -1669,10 +1669,10 @@ function intakePageHtml() {
           </div>
           ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
         </div>` : ''}
-        <label class="cuoti-intake-field"><span>原题 / 图片 <em>必填</em></span><textarea data-intake-question rows="6" placeholder="把题目完整粘进来；也可以只上传图片，由多模态模型读题">${esc(question)}</textarea></label>
+        <label class="cuoti-intake-field"><span>原题 / 图片 <em>至少填一项</em></span><textarea data-intake-question rows="6" placeholder="把题目粘进来；也可以只上传图片直接保存，需要分析时再点下方按钮">${esc(question)}</textarea></label>
         <label class="cuoti-intake-file"><span>题图</span><input type="file" accept="image/*" data-intake-image><small>可选，最大 5MB；建议拍照后先裁剪</small></label>
         ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><button class="cuoti-btn" type="button" data-intake-remove-image>移除图片</button></div>` : ''}
-        <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '保存到错题本'}</button><button class="cuoti-btn" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析题目'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '已配置 AI' : '可先保存，之后再改'}</span></div>
+        <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '直接录入'}</button><button class="cuoti-btn" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析并填入'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '需要分析再点「分析并填入」' : '直接录入，不需要先分析'}</span></div>
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
 
         <details class="cuoti-intake-more">
@@ -1806,7 +1806,7 @@ async function createIntakeStudent() {
 async function saveIntake() {
   if (state.intakeSaving) return
   const question = state.intakeQuestion.trim()
-  if (!question) { state.intakeError = '先填原题，或先分析一张题目图片'; render(); return }
+  if (!question && !state.intakeImage) { state.intakeError = '先填原题，或上传一张题目图片'; render(); return }
   if (!state.intakeStudent) { state.intakeError = '先选择学生，或新增一个学生'; render(); return }
   const student = intakeStudentData()
   const customTopic = state.intakeCustomTopic.trim()

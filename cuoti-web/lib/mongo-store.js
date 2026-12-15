@@ -292,7 +292,8 @@ export async function mongoSaveCard(payload) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const student = String(payload.student || '').trim()
   const question = String(payload.question || '').trim()
-  if (!student || !question) throw new Error('缺少学生或原题')
+  const image = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
+  if (!student || (!question && !image)) throw new Error('缺少学生，以及原题或题图')
   if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在，先新增学生`)
   const id = `mongo_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   const date = new Date().toLocaleDateString('sv-SE')
@@ -304,7 +305,6 @@ export async function mongoSaveCard(payload) {
   const notes = String(payload.notes || '').trim()
   const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
     .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
-  const image = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
   const images = image ? [{ name: '题图', path: image }] : []
   const steps = Array.isArray(payload.steps)
     ? payload.steps.map((step, index) => {
@@ -313,7 +313,7 @@ export async function mongoSaveCard(payload) {
         return detail ? `${index + 1}. **${title}**：${detail}` : ''
       }).filter(Boolean).join('\n')
     : ''
-  const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${cause}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n${notes ? `## 补充备注\n\n${notes}\n\n` : ''}## 总结\n\n- 识别信号：${point || topic}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
+  const body = `> 这里只写关键步骤和检查点，不整篇复制解析。\n\n## 原题\n\n${question || '（见题图）'}\n\n**我的答案：** ${String(payload.myAnswer || '').trim()}\n\n**正确答案：** ${answer}\n\n## 错因\n\n${cause}\n\n## 易错点\n\n- 先看清题目条件和范围\n- 每一步检查符号和依据\n\n## 解题过程\n\n**思路：** ${analysis || '先提取条件，再按对应知识点一步步处理。'}\n\n${steps ? `**分析过程：**\n\n${steps}\n\n` : ''}**答案：** ${answer}\n\n${notes ? `## 补充备注\n\n${notes}\n\n` : ''}## 总结\n\n- 识别信号：${point || topic}\n- 通法：先列条件，再计算，最后检验\n- 检查点：符合题目所有限制\n- 下次遇到：不要跳步，先写清依据\n`
   const meta = {
     student,
     grade: String(payload.grade || ''),
