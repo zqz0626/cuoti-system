@@ -1302,3 +1302,18 @@ html[data-theme="dark"] .cuoti-intake-field textarea[data-intake-question] { bac
   .cuoti-intake-hint { flex-basis: 100%; margin-left: 0; }
   .cuoti-intake-paper { padding: 18px; }
 }
+
+/* answer-photo upload pair */
+.cuoti-intake-uploads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 15px; }
+.cuoti-intake-uploads .cuoti-intake-dropzone { margin: 0; padding: 12px 13px; border-radius: 14px; }
+.cuoti-intake-uploads .cuoti-drop-icon { width: 36px; height: 36px; border-radius: 11px; }
+.cuoti-intake-uploads .cuoti-drop-copy b { font-size: 11px; }
+.cuoti-intake-uploads .cuoti-drop-copy small { font-size: 9px; line-height: 1.45; }
+.cuoti-intake-uploads-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 15px; }
+.cuoti-intake-uploads-preview .cuoti-intake-image { margin: 0; padding: 8px; }
+.cuoti-intake-image > div { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.cuoti-intake-image b { color: var(--cuoti-text); font-size: 10px; }
+.cuoti-intake-image .cuoti-btn { height: 27px; padding: 0 9px; font-size: 10px; }
+@media (max-width: 680px) {
+  .cuoti-intake-uploads, .cuoti-intake-uploads-preview { grid-template-columns: 1fr; }
+}

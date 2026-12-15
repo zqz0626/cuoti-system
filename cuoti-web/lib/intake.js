@@ -101,10 +101,15 @@ async function aiAnalysis(payload) {
   const model = config.model
   if (!config.enabled) return null
   const topics = (TAXONOMY.topics || []).filter(topic => !payload.grade || topic.grade === payload.grade)
-  const prompt = `你是初中数学错题录入助手。只输出 JSON，不要 Markdown。\n学生年级：${payload.grade || ''}\n原题文字：${payload.question || '（未提供文字，请从图片读题）'}\n学生答案：${payload.answer || ''}\n来源：${payload.source || ''}\n可选专题：${topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')}\n返回字段：question, topic_id, topic, point, cause, difficulty, answer, analysis, steps, confidence。\nquestion 是完整原题；如果原题文字为空，从图片读题并补全。\nsteps 是数组，每项 {\"title\":\"步骤名\",\"detail\":\"这一步做什么和依据\"}，3 到 6 步。\nanalysis 是简洁解题思路。\ncause 只能从：计算失误、审题偏差、概念不清、步骤不规范、公式定理记错、思路不会、分类讨论遗漏、数形结合不足 中选。difficulty 只能是易/中/难。`
+  const prompt = `你是初中数学错题录入助手。只输出 JSON，不要 Markdown。\n学生年级：${payload.grade || ''}\n原题文字：${payload.question || '（未提供文字，请从图片读题）'}\n学生答案：${payload.answer || '（未提供文字，请看学生作答图）'}\n来源：${payload.source || ''}\n可选专题：${topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')}\n返回字段：question, topic_id, topic, point, cause, difficulty, answer, analysis, steps, confidence。\nquestion 是完整原题；如果原题文字为空，从图片读题并补全。\n学生作答图用于判断学生写错的答案；不要把它误当成标准答案。\nsteps 是数组，每项 {\"title\":\"步骤名\",\"detail\":\"这一步做什么和依据\"}，3 到 6 步。\nanalysis 是简洁解题思路。\ncause 只能从：计算失误、审题偏差、概念不清、步骤不规范、公式定理记错、思路不会、分类讨论遗漏、数形结合不足 中选。difficulty 只能是易/中/难。`
   const messageContent = [{ type: 'text', text: prompt }]
   if (payload.image && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(payload.image)) {
+    messageContent.push({ type: 'text', text: '【题目图片】' })
     messageContent.push({ type: 'image_url', image_url: { url: payload.image } })
+  }
+  if (payload.answerImage && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(payload.answerImage)) {
+    messageContent.push({ type: 'text', text: '【学生错误答案图片】' })
+    messageContent.push({ type: 'image_url', image_url: { url: payload.answerImage } })
   }
   const response = await fetch(`${base}/chat/completions`, {
     method: 'POST',

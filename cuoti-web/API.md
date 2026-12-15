@@ -129,7 +129,9 @@ content-type: application/json
 - 不传 `status` 默认「待分析」；
 - `tags` 会写入 frontmatter，`notes` 写入「补充备注」；
 - `image` 可选，最大 8MB；题图会直接存入 Mongo；
+- `answerImage` 可选，学生错误答案/草稿照片，也会存入 Mongo 的题卡图片里；
 - `question` 和 `image` 至少给一个：只有题图也可以直接录入，不需要先调用分析模型。
+- 只上传 `answerImage` 不能单独保存，还需要原题或题图。
 
 返回：
 

@@ -98,6 +98,7 @@ const state = {
   intakeStudent: '',
   intakeQuestion: '',
   intakeMyAnswer: '',
+  intakeAnswerImage: '',
   intakeCorrectAnswer: '',
   intakeSource: '',
   intakeImage: '',
@@ -1645,6 +1646,7 @@ function intakePageHtml() {
   const difficulties = state.taxonomy?.difficulty || ['易', '中', '难']
   const question = state.intakeQuestion
   const image = state.intakeImage
+  const answerImage = state.intakeAnswerImage
   const displayTopic = state.intakeCustomTopic.trim() || topic?.name || '待分类'
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
@@ -1670,12 +1672,22 @@ function intakePageHtml() {
           ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
         </div>` : ''}
         <label class="cuoti-intake-field"><span>原题 / 图片 <em>至少填一项</em></span><textarea data-intake-question rows="6" placeholder="把题目粘进来；也可以只上传图片直接保存，需要分析时再点下方按钮">${esc(question)}</textarea></label>
-        <label class="cuoti-intake-dropzone">
-          <input type="file" accept="image/*" data-intake-image>
-          <span class="cuoti-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span>
-          <span class="cuoti-drop-copy"><b>添加题图</b><small>点击选择图片，最大 5MB</small></span>
-        </label>
-        ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><button class="cuoti-btn" type="button" data-intake-remove-image>移除图片</button></div>` : ''}
+        <div class="cuoti-intake-uploads">
+          <label class="cuoti-intake-dropzone">
+            <input type="file" accept="image/*" data-intake-image>
+            <span class="cuoti-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span>
+            <span class="cuoti-drop-copy"><b>添加题图</b><small>题目原图，最大 5MB</small></span>
+          </label>
+          <label class="cuoti-intake-dropzone">
+            <input type="file" accept="image/*" data-intake-answer-image>
+            <span class="cuoti-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 16l9.5-9.5a2 2 0 0 1 2.8 2.8L9 18.8 6 20Z"/><path d="M13.5 8.5 16 11"/></svg></span>
+            <span class="cuoti-drop-copy"><b>学生错误答案</b><small>拍学生写的答案/草稿，最大 5MB</small></span>
+          </label>
+        </div>
+        ${image || answerImage ? `<div class="cuoti-intake-uploads-preview">
+          ${image ? `<div class="cuoti-intake-image"><img src="${esc(image)}" alt="题图预览"><div><b>题图</b><button class="cuoti-btn" type="button" data-intake-remove-image>移除</button></div></div>` : ''}
+          ${answerImage ? `<div class="cuoti-intake-image"><img src="${esc(answerImage)}" alt="学生错误答案预览"><div><b>学生错误答案</b><button class="cuoti-btn" type="button" data-intake-remove-answer-image>移除</button></div></div>` : ''}
+        </div>` : ''}
         <div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-intake-save${state.intakeSaving ? ' disabled' : ''}>${state.intakeSaving ? '保存中…' : '直接录入'}</button><button class="cuoti-btn" type="button" data-intake-analyze${state.intakeAnalyzing ? ' disabled' : ''}>${state.intakeAnalyzing ? '分析中…' : '分析并填入'}</button><button class="cuoti-btn" type="button" data-intake-reset>清空</button><span class="cuoti-intake-hint">${state.taxonomy?.aiEnabled ? '需要分析再点「分析并填入」' : '直接录入，不需要先分析'}</span></div>
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
 
@@ -1712,6 +1724,7 @@ function intakePageHtml() {
           <div class="cuoti-intake-paper-meta">${esc(student?.name || '学生')}　·　${esc(state.intakePoint || '知识点待定')}　·　${esc(date)}</div>
           <div class="cuoti-intake-paper-question">${question ? esc(question) : '原题会显示在这里。'}</div>
           ${image ? `<img class="cuoti-intake-paper-image" src="${esc(image)}" alt="题图预览">` : ''}
+          ${answerImage ? `<img class="cuoti-intake-paper-image" src="${esc(answerImage)}" alt="学生错误答案预览">` : ''}
           <div class="cuoti-intake-paper-label">错因</div><p>${esc(state.intakeCause || '分析后填写')}</p>
           <div class="cuoti-intake-paper-label">解题思路</div><p>${esc(state.intakeAnalysis || '分析后填写')}</p>
           ${intakeStepsHtml()}
@@ -1741,6 +1754,7 @@ async function analyzeIntake() {
         answer: state.intakeMyAnswer,
         source: state.intakeSource,
         image: state.intakeImage,
+        answerImage: state.intakeAnswerImage,
       }),
     })
     if (response.status === 401) { location.href = '/login'; return }
@@ -1829,6 +1843,7 @@ async function saveIntake() {
         correctAnswer: state.intakeCorrectAnswer,
         source: state.intakeSource || '手动录入',
         image: state.intakeImage,
+        answerImage: state.intakeAnswerImage,
         topic_id: customTopic ? '' : state.intakeTopicId,
         topic: customTopic || state.intakeTopic || intakeSelectedTopic()?.name || '未分类',
         point: state.intakePoint,
@@ -1860,6 +1875,7 @@ function resetIntake() {
   state.intakeCorrectAnswer = ''
   state.intakeSource = ''
   state.intakeImage = ''
+  state.intakeAnswerImage = ''
   state.intakeTags = ''
   state.intakeNotes = ''
   state.intakeCustomTopic = ''
@@ -2210,7 +2226,8 @@ content.addEventListener('change', event => {
   if (event.target.matches('[data-intake-point]')) { state.intakePoint = event.target.value; return }
   if (event.target.matches('[data-intake-cause]')) { state.intakeCause = event.target.value; return }
   if (event.target.matches('[data-intake-difficulty]')) { state.intakeDifficulty = event.target.value; return }
-  if (event.target.matches('[data-intake-image]')) {
+  if (event.target.matches('[data-intake-image]') || event.target.matches('[data-intake-answer-image]')) {
+    const answer = event.target.matches('[data-intake-answer-image]')
     const file = event.target.files?.[0]
     if (!file) return
     if (file.size > 5 * 1024 * 1024) {
@@ -2220,7 +2237,8 @@ content.addEventListener('change', event => {
     }
     prepareIntakeImage(file)
       .then(dataUrl => {
-        state.intakeImage = dataUrl
+        if (answer) state.intakeAnswerImage = dataUrl
+        else state.intakeImage = dataUrl
         state.intakeError = ''
         render()
       })
@@ -2318,6 +2336,7 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-intake-save]')) { saveIntake(); return }
   if (event.target.closest('[data-intake-reset]') || event.target.closest('[data-intake-again]')) { resetIntake(); return }
   if (event.target.closest('[data-intake-remove-image]')) { state.intakeImage = ''; render(); return }
+  if (event.target.closest('[data-intake-remove-answer-image]')) { state.intakeAnswerImage = ''; render(); return }
   if (event.target.closest('[data-intake-view]')) {
     state.view = 'students'
     state.selectedStudent = state.intakeStudent

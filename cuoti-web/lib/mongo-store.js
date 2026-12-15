@@ -293,6 +293,7 @@ export async function mongoSaveCard(payload) {
   const student = String(payload.student || '').trim()
   const question = String(payload.question || '').trim()
   const image = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
+  const answerImage = typeof payload.answerImage === 'string' && /^data:image\//i.test(payload.answerImage) ? payload.answerImage : ''
   if (!student || (!question && !image)) throw new Error('缺少学生，以及原题或题图')
   if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在，先新增学生`)
   const id = `mongo_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
@@ -305,7 +306,9 @@ export async function mongoSaveCard(payload) {
   const notes = String(payload.notes || '').trim()
   const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
     .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
-  const images = image ? [{ name: '题图', path: image }] : []
+  const images = []
+  if (image) images.push({ name: '题图', path: image })
+  if (answerImage) images.push({ name: '学生错误答案', path: answerImage })
   const steps = Array.isArray(payload.steps)
     ? payload.steps.map((step, index) => {
         const title = String(step?.title || `第 ${index + 1} 步`)
