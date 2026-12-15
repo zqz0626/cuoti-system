@@ -1422,33 +1422,33 @@ function helpHtml() {
   const hasQuery = Boolean(state.helpQuery.trim())
   return `<div class="cuoti-help-page">
     <aside class="cuoti-help-side">
-      <div class="cuoti-help-side-head"><span>LOCAL GUIDE</span><b>帮助中心</b><small>先看快速上手，再查标准和排错。</small></div>
-      <label class="cuoti-help-search"><span>搜索帮助</span><input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="建库 / 组卷 / 导出 / 错因"></label>
+      <div class="cuoti-help-side-head"><span>LOCAL GUIDE</span><b>帮助中心</b><small>先看操作说明，再查常见问题。</small></div>
+      <label class="cuoti-help-search"><span>搜索帮助</span><input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="录入 / 编辑 / 标签 / 组卷 / 备份"></label>
       <nav class="cuoti-help-toc">${docs.length ? helpTocHtml(docs) : '<div class="cuoti-empty-mini">没有匹配的帮助内容</div>'}</nav>
-      <div class="cuoti-help-side-foot">还有问题？在对话里发 <code>/错题</code> 继续问助手。</div>
+      <div class="cuoti-help-side-foot">系统独立运行，不需要 AI 助手一直在后台。</div>
     </aside>
     <main class="cuoti-help-content">
       <header class="cuoti-help-hero">
-        <div><div class="cuoti-help-kicker">不离开看板</div><h1>帮助中心</h1><p>建库、录错题、找同类题、组卷和导出，先从这里找答案。</p></div>
+        <div><div class="cuoti-help-kicker">不离开看板</div><h1>帮助中心</h1><p>录入错题、编辑题卡、搜索、标签、组卷和导出，全部在这里。</p></div>
         <div class="cuoti-help-stats"><div><b>${state.data?.totals?.students ?? '—'}</b><span>学生</span></div><div><b>${state.data?.totals?.cards ?? '—'}</b><span>错题</span></div><div><b>${state.data?.totals?.similar ?? '—'}</b><span>同类题</span></div></div>
       </header>
       ${!hasQuery ? `<div class="cuoti-help-quick">
-        <div class="cuoti-help-quick-card"><span>01</span><b>建库</b><code>/错题 建库</code><small>第一次使用时先建目录</small></div>
-        <div class="cuoti-help-quick-card"><span>02</span><b>录错题</b><code>/错题 录入 张三</code><small>按提示填题目和解析</small></div>
-        <div class="cuoti-help-quick-card"><span>03</span><b>找同类题</b><code>/错题 同类 张三 全等三角形</code><small>找过的题会自动进组卷</small></div>
-        <div class="cuoti-help-quick-card"><span>04</span><b>组卷</b><code>学生 → 勾题 → 导出 PDF</code><small>右侧勾题，左侧实时出卷</small></div>
+        <div class="cuoti-help-quick-card"><span>01</span><b>录入错题</b><code>学生 + 原题/题图 → 直接录入</code><small>不需要先做 AI 分析</small></div>
+        <div class="cuoti-help-quick-card"><span>02</span><b>编辑题卡</b><code>打开题卡 → 编辑 → 保存</code><small>改分类、错因、正文和标签</small></div>
+        <div class="cuoti-help-quick-card"><span>03</span><b>组卷</b><code>筛选 → 勾题 → 保存 / 导出 PDF</code><small>支持标签、错因和历史卷</small></div>
+        <div class="cuoti-help-quick-card"><span>04</span><b>标签</b><code>期中 / 二刷 / 重点</code><small>用于搜索、错题筛选和组卷</small></div>
       </div>` : `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · ${docs.length} 个文档匹配</div>`}
       <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
       ${!hasQuery ? `<details class="cuoti-help-faq"><summary>常见问题</summary>
-        <div><p><b>建库后看不到数据？</b>回来看板点右上角「刷新」。</p><p><b>导出的 PDF 在哪里？</b>点「导出 PDF」后自己选择文件夹和文件名。</p><p><b>换了筛选，已选题会没吗？</b>不会，右边筛选和左侧卷子是分开的。</p></div>
+        <div><p><b>直接录入需要什么？</b>学生 + 原题文字或题目图片，二者至少有一个。</p><p><b>点“分析并填入”会保存吗？</b>不会，分析只填表单，还要再点“直接录入”。</p><p><b>学生错误答案照片怎么用？</b>在录入页第二个图片入口上传，会和题图一起保存。</p><p><b>标签有什么用？</b>用于搜索、错题页筛选和组卷筛选，例如“期中”“二刷”。</p><p><b>导出的 PDF 在哪里？</b>导出时自己选择文件夹和文件名。</p><p><b>数据在哪里？</b>全部在 MongoDB，不在网页文件里。</p></div>
       </details>` : ''}
     </main>
   </div>`
 }
 
 function emptyHtml() {
-  return `<div class="cuoti-empty"><div class="cuoti-empty-icon">${icon('book')}</div><h2>还没有建错题库</h2><p>先在对话里让助手建立错题系统，再回来刷新。</p>
-    <div class="cuoti-steps"><div class="cuoti-step"><b>1</b><span>在对话里发 <code>/错题 建库</code></span></div><div class="cuoti-step"><b>2</b><span>选位置、文件夹名、学生和分组方式</span></div><div class="cuoti-step"><b>3</b><span>回来点刷新，看板和题卡就会自动出现</span></div></div>
+  return `<div class="cuoti-empty"><div class="cuoti-empty-icon">${icon('book')}</div><h2>还没有连接到错题库</h2><p>先确认 MongoDB 和后端已经启动，再回来刷新。</p>
+    <div class="cuoti-steps"><div class="cuoti-step"><b>1</b><span>双击 <code>桌面\\启动错题系统.cmd</code></span></div><div class="cuoti-step"><b>2</b><span>确认启动窗口没有报错</span></div><div class="cuoti-step"><b>3</b><span>回到页面点右上角「刷新」</span></div></div>
     <button class="cuoti-btn cuoti-primary" type="button" data-help>先看帮助</button></div>`
 }
 

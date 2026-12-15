@@ -138,7 +138,7 @@ export function readCardDetail(root, rel) {
 export function helpDocs(root) {
   const docs = [{
     id: 'quick',
-    title: '快速上手',
+    title: '完整使用说明',
     content: readText(path.join(HERE, 'docs', 'HELP.md')),
   }]
   if (root && fs.existsSync(root)) {
