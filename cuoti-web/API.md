@@ -294,7 +294,7 @@ content-type: application/json
 
 场景提示词支持占位符：`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。
 
-保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一）：
+保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有模板）：
 
 ```http
 POST /api/settings/ai/templates
@@ -303,6 +303,7 @@ content-type: application/json
 {
   "scenario": "report",
   "name": "期中讲评模板",
+  "id": "tpl_xxx",
   "prompt": "场景：生成学习报告。..."
 }
 ```

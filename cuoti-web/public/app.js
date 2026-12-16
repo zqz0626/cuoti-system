@@ -1712,6 +1712,59 @@ async function saveAiPromptSettings(selectTab = '') {
   }
 }
 
+function openAiTemplateEditor(scenarioId, templateId = '') {
+  const scenario = state.aiPrompts?.scenarios?.[scenarioId]
+  if (!scenario) return
+  const template = templateId ? scenario.templates?.find(item => item.id === templateId) : null
+  const editing = Boolean(template)
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-template-form data-scenario="${esc(scenarioId)}" data-id="${esc(template?.id || '')}">
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT PROMPT' : 'NEW PROMPT'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词模板' : '新增提示词模板'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · 保存后在 AI 弹窗的模板卡片里可以选择</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
+    <div class="cuoti-ai-template-fields">
+      <label class="cuoti-ai-template-field"><span>模板名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || '')}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
+      <label class="cuoti-ai-template-field"><span>提示词 <em>必填</em></span><textarea data-ai-template-prompt rows="12" spellcheck="false" placeholder="在这里写这套提示词，可以使用 {{grade}}、{{question}}、{{data}} 等占位符。">${esc(template?.prompt || '')}</textarea></label>
+    </div>
+    <div class="cuoti-student-grade-error" data-ai-template-error hidden></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存模板'}</button></div>
+  </form></div></div>`
+  requestAnimationFrame(() => modalRoot.querySelector('[data-ai-template-name]')?.focus())
+}
+
+async function saveAiTemplateForm(form) {
+  const scenario = form.dataset.scenario
+  const id = form.dataset.id
+  const name = String(form.querySelector('[data-ai-template-name]')?.value || '').trim()
+  const prompt = String(form.querySelector('[data-ai-template-prompt]')?.value || '').trim()
+  const errorBox = form.querySelector('[data-ai-template-error]')
+  if (!name || !prompt) {
+    errorBox.textContent = '先填写模板名称和提示词'
+    errorBox.hidden = false
+    return
+  }
+  const button = form.querySelector('button[type="submit"]')
+  button.disabled = true
+  errorBox.hidden = true
+  try {
+    const response = await fetch('/api/settings/ai/templates', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario, id: id || undefined, name, prompt }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptTab = scenario
+    state.aiPromptError = ''
+    state.aiPromptMessage = id ? '模板已更新。' : '模板已添加。'
+    modalRoot.innerHTML = ''
+    render()
+  } catch (error) {
+    errorBox.textContent = error.message || String(error)
+    errorBox.hidden = false
+    button.disabled = false
+  }
+}
+
 async function resetAllAiPrompts() {
   if (state.aiPromptSaving) return
   if (!window.confirm('会恢复默认分析标准和四种场景提示词，并删除已保存的模板。继续吗？')) return
@@ -1892,20 +1945,28 @@ function reportPageHtml() {
   </div>`
 }
 
-function aiRunTemplateOptions(run) {
-  return `${run.templates.map(template => `<option value="${esc(template.id)}"${template.id === run.templateId ? ' selected' : ''}>${esc(template.name)}</option>`).join('')}`
+function templatePreview(prompt, length = 96) {
+  const text = String(prompt || '').replace(/\s+/g, ' ').trim()
+  return text ? (text.length > length ? `${text.slice(0, length)}…` : text) : '（空模板）'
 }
 
 function renderAiRunModal() {
   const run = state.aiRun
   if (!run) return
   const placeholders = ['student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
+  const selectedTemplate = run.templates.find(template => template.id === run.templateId)
+  const changed = Boolean(selectedTemplate && run.prompt.trim() !== selectedTemplate.prompt.trim())
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
     <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI · ${esc(run.scenario || '')}</div><div class="cuoti-modal-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-modal-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
       <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
-      <label class="cuoti-ai-run-field"><span>选择提示词模板</span><select data-ai-run-template>${aiRunTemplateOptions(run)}</select></label>
-      <label class="cuoti-ai-run-field"><span>提示词 <small>选中模板后也可以直接修改；修改不会影响原模板</small></span><textarea data-ai-run-prompt rows="12" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
+      <div class="cuoti-ai-run-field"><span>选择提示词模板 <small>每个场景可以保存多个模板，点卡片即可切换</small></span>
+        <div class="cuoti-ai-template-picker">
+          <div class="cuoti-ai-template-picker-head"><b>${esc(run.title || '场景模板')}</b><span>${run.templates.length} 个模板</span></div>
+          <div class="cuoti-ai-template-grid">${run.templates.map(template => `<button type="button" class="cuoti-ai-template-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b>${template.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span></button>`).join('')}</div>
+        </div>
+      </div>
+      <label class="cuoti-ai-run-field"><span>提示词 ${changed ? '<em class="cuoti-ai-edited">已修改，仅本次使用，不会覆盖原模板</em>' : '<small>可以在当前模板上继续改；默认不会保存修改</small>'}</span><textarea data-ai-run-prompt rows="12" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
       <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
       <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为模板</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="模板名称，例如：期中讲评模板">` : ''}</div>
     </div>
@@ -2082,7 +2143,10 @@ function aiSettingsPageHtml() {
             </div>
             <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="12" spellcheck="false">${esc(current.prompt || '')}</textarea>
             <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。系统会把它们替换成当前题目、图片清单和结构化数据。</div>
-            <div class="cuoti-ai-saved-templates"><b>已保存的模板</b>${savedTemplates.length ? savedTemplates.map(template => `<div class="cuoti-ai-template-row"><span>${esc(template.name)}</span><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div>`).join('') : '<span class="cuoti-ai-template-empty">还没有保存的模板。在 AI 分析弹窗里编辑提示词并勾选“保存为模板”即可添加。</span>'}</div>
+            <div class="cuoti-ai-saved-templates">
+              <div class="cuoti-ai-saved-head"><div><b>本场景的提示词模板</b><span>${savedTemplates.length} 个已保存；AI 弹窗里会以卡片列表供选择</span></div><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增模板</button></div>
+              ${savedTemplates.length ? `<div class="cuoti-ai-template-cards">${savedTemplates.map(template => `<article class="cuoti-ai-template-card"><div class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b><div><button type="button" data-ai-edit-template="${esc(template.id)}">编辑</button><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div></div><p>${esc(templatePreview(template.prompt, 120))}</p></article>`).join('')}</div>` : '<span class="cuoti-ai-template-empty">还没有保存的模板。可以点“+ 新增模板”在这里准备多套提示词，AI 弹窗里会供选择；也可以在 AI 弹窗里直接保存。</span>'}
+            </div>
           </section>
           ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
@@ -3418,6 +3482,9 @@ content.addEventListener('click', event => {
   if (configActivate) { activateAiConfig(configActivate.dataset.aiConfigActivate); return }
   const configDelete = event.target.closest('[data-ai-config-delete]')
   if (configDelete) { deleteAiConfig(configDelete.dataset.aiConfigDelete); return }
+  if (event.target.closest('[data-ai-new-template]')) { openAiTemplateEditor(state.aiPromptTab); return }
+  const editTemplate = event.target.closest('[data-ai-edit-template]')
+  if (editTemplate) { openAiTemplateEditor(state.aiPromptTab, editTemplate.dataset.aiEditTemplate); return }
   const deleteTemplate = event.target.closest('[data-ai-delete-template]')
   if (deleteTemplate) { deleteAiPromptTemplate(deleteTemplate.dataset.aiDeleteTemplate); return }
   if (event.target.closest('[data-ai-back]')) { state.view = 'report'; render(); return }
@@ -3563,6 +3630,19 @@ content.addEventListener('click', event => {
 modalRoot.addEventListener('click', event => {
   const zoom = event.target.closest('[data-zoom-src]')
   if (zoom) { openLightbox(zoom.dataset.zoomSrc, zoom.dataset.zoomAlt || ''); return }
+  const runTemplate = event.target.closest('[data-ai-run-template]')
+  if (runTemplate && state.aiRun) {
+    const template = state.aiRun.templates.find(item => item.id === runTemplate.dataset.aiRunTemplate)
+    if (template) {
+      const scrollTop = modalRoot.querySelector('.cuoti-ai-template-grid')?.scrollTop || 0
+      state.aiRun.templateId = template.id
+      state.aiRun.prompt = template.prompt
+      renderAiRunModal()
+      const grid = modalRoot.querySelector('.cuoti-ai-template-grid')
+      if (grid) grid.scrollTop = scrollTop
+    }
+    return
+  }
   if (event.target.closest('[data-ai-card-analyze]')) {
     const card = state.currentCard
     const meta = card?.meta || {}
@@ -3591,6 +3671,8 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
+  if (event.target.closest('[data-close-ai-template]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-template-form]')) { modalRoot.innerHTML = ''; return }
   if (event.target.closest('[data-close-custom-scenario]')) { closeCustomScenarioModal(); return }
   if (event.target.closest('[data-close-new-student]')) { closeNewStudentModal(); return }
   if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
@@ -3608,6 +3690,11 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-ai-template-form]')) {
+    event.preventDefault()
+    saveAiTemplateForm(event.target)
+    return
+  }
   if (event.target.matches('[data-ai-run-form]')) {
     event.preventDefault()
     submitAiRun()
@@ -3656,14 +3743,6 @@ modalRoot.addEventListener('input', event => {
 modalRoot.addEventListener('change', event => {
   if (event.target.matches('[data-ai-run-config]')) {
     if (state.aiRun) state.aiRun.configId = event.target.value
-    return
-  }
-  if (event.target.matches('[data-ai-run-template]')) {
-    const run = state.aiRun
-    if (!run) return
-    run.templateId = event.target.value
-    run.prompt = run.templates.find(template => template.id === event.target.value)?.prompt || run.prompt
-    renderAiRunModal()
     return
   }
   if (event.target.matches('[data-ai-run-save-template]')) {

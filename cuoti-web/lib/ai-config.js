@@ -268,8 +268,15 @@ export function saveAiPromptTemplate(input = {}) {
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   current.prompts.templates = current.prompts.templates && typeof current.prompts.templates === 'object' ? current.prompts.templates : {}
   const list = Array.isArray(current.prompts.templates[scenario]) ? current.prompts.templates[scenario] : []
-  const id = `tpl_${Date.now().toString(36)}`
-  list.push({ id, name, prompt })
+  const id = String(input.id || '').trim()
+  if (id) {
+    const existing = list.find(item => item && item.id === id)
+    if (!existing) throw new Error('找不到这个模板')
+    existing.name = name
+    existing.prompt = prompt
+  } else {
+    list.push({ id: `tpl_${Date.now().toString(36)}`, name, prompt })
+  }
   current.prompts.templates[scenario] = list
   writeRawConfig(current)
   return publicAiConfig()
