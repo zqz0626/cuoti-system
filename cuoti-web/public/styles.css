@@ -2190,3 +2190,14 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 .cuoti-intake-more, .cuoti-compose-field select, .cuoti-compose-filters select,
 .cuoti-compose-toolbar select { background-color: var(--cuoti-surface-2); }
 .cuoti-intake-field textarea[data-intake-question] { background: var(--cuoti-surface); }
+
+/* errors page: keep toolbar + table + pager inside the viewport */
+#content[data-view="recent"] { overflow: hidden !important; }
+.cuoti-errors-page { flex: 1 1 auto; min-height: 0; max-height: none; overflow: hidden; }
+.cuoti-errors-body { flex: 1 1 auto; min-height: 0; }
+.cuoti-errors-body .cuoti-panel { min-height: 0; }
+.cuoti-errors-body .cuoti-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.cuoti-errors-pager { flex: none; }
+@media (max-width: 900px) {
+  .cuoti-errors-page { max-height: none; }
+}
