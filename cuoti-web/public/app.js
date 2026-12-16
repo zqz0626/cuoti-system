@@ -292,10 +292,15 @@ function barsHtml(title, hint, items, color) {
 }
 
 function cardRow(card) {
+  const reviewCount = Math.max(0, Number(card.reviewCount) || 0)
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td><td>${esc(card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
     <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
-    <td>${fmt(card.reviewCount || 0)} 次</td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
+    <td class="cuoti-review-td"><span class="cuoti-review-control">
+      <button type="button" class="cuoti-review-step" data-review-step="-1" data-review-path="${esc(card.relPath)}" ${reviewCount <= 0 ? 'disabled' : ''} aria-label="复习次数减一">−</button>
+      <span class="cuoti-review-value">${fmt(reviewCount)} 次</span>
+      <button type="button" class="cuoti-review-step" data-review-step="1" data-review-path="${esc(card.relPath)}" aria-label="复习次数加一">+</button>
+    </span></td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
   </tr>`
 }
 
@@ -767,6 +772,64 @@ function renderErrorsResults() {
   if (pager) pager.innerHTML = pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')
   const count = document.querySelector('.cuoti-error-count')
   if (count) count.textContent = errorSummaryText(statePage.list, statePage.all)
+}
+
+async function changeReviewCount(path, delta, button) {
+  if (!path || !delta || state.reviewPending === path) return
+  state.reviewPending = path
+  if (button) button.disabled = true
+  try {
+    const response = await fetch('/api/card/review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path, delta }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    applyReviewCount(path, body.data?.reviewCount)
+  } catch (error) {
+    if (button) button.disabled = false
+    window.alert(error.message || String(error))
+  } finally {
+    state.reviewPending = ''
+  }
+}
+
+function applyReviewCount(path, count) {
+  if (!state.data || count === undefined || count === null) return
+  const next = Math.max(0, Number(count) || 0)
+  const entries = []
+  for (const student of state.data.students || []) {
+    for (const card of student.cards || []) {
+      if (card.relPath === path) entries.push({ card, student })
+    }
+    for (const card of student.similar || []) {
+      if (card.relPath === path) entries.push({ card, student: null })
+    }
+  }
+  for (const card of state.data.recent || []) {
+    if (card.relPath === path) entries.push({ card, student: null })
+  }
+  if (state.currentCard?.relPath === path) {
+    state.currentCard.meta = { ...(state.currentCard.meta || {}), review_count: String(next) }
+  }
+  if (!entries.length) return
+  let delta = 0
+  let first = true
+  for (const { card, student } of entries) {
+    const prev = Math.max(0, Number(card.reviewCount) || 0)
+    if (first) { delta = next - prev; first = false }
+    card.reviewCount = next
+    if (student && typeof student.reviewTotal === 'number') {
+      student.reviewTotal = Math.max(0, student.reviewTotal + (next - prev))
+    }
+  }
+  const isWrongCard = (state.data.students || []).some(student => (student.cards || []).some(card => card.relPath === path))
+  if (isWrongCard && state.data.totals) {
+    state.data.totals.reviewTotal = Math.max(0, (Number(state.data.totals.reviewTotal) || 0) + delta)
+  }
+  if (state.view === 'recent') renderErrorsResults()
+  else render()
 }
 
 function composeStudentData() {
@@ -2324,6 +2387,13 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const reviewStep = event.target.closest('[data-review-step]')
+  if (reviewStep) {
+    event.preventDefault()
+    event.stopPropagation()
+    changeReviewCount(reviewStep.dataset.reviewPath, Number(reviewStep.dataset.reviewStep), reviewStep)
+    return
+  }
   if (event.target.closest('[data-new-student]')) {
     state.newStudentOpen = true
     state.newStudentError = ''
@@ -2526,4 +2596,3 @@ if ('serviceWorker' in navigator && location.protocol === 'http:') {
 }
 
 loadDashboard()
-

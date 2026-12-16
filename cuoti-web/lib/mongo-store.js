@@ -397,9 +397,39 @@ export async function mongoUpdateCard(payload) {
   return { path }
 }
 
+async function incrementReviewCounts(filter) {
+  await db.collection('cards').updateMany(filter, { $inc: { reviewCount: 1 } })
+  const rows = await db.collection('cards').find(filter, { _id: 1, reviewCount: 1 }).toArray()
+  if (!rows.length) return
+  const now = new Date()
+  await db.collection('cards').bulkWrite(rows.map(card => ({
+    updateOne: {
+      filter: { _id: card._id },
+      update: { $set: { 'meta.review_count': String(Math.max(0, Number(card.reviewCount || 0))), updatedAt: now } },
+    },
+  })))
+}
+
 export async function mongoUpdateReviews(paths) {
   if (!state.ready || !Array.isArray(paths) || !paths.length) return
-  await db.collection('cards').updateMany({ relPath: { $in: paths } }, { $inc: { reviewCount: 1 } })
+  await incrementReviewCounts({ relPath: { $in: paths } })
+}
+
+export async function mongoAdjustReviewCount(path, delta) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const key = String(path || '').trim()
+  if (!key) throw new Error('缺少题卡 path')
+  const card = await db.collection('cards').findOne({ $or: [{ _id: key }, { relPath: key }] })
+  if (!card) throw new Error('找不到这张题卡')
+  const next = Math.max(0, Math.max(0, Number(card.reviewCount || 0)) + delta)
+  await db.collection('cards').updateOne({ _id: card._id }, {
+    $set: {
+      reviewCount: next,
+      'meta.review_count': String(next),
+      updatedAt: new Date(),
+    },
+  })
+  return { path: card.relPath || card._id, reviewCount: next }
 }
 
 function weekRange(week) {
@@ -564,10 +594,9 @@ export async function mongoRecordPaperResults(paperId, results) {
     if (item) reviewed.add(item.file)
   }
   if (reviewed.size) {
-    await db.collection('cards').updateMany(
-      { $or: [{ _id: { $in: [...reviewed] } }, { relPath: { $in: [...reviewed] } }] },
-      { $inc: { reviewCount: 1 } },
-    )
+    await incrementReviewCounts({
+      $or: [{ _id: { $in: [...reviewed] } }, { relPath: { $in: [...reviewed] } }],
+    })
   }
   const completedAt = new Date().toISOString()
   await db.collection('papers').updateOne({ _id: paperId }, { $set: { completedAt, results: rows } })

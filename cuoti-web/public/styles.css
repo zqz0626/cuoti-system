@@ -299,6 +299,16 @@ button, input { font: inherit; }
 .cuoti-table tr:last-child td { border-bottom: 0; }
 .cuoti-table tbody tr[data-card] { cursor: pointer; }
 .cuoti-table tbody tr[data-card]:hover { background: var(--cuoti-surface-2); }
+.cuoti-review-td { white-space: nowrap; }
+.cuoti-review-control { display: inline-flex; align-items: center; gap: 6px; }
+.cuoti-review-step {
+  width: 22px; height: 22px; padding: 0; border-radius: 6px;
+  border: 1px solid var(--cuoti-border); background: var(--cuoti-surface);
+  color: var(--cuoti-text); font-size: 13px; line-height: 1; cursor: pointer;
+}
+.cuoti-review-step:hover:not(:disabled) { border-color: var(--cuoti-accent); color: var(--cuoti-accent); }
+.cuoti-review-step:disabled { opacity: .4; cursor: not-allowed; }
+.cuoti-review-value { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 
 .cuoti-pill {
   display: inline-flex; align-items: center; max-width: 100%;

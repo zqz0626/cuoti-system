@@ -6,11 +6,11 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
-import { savePaper, listPapers, recordPaperResults } from './lib/paper.js'
+import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -426,6 +426,35 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: await mongoUpdateCard(payload) })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/card/review') {
+      const payload = await readBody(req)
+      const rel = String(payload.path || '').trim()
+      const delta = Number(payload.delta)
+      if (!rel) {
+        json(res, 400, { ok: false, error: '缺少题卡路径' })
+        return
+      }
+      if (!Number.isInteger(delta) || delta === 0) {
+        json(res, 400, { ok: false, error: '增量必须是非零整数' })
+        return
+      }
+      if (mongoEnabled()) {
+        json(res, 200, { ok: true, data: await mongoAdjustReviewCount(rel, delta) })
+        return
+      }
+      const root = dashboardRoot()
+      if (!root) {
+        json(res, 409, { ok: false, error: '还没有建库，先运行 /错题 建库' })
+        return
+      }
+      const reviewCount = adjustReviewCount(root, rel, delta)
+      if (reviewCount === null) {
+        json(res, 404, { ok: false, error: '找不到这张题卡' })
+        return
+      }
+      json(res, 200, { ok: true, data: { path: rel, reviewCount } })
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/card') {
       const root = dashboardRoot()
       if (!root) {
@@ -519,4 +548,3 @@ if (mongoEnabled()) {
 server.listen(PORT, HOST, () => {
   console.log(`cuoti web: http://${HOST}:${PORT}`)
 })
-

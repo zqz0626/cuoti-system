@@ -254,6 +254,7 @@ GET /api/documents?student=王小明&content=1
 ```text
 GET  /api/dashboard
 GET  /api/card?path=...
+POST /api/card/review            # body: { "path": "学生/日期/题卡.md", "delta": 1 | -1 }，增减复习次数（不低于 0）
 GET  /api/papers
 POST /api/paper
 POST /api/paper/result

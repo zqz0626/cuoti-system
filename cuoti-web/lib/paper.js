@@ -41,27 +41,38 @@ function stripId(id) {
   return String(id || '').split('#')[0]
 }
 
-function bumpReviewCount(root, rel) {
+function updateReviewCount(root, rel, delta) {
   const full = resolveInside(root, rel)
-  if (!full || !full.toLowerCase().endsWith('.md') || !fs.existsSync(full)) return false
+  if (!full || !full.toLowerCase().endsWith('.md') || !fs.existsSync(full)) return null
   let text = fs.readFileSync(full, 'utf8').replace(/^\uFEFF/, '')
-  if (!text.startsWith('---')) return false
+  if (!text.startsWith('---')) return null
   const end = text.indexOf('\n---', 3)
-  if (end === -1) return false
+  if (end === -1) return null
   const front = text.slice(3, end).replace(/\r\n/g, '\n').split('\n')
   let found = false
+  let next = null
   for (let i = 0; i < front.length; i += 1) {
     const match = /^(\s*review_count\s*:\s*)(\d+)\s*$/.exec(front[i])
     if (!match) continue
-    front[i] = `${match[1]}${Number(match[2]) + 1}`
+    next = Math.max(0, Number(match[2]) + delta)
+    front[i] = `${match[1]}${next}`
     found = true
   }
   if (!found) {
+    next = Math.max(0, delta)
     const at = front.findIndex(line => /^\s*status\s*:/.test(line))
-    front.splice(at >= 0 ? at + 1 : front.length, 0, 'review_count: 1')
+    front.splice(at >= 0 ? at + 1 : front.length, 0, `review_count: ${next}`)
   }
   writeAtomic(full, `---\n${front.join('\n')}\n${text.slice(end)}`)
-  return true
+  return next
+}
+
+export function adjustReviewCount(root, rel, delta) {
+  return updateReviewCount(root, rel, delta)
+}
+
+function bumpReviewCount(root, rel) {
+  return updateReviewCount(root, rel, 1) !== null
 }
 
 export function savePaper(root, payload, options = {}) {
