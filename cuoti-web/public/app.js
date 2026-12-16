@@ -4,7 +4,6 @@ const lightboxRoot = document.getElementById('lightbox-root')
 const sidebar = document.querySelector('.cuoti-sidebar')
 const viewTitle = document.getElementById('view-title')
 const helpButton = document.getElementById('help-button')
-const rootLabel = document.getElementById('root-label')
 const themeButton = document.getElementById('theme-toggle')
 const themeLabel = document.getElementById('theme-label')
 const themeIcon = document.getElementById('theme-icon')
@@ -1497,7 +1496,7 @@ function aiSettingsPageHtml() {
         <p>图片会作为 <code>image_url</code> 和文字一起发给模型，所以模型必须支持视觉输入。</p>
         <p>不配置时，录入页使用本地关键词规则，只能得到分类草稿；只上传图片不填文字时必须配置多模态模型。</p>
         <p>测试连接只发一句短文本，不读取图片；确认地址和密钥可用后再回录入页拍题。</p>
-        <p>页面保存的密钥在服务端数据目录的 <code>ai-settings.json</code>，文件权限尽量限制为仅服务进程可读。</p>
+        <p>页面保存的密钥在服务端配置目录的 <code>ai-settings.json</code>，文件权限尽量限制为仅服务进程可读。</p>
       </aside>
     </div>
   </div>`
@@ -1906,7 +1905,6 @@ function resetIntake() {
 
 function render() {
   const data = state.data
-  rootLabel.textContent = data?.configured ? data.root : '本地错题系统 · 只读'
   content.dataset.view = state.view
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
