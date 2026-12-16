@@ -11,6 +11,7 @@ const IMAGE_ROLES = {
 
 const JSON_RULE = '只输出一个 JSON 对象，不要 Markdown 代码块，不要前后解释。字段名必须使用下面给定的英文键；无法判断的字段用空字符串或空数组，并在 unclear 里说明。'
 const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report']
+const SYSTEM_ANCHOR = '你是一名严谨的初中数学教学分析助手。请严格遵循用户消息里的分析标准和场景提示词，只输出要求的 JSON。'
 
 export const DEFAULT_GLOBAL_STANDARDS = `你是初中数学错题分析助手，服务对象是教培机构数学老师。
 你的任务不是替老师上课，而是把题目、学生作答和统计数据变成可核验的错因判断和教学建议。
@@ -78,7 +79,9 @@ export const DEFAULT_SCENARIOS = {
     description: '录入错题时读取题目和作答，生成分类草稿',
     requiresImages: [],
     temperature: 0.2,
-    defaultPrompt: `场景：录入分析。
+    defaultPrompt: `{{standard}}
+
+场景：录入分析。
 学生年级：{{grade}}
 学生姓名：{{student}}
 原题文字：{{question}}
@@ -101,7 +104,9 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
     description: '对一道错题给出解析、错因、步骤和易错点',
     requiresImages: [],
     temperature: 0.2,
-    defaultPrompt: `场景：错题分析。
+    defaultPrompt: `{{standard}}
+
+场景：错题分析。
 学生年级：{{grade}}
 学生姓名：{{student}}
 原题文字：{{question}}
@@ -137,7 +142,9 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
     description: '基于题卡统计、错因、专题、复习覆盖和趋势做证据化画像',
     requiresImages: [],
     temperature: 0.3,
-    defaultPrompt: `场景：学生画像。
+    defaultPrompt: `{{standard}}
+
+场景：学生画像。
 学生：{{student}}
 年级：{{grade}}
 结构化数据：
@@ -170,7 +177,9 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
     description: '选择学生近一段时间的错题，生成阶段性学习报告',
     requiresImages: [],
     temperature: 0.3,
-    defaultPrompt: `场景：生成学习报告。
+    defaultPrompt: `{{standard}}
+
+场景：生成学习报告。
 学生：{{student}}
 年级：{{grade}}
 统计周期：{{start}} 至 {{end}}
@@ -287,11 +296,17 @@ function normalizeImages(images) {
   }).filter(image => /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(image.url) || /^https?:\/\//i.test(image.url))
 }
 
-function systemText(settings, standardId = '') {
+function selectedStandardText(settings, standardId = '') {
   const list = Array.isArray(settings?.standards) ? settings.standards : []
   const targetId = standardId || settings?.activeStandardId || 'default'
   const picked = list.find(item => item.id === targetId) || list.find(item => item.id === 'default')
   return picked?.value ?? settings?.globalStandards?.value ?? settings?.globalStandards ?? DEFAULT_GLOBAL_STANDARDS
+}
+
+function composeUserText(template, values, standard) {
+  const hasSlot = /\{\{\s*standard\s*\}\}/.test(String(template || ''))
+  const rendered = renderPromptTemplate(template, { ...values, standard })
+  return hasSlot ? rendered : `${standard}\n\n${rendered}`
 }
 
 function effectivePrompt(scenario, promptOverride) {
@@ -318,7 +333,8 @@ export function buildAnalysisMessages(input = {}, promptSettings, promptOverride
   if (missing.length) throw new Error(`缺少图片：${missing.map(role => IMAGE_ROLES[role] || role).join('、')}`)
   if (images.length > 8) throw new Error('一次最多 8 张图片')
   const values = buildValues(input, images)
-  const text = renderPromptTemplate(effectivePrompt(scenario, promptOverride), values)
+  const standard = selectedStandardText(settings, standardId || input.standardId)
+  const text = composeUserText(effectivePrompt(scenario, promptOverride), values, standard)
   const content = [{ type: 'text', text }]
   for (const image of images) {
     content.push({ type: 'text', text: `【图片：${IMAGE_ROLES[image.role] || image.role}】` })
@@ -328,7 +344,7 @@ export function buildAnalysisMessages(input = {}, promptSettings, promptOverride
     scenario: input.scenario,
     temperature: scenario.temperature,
     messages: [
-      { role: 'system', content: systemText(settings, standardId || input.standardId) },
+      { role: 'system', content: SYSTEM_ANCHOR },
       { role: 'user', content },
     ],
   }
@@ -342,9 +358,11 @@ export function buildIntakePrompt(input = {}, promptSettings, promptOverride = '
     input.image ? { role: 'question', url: input.image } : null,
     input.answerImage ? { role: 'student_answer', url: input.answerImage } : null,
   ].filter(Boolean))
-  const text = renderPromptTemplate(effectivePrompt(scenario, promptOverride), buildValues(input, images))
+  const values = buildValues(input, images)
+  const standard = selectedStandardText(settings, standardId || input.standardId)
+  const text = composeUserText(effectivePrompt(scenario, promptOverride), values, standard)
   return {
-    system: systemText(settings, standardId || input.standardId),
+    system: SYSTEM_ANCHOR,
     text,
     temperature: scenario.temperature,
     images,

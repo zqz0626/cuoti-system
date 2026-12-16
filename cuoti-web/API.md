@@ -292,7 +292,7 @@ content-type: application/json
 {"reset": true}
 ```
 
-场景提示词支持占位符：`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。
+场景提示词支持占位符：`{{standard}}`、`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。`{{standard}}` 会被替换成选中的分析标准（类似提示词里的技能块）；如果模板没有这个占位符，分析标准会自动加在提示词最前面。
 
 保存一套分析标准（`id` 省略表示新建；`id: "default"` 修改默认标准；`activate` 为 true 时设为当前）：
 
@@ -350,14 +350,14 @@ POST /api/analysis
 
 `POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
 
-发给模型的消息结构：
+分析标准与场景提示词会组合成同一条用户消息，`system` 只保留固定的输出约束：
 
 ```text
-messages[0] = { role: "system", content: 选中的分析标准 }
-messages[1] = { role: "user", content: 提示词模板渲染后的文本 + 图片 image_url 块 }
+messages[0] = { role: "system", content: 固定的输出约束 }
+messages[1] = { role: "user", content: 提示词模板（{{standard}} 替换为选中的分析标准）+ 图片 image_url 块 }
 ```
 
-分析标准不会拼进提示词模板；它始终作为独立的 system 消息发送。图片用角色区分：
+图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}
