@@ -2201,3 +2201,7 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 @media (max-width: 900px) {
   .cuoti-errors-page { max-height: none; }
 }
+
+/* keep filter chips as true capsules; active/count corners must match */
+.cuoti-filter { border-radius: 999px !important; }
+.cuoti-filter b { border-radius: 999px !important; }
