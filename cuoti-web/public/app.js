@@ -2341,6 +2341,8 @@ function renderAiRunModal() {
   const visibleTemplates = (run.templates || []).filter(template => (
     !templateQuery || [template.name, template.prompt].join(' ').toLowerCase().includes(templateQuery)
   ))
+  const viewingStandard = (run.standards || []).find(standard => standard.id === run.standardView) || null
+  const viewingTemplate = (run.templates || []).find(template => template.id === run.templateView) || null
   const previewOpen = Boolean(run.previewOpen)
   const outlineSaved = isRunOutlineSaved(run)
   const standardCard = (standard) => `<button type="button" class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span></button>`
@@ -2351,14 +2353,16 @@ function renderAiRunModal() {
       <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
       <div class="cuoti-ai-run-workspace">
         <section class="cuoti-ai-run-pane">
-          <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>插入到提示词的 {{standard}} 位置</span></div><span>${run.standards?.length || 0} 套</span></div>
+          <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>点卡片查看；确认后点“使用这个标准”</span></div><span>${run.standards?.length || 0} 套</span></div>
           ${run.standards?.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-run-standard-search value="${esc(run.standardSearch || '')}" placeholder="搜索标准名称 / 内容" aria-label="搜索分析标准"></div>` : ''}
           <div class="cuoti-ai-run-pool">${visibleStandards.map(standardCard).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${run.standards?.length ? '没有匹配的分析标准' : '标准池为空，请到“AI 设置”添加标准'}</div>` : ''}</div>
+          ${viewingStandard ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingStandard.name)}</b><span>完整内容；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-standard="${esc(viewingStandard.id)}"${viewingStandard.id === run.standardId ? ' disabled' : ''}>${viewingStandard.id === run.standardId ? '已选中' : '使用这个标准'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="standard">关闭</button></div></div><pre>${esc(viewingStandard.value || '')}</pre></div>` : ''}
         </section>
         <section class="cuoti-ai-run-pane">
-          <div class="cuoti-ai-run-pane-head"><div><b>提示词大纲</b><span>点卡片切换；需要保留就保存为大纲</span></div><span>${run.templates.length} 个</span></div>
+          <div class="cuoti-ai-run-pane-head"><div><b>提示词大纲</b><span>点卡片查看；确认后点“使用这个大纲”</span></div><span>${run.templates.length} 个</span></div>
           ${run.templates.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-run-template-search value="${esc(run.templateSearch || '')}" placeholder="搜索大纲名称 / 内容" aria-label="搜索提示词大纲"></div>` : ''}
           <div class="cuoti-ai-run-pool">${visibleTemplates.map(outlineCard).join('')}${!visibleTemplates.length ? '<div class="cuoti-ai-standard-empty">没有匹配的提示词大纲</div>' : ''}</div>
+          ${viewingTemplate ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingTemplate.name)}</b><span>完整大纲；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-template="${esc(viewingTemplate.id)}"${viewingTemplate.id === run.templateId ? ' disabled' : ''}>${viewingTemplate.id === run.templateId ? '已选中' : '使用这个大纲'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="template">关闭</button></div></div><pre>${esc(viewingTemplate.prompt || '')}</pre></div>` : ''}
         </section>
       </div>
       <section class="cuoti-ai-run-prompt-section">
@@ -2510,7 +2514,9 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     standards,
     standardId: activeStandard?.id || 'default',
     standardSearch: '',
+    standardView: '',
     templateSearch: '',
+    templateView: '',
     configId: activeConfig?.id || '',
     configs,
     name: nextOutlineName(templates, `${definition.label || '自定义'}大纲`),
@@ -4336,7 +4342,7 @@ modalRoot.addEventListener('click', event => {
   if (runStandard && state.aiRun) {
     const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[0]
     const scrollTop = pool?.scrollTop || 0
-    state.aiRun.standardId = runStandard.dataset.aiRunStandard
+    state.aiRun.standardView = runStandard.dataset.aiRunStandard
     renderAiRunModal()
     const nextPool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[0]
     if (nextPool) nextPool.scrollTop = scrollTop
@@ -4344,20 +4350,40 @@ modalRoot.addEventListener('click', event => {
   }
   const runTemplate = event.target.closest('[data-ai-run-template]')
   if (runTemplate && state.aiRun) {
-      const template = state.aiRun.templates.find(item => item.id === runTemplate.dataset.aiRunTemplate)
+    const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[1]
+    const scrollTop = pool?.scrollTop || 0
+    state.aiRun.templateView = runTemplate.dataset.aiRunTemplate
+    renderAiRunModal()
+    const nextPool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[1]
+    if (nextPool) nextPool.scrollTop = scrollTop
+    return
+  }
+  const useStandard = event.target.closest('[data-ai-run-use-standard]')
+  if (useStandard && state.aiRun) {
+    state.aiRun.standardId = useStandard.dataset.aiRunUseStandard
+    renderAiRunModal()
+    return
+  }
+  const useTemplate = event.target.closest('[data-ai-run-use-template]')
+  if (useTemplate && state.aiRun) {
+    const template = state.aiRun.templates.find(item => item.id === useTemplate.dataset.aiRunUseTemplate)
     if (template) {
-      const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[1]
-      const scrollTop = pool?.scrollTop || 0
       state.aiRun.templateId = template.id
       state.aiRun.prompt = template.prompt
       state.aiRun.name = template.isDefault
         ? nextOutlineName(state.aiRun.templates, `${state.aiRun.title || '我的'}大纲`)
         : template.name
       state.aiRun.notice = ''
+      state.aiRun.error = ''
       renderAiRunModal()
-      const nextPool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[1]
-      if (nextPool) nextPool.scrollTop = scrollTop
     }
+    return
+  }
+  const closeView = event.target.closest('[data-ai-run-view-close]')
+  if (closeView && state.aiRun) {
+    if (closeView.dataset.aiRunViewClose === 'standard') state.aiRun.standardView = ''
+    else state.aiRun.templateView = ''
+    renderAiRunModal()
     return
   }
   if (event.target.closest('[data-ai-run-save-outline]')) {

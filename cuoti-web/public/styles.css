@@ -2841,3 +2841,13 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
   .cuoti-ai-run-workspace { grid-template-columns: 1fr; }
   .cuoti-ai-run-pool { max-height: 220px; }
 }
+
+/* AI run modal card viewers */
+.cuoti-ai-run-viewer { margin-top: 10px; padding: 12px 13px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface); }
+.cuoti-ai-run-viewer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.cuoti-ai-run-viewer-head > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cuoti-ai-run-viewer-head b { font-size: 12.5px; }
+.cuoti-ai-run-viewer-head span { color: var(--cuoti-muted); font-size: 10.5px; line-height: 1.45; }
+.cuoti-ai-run-viewer-actions { display: flex; align-items: center; gap: 5px; flex: none; }
+.cuoti-ai-run-viewer-actions .cuoti-btn { height: 30px; padding: 0 9px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
+.cuoti-ai-run-viewer pre { margin: 0; padding: 11px 12px; max-height: 210px; overflow: auto; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: 12.5px/1.7 Consolas, "Microsoft YaHei", monospace; white-space: pre-wrap; word-break: break-word; }
