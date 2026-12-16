@@ -2667,3 +2667,10 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 @media (max-width: 760px) {
   .cuoti-ai-scenario-switch-list { grid-template-columns: 1fr 1fr; }
 }
+
+/* standard edit hint and delete confirmation modal */
+.cuoti-ai-standard-edit-hint { margin-top: 9px; padding: 9px 10px; border: 1px dashed var(--cuoti-border); border-radius: 8px; color: var(--cuoti-muted); font-size: 9px; line-height: 1.6; text-align: center; }
+.cuoti-ai-delete-modal { width: min(470px, calc(100vw - 32px)); padding: 24px; border-radius: 20px; }
+.cuoti-ai-delete-text { margin: 18px 0 20px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.75; }
+.cuoti-ai-danger-solid { background: var(--cuoti-red) !important; border-color: var(--cuoti-red) !important; color: #fff !important; }
+.cuoti-ai-danger-solid:hover { filter: brightness(.94); }
