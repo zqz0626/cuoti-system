@@ -133,9 +133,11 @@ const state = {
   aiStandardId: 'default',
   aiStandardSearch: '',
   aiStandardEditing: false,
+  aiStandardViewing: false,
   aiOutlineSearch: '',
   aiOutlineEditing: false,
   aiOutlineId: '',
+  aiOutlineViewing: false,
   aiDeleteTarget: null,
   aiRun: null,
   cardAiCompare: null,
@@ -1559,6 +1561,7 @@ async function loadAiSettings() {
     state.aiPrompts = JSON.parse(JSON.stringify(body.data.prompts || null))
     state.aiStandardId = body.data.prompts?.scenarioDefaults?.[state.aiPromptTab] || body.data.prompts?.standards?.[0]?.id || ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiPromptDirty = false
     applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
   } catch (error) {
@@ -1728,6 +1731,7 @@ async function saveAiStandardForm(form) {
     const available = (body.data.prompts?.standards || []).filter(item => item.scenario === scenario || item.scenario === 'all')
     state.aiStandardId = available.at(-1)?.id || body.data.prompts?.scenarioDefaults?.[scenario] || ''
     state.aiStandardEditing = true
+    state.aiStandardViewing = false
     state.aiPromptError = ''
     state.aiPromptMessage = '分析标准已添加，可以继续编辑或设为当前场景默认。'
     modalRoot.innerHTML = ''
@@ -1783,6 +1787,7 @@ async function setAiScenarioDefault(scenario, standardId) {
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
   state.aiStandardId = standardId
   state.aiStandardEditing = false
+  state.aiStandardViewing = false
   state.aiPromptError = ''
   state.aiPromptMessage = '本场景默认分析标准已更新。'
   } catch (error) {
@@ -1801,6 +1806,7 @@ async function restoreAiDefaultStandards() {
     const available = (body.data.prompts?.standards || []).filter(item => item.scenario === state.aiPromptTab || item.scenario === 'all')
     state.aiStandardId = body.data.prompts?.scenarioDefaults?.[state.aiPromptTab] || available[0]?.id || ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiPromptError = ''
     state.aiPromptMessage = '默认分析标准已恢复（自定义标准保留）。'
   } catch (error) {
@@ -1825,6 +1831,7 @@ async function deleteAiPromptStandard(id) {
     const available = (body.data.prompts?.standards || []).filter(item => item.scenario === state.aiPromptTab || item.scenario === 'all')
     state.aiStandardId = body.data.prompts?.scenarioDefaults?.[state.aiPromptTab] || available[0]?.id || ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiPromptError = ''
     state.aiPromptMessage = '分析标准已删除。'
   } catch (error) {
@@ -1926,6 +1933,7 @@ async function restoreAiDefaultOutline() {
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiOutlineEditing = false
+    state.aiOutlineViewing = false
     state.aiOutlineId = ''
     state.aiPromptError = ''
     state.aiPromptMessage = '默认提示词大纲已恢复。'
@@ -1947,6 +1955,7 @@ async function deleteAiDefaultOutline() {
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiOutlineEditing = false
+    state.aiOutlineViewing = false
     state.aiOutlineId = ''
     state.aiPromptError = ''
     state.aiPromptMessage = '默认大纲已删除；如果场景里还有其他大纲，会优先使用第一个。'
@@ -2056,6 +2065,7 @@ async function resetAllAiPrompts() {
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiStandardId = body.data.prompts?.standards?.[0]?.id || ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiPromptTab = 'intake'
     state.aiPromptDirty = false
     state.aiPromptMessage = '已恢复全部默认提示词。'
@@ -2247,7 +2257,7 @@ function settingsPreviewStandard() {
   const scenario = state.aiPromptTab
   const available = standards.filter(item => item.scenario === scenario || item.scenario === 'all')
   const defaultId = state.aiPrompts?.scenarioDefaults?.[scenario]
-  if (state.aiStandardEditing) {
+  if (state.aiStandardEditing || state.aiStandardViewing) {
     return available.find(item => item.id === state.aiStandardId) || available.find(item => item.id === defaultId) || available[0] || null
   }
   return available.find(item => item.id === defaultId) || available[0] || null
@@ -2259,10 +2269,18 @@ function settingsEditingOutline() {
   return scenario?.templates?.find(item => item.id === state.aiOutlineId) || null
 }
 
+function settingsViewingOutline() {
+  if (!state.aiOutlineViewing) return null
+  const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  return scenario?.templates?.find(item => item.id === state.aiOutlineId) || null
+}
+
 function settingsPreviewPrompt() {
   const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
   const outline = settingsEditingOutline()
   if (outline && outline.prompt !== undefined) return outline.prompt
+  const viewed = settingsViewingOutline()
+  if (viewed && viewed.prompt !== undefined) return viewed.prompt
   if (String(scenario?.prompt || '').trim()) return scenario.prompt
   return scenario?.templates?.[0]?.prompt || ''
 }
@@ -2438,6 +2456,7 @@ function aiSettingsPageHtml() {
     !outlineQuery || [outline.name, outline.prompt].join(' ').toLowerCase().includes(outlineQuery)
   ))
   const editingOutline = settingsEditingOutline()
+  const viewingOutline = settingsViewingOutline()
   const standards = Array.isArray(prompts.standards) ? prompts.standards : []
   const scenarioDefaults = prompts.scenarioDefaults || {}
   const scenarioStandards = standards.filter(standard => standard.scenario === current.id || standard.scenario === 'all')
@@ -2506,14 +2525,20 @@ function aiSettingsPageHtml() {
           </div>
           <div class="cuoti-ai-scenario-default"><span>本场景默认分析标准</span><div class="cuoti-ai-scenario-default-pick"><select data-ai-scenario-default-pick${!scenarioStandards.length ? ' disabled' : ''}>${scenarioStandards.map(standard => `<option value="${esc(standard.id)}"${currentDefaultStandardId === standard.id ? ' selected' : ''}>${esc(standard.name)}</option>`).join('')}</select><button type="button" data-ai-scenario-default-apply${!scenarioStandards.length ? ' disabled' : ''}>设为默认</button></div></div>
           <div class="cuoti-ai-standard-search"><input type="search" data-ai-standard-search value="${esc(state.aiStandardSearch)}" placeholder="搜索标准名称 / 内容" aria-label="搜索分析标准"></div>
-          <div class="cuoti-ai-standard-list">${visibleStandards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${state.aiStandardEditing && standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === currentDefaultStandardId ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button></div></article>`).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${scenarioStandards.length ? '没有匹配的分析标准' : '本场景标准池为空，可以点“+ 新增标准”或“恢复默认标准”'}</div>` : ''}</div>
-          ${!state.aiStandardEditing ? '<div class="cuoti-ai-standard-edit-hint">点标准卡片上的“编辑”打开编辑区；默认只显示标准池，不展开编辑。</div>' : ''}
+          <div class="cuoti-ai-standard-list">${visibleStandards.map(standard => `<article class="cuoti-ai-standard-card" data-ai-standard-view="${esc(standard.id)}" data-selected="${(state.aiStandardEditing || state.aiStandardViewing) && standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === currentDefaultStandardId ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button></div></article>`).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${scenarioStandards.length ? '没有匹配的分析标准' : '本场景标准池为空，可以点“+ 新增标准”或“恢复默认标准”'}</div>` : ''}</div>
+          ${!state.aiStandardEditing && !state.aiStandardViewing ? '<div class="cuoti-ai-standard-edit-hint">点标准卡片可在下方查看完整内容；点“编辑”进入编辑区。</div>' : ''}
           ${state.aiStandardEditing && selectedStandard ? `
           <div class="cuoti-ai-standard-editor">
             <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === currentDefaultStandardId ? '<span class="cuoti-ai-editing-badge">本场景默认</span>' : ''}</div>
             <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
             <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
             <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}<button class="cuoti-btn" type="button" data-ai-standard-edit-close>关闭编辑</button></div>
+          </div>
+          ` : ''}
+          ${!state.aiStandardEditing && state.aiStandardViewing && selectedStandard ? `
+          <div class="cuoti-ai-standard-viewer">
+            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(selectedStandard.name)}</b><span>下面是完整内容；需要修改时再点“编辑”</span></div><div class="cuoti-ai-viewer-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-select="${esc(selectedStandard.id)}">编辑</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-view-close>关闭</button></div></div>
+            <pre>${esc(selectedStandard.value || '')}</pre>
           </div>
           ` : ''}
         </section>
@@ -2523,8 +2548,8 @@ function aiSettingsPageHtml() {
             <div class="cuoti-ai-standard-head-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-restore-default-outline>恢复默认大纲</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增大纲</button></div>
           </div>
           <div class="cuoti-ai-standard-search"><input type="search" data-ai-outline-search value="${esc(state.aiOutlineSearch)}" placeholder="搜索大纲名称 / 内容" aria-label="搜索提示词大纲"></div>
-          <div class="cuoti-ai-standard-list">${visibleOutlines.map(outline => `<article class="cuoti-ai-standard-card" data-selected="${state.aiOutlineEditing && outline.id === state.aiOutlineId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(outline.name)}</b>${outline.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(outline.prompt, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-outline-edit="${esc(outline.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-outline-delete="${esc(outline.id)}">删除</button></div></article>`).join('')}${!visibleOutlines.length ? `<div class="cuoti-ai-standard-empty">${outlines.length ? '没有匹配的提示词大纲' : '本场景大纲池为空，可以点“+ 新增大纲”或“恢复默认大纲”'}</div>` : ''}</div>
-          ${!state.aiOutlineEditing ? '<div class="cuoti-ai-standard-edit-hint">点大纲卡片上的“编辑”打开编辑区；默认只显示大纲池，不展开编辑。</div>' : ''}
+          <div class="cuoti-ai-standard-list">${visibleOutlines.map(outline => `<article class="cuoti-ai-standard-card" data-ai-outline-view="${esc(outline.id)}" data-selected="${(state.aiOutlineEditing || state.aiOutlineViewing) && outline.id === state.aiOutlineId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(outline.name)}</b>${outline.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(outline.prompt, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-outline-edit="${esc(outline.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-outline-delete="${esc(outline.id)}">删除</button></div></article>`).join('')}${!visibleOutlines.length ? `<div class="cuoti-ai-standard-empty">${outlines.length ? '没有匹配的提示词大纲' : '本场景大纲池为空，可以点“+ 新增大纲”或“恢复默认大纲”'}</div>` : ''}</div>
+          ${!state.aiOutlineEditing && !state.aiOutlineViewing ? '<div class="cuoti-ai-standard-edit-hint">点大纲卡片可在下方查看完整内容；点“编辑”进入编辑区。</div>' : ''}
           ${state.aiOutlineEditing && editingOutline ? `
           <div class="cuoti-ai-outline-editor">
             <div class="cuoti-ai-config-editor-head"><div><b>${editingOutline.id === 'default' ? '编辑：默认大纲' : `编辑：${esc(editingOutline.name)}`}</b><span>修改后点“保存大纲”才会写入配置；这个大纲会和选中的分析标准组合成最终提示词</span></div>${editingOutline.isDefault ? '<span class="cuoti-ai-editing-badge">本场景默认</span>' : ''}</div>
@@ -2532,6 +2557,12 @@ function aiSettingsPageHtml() {
             <textarea class="cuoti-ai-textarea cuoti-ai-outline-text" data-ai-outline-prompt rows="12" spellcheck="false">${esc(editingOutline.prompt || '')}</textarea>
             <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div>
             <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-outline-save>保存大纲</button><button class="cuoti-btn" type="button" data-ai-outline-edit-close>关闭编辑</button></div>
+          </div>
+          ` : ''}
+          ${!state.aiOutlineEditing && state.aiOutlineViewing && viewingOutline ? `
+          <div class="cuoti-ai-outline-viewer">
+            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(viewingOutline.name)}</b><span>下面是完整大纲；需要修改时再点“编辑”</span></div><div class="cuoti-ai-viewer-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-edit="${esc(viewingOutline.id)}">编辑</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-view-close>关闭</button></div></div>
+            <pre>${esc(viewingOutline.prompt || '')}</pre>
           </div>
           ` : ''}
           ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
@@ -2617,6 +2648,7 @@ async function clearAiSettings() {
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiStandardId = body.data.prompts?.standards?.[0]?.id || ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiPromptDirty = false
     applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
     state.taxonomy = null
@@ -3908,8 +3940,10 @@ content.addEventListener('click', event => {
     state.aiStandardId = state.aiPrompts?.scenarioDefaults?.[state.aiPromptTab] || available[0]?.id || ''
     state.aiStandardSearch = ''
     state.aiStandardEditing = false
+    state.aiStandardViewing = false
     state.aiOutlineSearch = ''
     state.aiOutlineEditing = false
+    state.aiOutlineViewing = false
     state.aiOutlineId = ''
     render()
     return
@@ -3928,10 +3962,24 @@ content.addEventListener('click', event => {
     if (picker) setAiScenarioDefault(state.aiPromptTab, picker.value)
     return
   }
+  const standardCard = event.target.closest('[data-ai-standard-view]')
+  if (standardCard && !event.target.closest('button')) {
+    state.aiStandardId = standardCard.dataset.aiStandardView
+    state.aiStandardViewing = true
+    state.aiStandardEditing = false
+    render()
+    return
+  }
   const standardSelect = event.target.closest('[data-ai-standard-select]')
   if (standardSelect) {
     state.aiStandardId = standardSelect.dataset.aiStandardSelect
     state.aiStandardEditing = true
+    state.aiStandardViewing = false
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-standard-view-close]')) {
+    state.aiStandardViewing = false
     render()
     return
   }
@@ -3940,10 +3988,24 @@ content.addEventListener('click', event => {
     render()
     return
   }
+  const outlineCard = event.target.closest('[data-ai-outline-view]')
+  if (outlineCard && !event.target.closest('button')) {
+    state.aiOutlineId = outlineCard.dataset.aiOutlineView
+    state.aiOutlineViewing = true
+    state.aiOutlineEditing = false
+    render()
+    return
+  }
   const outlineEdit = event.target.closest('[data-ai-outline-edit]')
   if (outlineEdit) {
     state.aiOutlineEditing = true
+    state.aiOutlineViewing = false
     state.aiOutlineId = outlineEdit.dataset.aiOutlineEdit
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-outline-view-close]')) {
+    state.aiOutlineViewing = false
     render()
     return
   }
