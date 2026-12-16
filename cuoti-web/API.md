@@ -183,7 +183,7 @@ content-type: application/json
 }
 ```
 
-## 模型设置（页面保存）
+## AI 设置（模型连接与提示词）
 
 ```http
 GET /api/settings/ai
@@ -227,13 +227,46 @@ content-type: application/json
 POST /api/settings/ai/test
 ```
 
-清除页面保存的配置：
+清除页面保存的连接配置：
 
 ```json
 {"clear": true}
 ```
 
-如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
+只清除连接信息，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
+
+`GET /api/settings/ai` 还会返回 `prompts`：包含全局分析标准和所有场景提示词（同时带 `defaultPrompt`，用于恢复默认）。密钥仍然不会返回。
+
+保存提示词（可以同时保存全局标准、场景修改和自定义场景）：
+
+```http
+POST /api/settings/ai/prompts
+content-type: application/json
+
+{
+  "globalStandards": "...",
+  "scenarios": {
+    "intake": {"prompt": "..."},
+    "single_question": {"prompt": "..."},
+    "custom_xxx": {
+      "id": "custom_xxx",
+      "label": "单元讲评",
+      "description": "...",
+      "requiresImages": ["question"],
+      "prompt": "...",
+      "custom": true
+    }
+  }
+}
+```
+
+恢复全部默认提示词（也会删除自定义场景）：
+
+```json
+{"reset": true}
+```
+
+场景提示词支持占位符：`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。
 
 ## 分析模型（多模态）
 
@@ -242,7 +275,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持 5 个场景：单题解析、错因复核、学生画像、学情周报、同类题。图片用角色区分：
+`POST /api/analysis` 支持录入分析、单题解析、错因复核、学生画像、学情周报、同类题，以及后台保存的自定义场景。图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}

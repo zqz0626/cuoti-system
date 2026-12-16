@@ -2269,3 +2269,81 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
   .cuoti-student-create-modal { padding: 20px; }
   .cuoti-student-create-grid { grid-template-columns: 1fr; }
 }
+
+/* AI settings page */
+.cuoti-ai-page { max-width: 1180px; padding-bottom: 24px; }
+.cuoti-ai-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.cuoti-ai-head h1 { margin: 4px 0 8px; font-size: 28px; letter-spacing: -.03em; }
+.cuoti-ai-head p { margin: 0; max-width: 700px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.7; }
+.cuoti-ai-status { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--cuoti-border); background: var(--cuoti-surface); color: var(--cuoti-muted); font-size: 10px; white-space: nowrap; }
+.cuoti-ai-status[data-enabled="true"] { color: var(--cuoti-green); border-color: color-mix(in srgb, var(--cuoti-green) 30%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-green) 7%, var(--cuoti-surface)); }
+.cuoti-ai-card { margin-bottom: 16px; padding: 20px; border: 1px solid var(--cuoti-border); border-radius: 18px; background: var(--cuoti-surface); box-shadow: 0 7px 22px rgba(20, 35, 70, .035); }
+.cuoti-ai-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.cuoti-ai-card-head h2 { margin: 0 0 5px; font-size: 16px; letter-spacing: -.01em; }
+.cuoti-ai-card-head p { margin: 0; color: var(--cuoti-muted); font-size: 10px; line-height: 1.6; }
+.cuoti-ai-source, .cuoti-ai-dirty { color: var(--cuoti-muted); font-size: 10px; white-space: nowrap; padding-top: 3px; }
+.cuoti-ai-dirty:not(:empty) { color: var(--cuoti-amber); }
+.cuoti-ai-connection-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; }
+.cuoti-ai-field { display: flex; flex-direction: column; gap: 6px; color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-ai-field input { width: 100%; height: 38px; padding: 0 11px; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: inherit; font-size: 11px; outline: none; }
+.cuoti-ai-field input:focus { border-color: var(--cuoti-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 9%, transparent); }
+.cuoti-ai-hint { margin: 12px 0 0; color: var(--cuoti-muted); font-size: 10px; line-height: 1.7; }
+.cuoti-ai-hint code, .cuoti-ai-placeholders code { padding: 2px 5px; border-radius: 5px; background: var(--cuoti-surface-2); color: var(--cuoti-accent); font-family: Consolas, monospace; font-size: 9px; }
+.cuoti-ai-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.cuoti-ai-actions .cuoti-btn { height: 36px; border-radius: 9px; font-size: 11px; }
+.cuoti-ai-actions .cuoti-btn.cuoti-primary { padding: 0 16px; }
+.cuoti-ai-clear { margin-left: auto; color: var(--cuoti-muted); }
+.cuoti-ai-prompt-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+.cuoti-ai-prompt-nav { display: flex; flex-direction: column; gap: 4px; padding-right: 14px; border-right: 1px solid var(--cuoti-border); }
+.cuoti-ai-nav-label { margin: 0 0 5px 7px; color: var(--cuoti-muted); font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+.cuoti-ai-tab { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 34px; padding: 0 9px; border: 0; border-radius: 8px; background: transparent; color: var(--cuoti-muted); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.cuoti-ai-tab:hover { background: var(--cuoti-surface-2); color: var(--cuoti-text); }
+.cuoti-ai-tab[data-active="true"] { background: color-mix(in srgb, var(--cuoti-accent) 8%, transparent); color: var(--cuoti-accent); font-weight: 650; }
+.cuoti-ai-tab small { padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent); color: var(--cuoti-accent); font-size: 7px; font-weight: 600; }
+.cuoti-ai-add-tab { display: inline-flex; align-items: center; gap: 5px; height: 34px; margin-top: 5px; padding: 0 9px; border: 1px dashed var(--cuoti-border-strong); border-radius: 8px; background: transparent; color: var(--cuoti-accent); font: inherit; font-size: 10px; cursor: pointer; }
+.cuoti-ai-add-tab:hover { border-color: var(--cuoti-accent); background: color-mix(in srgb, var(--cuoti-accent) 5%, transparent); }
+.cuoti-ai-editor { min-width: 0; }
+.cuoti-ai-block { padding-bottom: 17px; margin-bottom: 17px; border-bottom: 1px solid var(--cuoti-border); }
+.cuoti-ai-block-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+.cuoti-ai-block-head h3 { margin: 0 0 4px; font-size: 12px; }
+.cuoti-ai-block-head h3 small { color: var(--cuoti-accent); font-size: 8px; font-weight: 600; }
+.cuoti-ai-block-head p { margin: 0; color: var(--cuoti-muted); font-size: 10px; line-height: 1.6; }
+.cuoti-ai-mini-btn { height: 27px; padding: 0 9px; border-radius: 7px; font-size: 9px; white-space: nowrap; }
+.cuoti-ai-textarea { display: block; width: 100%; padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: 11px/1.75 Consolas, "Microsoft YaHei", monospace; resize: vertical; outline: none; }
+.cuoti-ai-textarea:focus { border-color: var(--cuoti-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 8%, transparent); }
+.cuoti-ai-global-text { min-height: 210px; }
+.cuoti-ai-scenario-text { min-height: 340px; }
+.cuoti-ai-placeholders { margin-top: 9px; color: var(--cuoti-muted); font-size: 9px; line-height: 2; }
+.cuoti-ai-placeholders b { margin-right: 5px; color: var(--cuoti-text); font-weight: 600; }
+.cuoti-ai-placeholders code { margin: 0 2px; }
+.cuoti-ai-scenario-modal { width: min(620px, calc(100vw - 32px)); padding: 25px; border-radius: 20px; max-height: calc(100vh - 40px); overflow: auto; }
+.cuoti-ai-scenario-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-top: 20px; }
+.cuoti-ai-scenario-field { display: flex; flex-direction: column; gap: 6px; color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-ai-scenario-field:first-child, .cuoti-ai-scenario-field:nth-child(3), .cuoti-ai-scenario-field:last-child { grid-column: 1 / -1; }
+.cuoti-ai-scenario-field em { color: var(--cuoti-red); font-style: normal; font-size: 9px; }
+.cuoti-ai-scenario-field input, .cuoti-ai-scenario-field textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: inherit; font-size: 11px; outline: none; }
+.cuoti-ai-scenario-field input { height: 38px; }
+.cuoti-ai-scenario-field textarea { resize: vertical; font: 11px/1.65 Consolas, "Microsoft YaHei", monospace; }
+.cuoti-ai-scenario-field input:focus, .cuoti-ai-scenario-field textarea:focus { border-color: var(--cuoti-accent); }
+.cuoti-ai-role-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.cuoti-ai-role-options label { display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--cuoti-border); border-radius: 7px; color: var(--cuoti-text); font-size: 9px; cursor: pointer; }
+.cuoti-ai-role-options input { width: 12px; height: 12px; margin: 0; accent-color: var(--cuoti-accent); }
+.cuoti-ai-page .cuoti-error, .cuoti-ai-page .cuoti-settings-success { margin: 11px 0 0; }
+@media (max-width: 900px) {
+  .cuoti-ai-connection-grid { grid-template-columns: 1fr 1fr; }
+  .cuoti-ai-connection-grid .cuoti-ai-field:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .cuoti-ai-head { flex-direction: column; gap: 8px; }
+  .cuoti-ai-card { padding: 15px; border-radius: 15px; }
+  .cuoti-ai-connection-grid { grid-template-columns: 1fr; }
+  .cuoti-ai-connection-grid .cuoti-ai-field:first-child { grid-column: auto; }
+  .cuoti-ai-prompt-layout { grid-template-columns: 1fr; gap: 14px; }
+  .cuoti-ai-prompt-nav { flex-direction: row; flex-wrap: wrap; padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--cuoti-border); }
+  .cuoti-ai-nav-label { flex-basis: 100%; margin-left: 0; }
+  .cuoti-ai-tab { width: auto; }
+  .cuoti-ai-add-tab { margin-top: 0; }
+  .cuoti-ai-scenario-fields { grid-template-columns: 1fr; }
+  .cuoti-ai-scenario-field:first-child, .cuoti-ai-scenario-field:nth-child(3), .cuoti-ai-scenario-field:last-child { grid-column: auto; }
+  .cuoti-ai-actions .cuoti-ai-clear { margin-left: 0; }
+}

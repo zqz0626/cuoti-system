@@ -129,6 +129,12 @@ const state = {
   intakeError: '',
   intakeSaved: null,
   aiSettings: null,
+  aiPrompts: null,
+  aiPromptTab: 'intake',
+  aiPromptDirty: false,
+  aiPromptSaving: false,
+  aiPromptMessage: '',
+  aiPromptError: '',
   aiSettingsLoading: false,
   aiSettingsSaving: false,
   aiSettingsTesting: false,
@@ -1528,6 +1534,8 @@ async function loadAiSettings() {
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
+    state.aiPrompts = JSON.parse(JSON.stringify(body.data.prompts || null))
+    state.aiPromptDirty = false
     state.aiBaseUrl = body.data.baseUrl || ''
     state.aiModel = body.data.model || ''
     state.aiKey = ''
@@ -1539,38 +1547,233 @@ async function loadAiSettings() {
   }
 }
 
+function cloneAiPrompts(value) {
+  return value ? JSON.parse(JSON.stringify(value)) : null
+}
+
+function markAiPromptsDirty() {
+  state.aiPromptDirty = true
+  const label = document.querySelector('[data-ai-dirty]')
+  if (label) label.textContent = '有未保存修改'
+}
+
+function aiPromptPayload() {
+  const scenarios = {}
+  for (const [id, scenario] of Object.entries(state.aiPrompts?.scenarios || {})) {
+    if (scenario.custom) {
+      scenarios[id] = {
+        id,
+        label: scenario.label,
+        description: scenario.description,
+        requiresImages: scenario.requiresImages || [],
+        temperature: scenario.temperature || 0.2,
+        prompt: scenario.prompt,
+        custom: true,
+      }
+    } else {
+      scenarios[id] = { prompt: scenario.prompt }
+    }
+  }
+  return {
+    globalStandards: state.aiPrompts?.globalStandards?.value || '',
+    scenarios,
+  }
+}
+
+async function saveAiPromptSettings(selectTab = '') {
+  if (state.aiPromptSaving || !state.aiPrompts) return
+  state.aiPromptSaving = true
+  state.aiPromptError = ''
+  state.aiPromptMessage = ''
+  render()
+  try {
+    const response = await fetch('/api/settings/ai/prompts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(aiPromptPayload()),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptDirty = false
+    if (selectTab && state.aiPrompts?.scenarios?.[selectTab]) state.aiPromptTab = selectTab
+    state.aiPromptMessage = '提示词已保存，下次分析会使用新设置。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+  } finally {
+    state.aiPromptSaving = false
+    render()
+  }
+}
+
+async function resetAllAiPrompts() {
+  if (state.aiPromptSaving) return
+  if (!window.confirm('会恢复默认分析标准和所有场景提示词，并删除自定义场景。继续吗？')) return
+  state.aiPromptSaving = true
+  state.aiPromptError = ''
+  state.aiPromptMessage = ''
+  render()
+  try {
+    const response = await fetch('/api/settings/ai/prompts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reset: true }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptTab = 'intake'
+    state.aiPromptDirty = false
+    state.aiPromptMessage = '已恢复全部默认提示词。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+  } finally {
+    state.aiPromptSaving = false
+    render()
+  }
+}
+
+function openCustomScenarioModal() {
+  const roles = [['question', '题目/试卷原图'], ['student_answer', '学生作答/草稿'], ['correct_answer', '标准答案/评分标准'], ['score_sheet', '成绩单/得分统计'], ['chart', '统计图/错因图'], ['page', '试卷页面']]
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-scenario-modal"><form data-custom-scenario-form>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">CUSTOM SCENARIO</div><div class="cuoti-modal-title">新增分析场景</div><div class="cuoti-modal-sub">保存后可在“场景提示词”里继续编辑。</div></div><button class="cuoti-close" type="button" data-close-custom-scenario aria-label="关闭">×</button></div>
+    <div class="cuoti-ai-scenario-fields">
+      <label class="cuoti-ai-scenario-field"><span>场景名称 <em>必填</em></span><input name="customLabel" placeholder="例如：单元测试讲评" autofocus></label>
+      <label class="cuoti-ai-scenario-field"><span>一句话说明</span><input name="customDescription" placeholder="这个场景用来做什么"></label>
+      <div class="cuoti-ai-scenario-field"><span>需要的图片</span><div class="cuoti-ai-role-options">${roles.map(([id, label]) => `<label><input type="checkbox" name="customRequires" value="${id}"><span>${label}</span></label>`).join('')}</div></div>
+      <label class="cuoti-ai-scenario-field"><span>提示词模板 <em>必填</em></span><textarea name="customPrompt" rows="9" spellcheck="false" placeholder="场景：自定义分析。&#10;学生年级：{{grade}}&#10;题目：{{question}}&#10;图片清单：{{images}}&#10;&#10;请按以下标准分析并只返回 JSON：..."></textarea></label>
+    </div>
+    <p class="cuoti-ai-hint">支持 {{student}}、{{grade}}、{{question}}、{{answer}}、{{correctAnswer}}、{{note}}、{{data}}、{{images}} 等占位符。</p>
+    <div class="cuoti-student-grade-error" data-custom-scenario-error hidden></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-custom-scenario>取消</button><button class="cuoti-btn cuoti-primary" type="submit">创建并保存</button></div>
+  </form></div></div>`
+}
+
+function closeCustomScenarioModal() {
+  modalRoot.innerHTML = ''
+}
+
+function setCustomScenarioError(message = '') {
+  const box = modalRoot.querySelector('[data-custom-scenario-error]')
+  if (!box) return
+  box.textContent = message
+  box.hidden = !message
+}
+
+async function createCustomScenario(form) {
+  const label = String(form.querySelector('[name="customLabel"]')?.value || '').trim()
+  const description = String(form.querySelector('[name="customDescription"]')?.value || '').trim()
+  const prompt = String(form.querySelector('[name="customPrompt"]')?.value || '').trim()
+  if (!label || !prompt) {
+    setCustomScenarioError('先填场景名称和提示词')
+    return
+  }
+  const requiresImages = Array.from(form.querySelectorAll('[name="customRequires"]:checked')).map(input => input.value)
+  const id = `custom_${Date.now().toString(36)}`
+  state.aiPrompts.scenarios[id] = {
+    id,
+    label,
+    description: description || '自定义分析场景',
+    requiresImages,
+    temperature: 0.2,
+    imageRoles: {},
+    prompt,
+    defaultPrompt: '',
+    customized: true,
+    custom: true,
+  }
+  state.aiPromptTab = id
+  state.aiPromptDirty = true
+  closeCustomScenarioModal()
+  await saveAiPromptSettings(id)
+}
+
+function deleteAiScenario() {
+  const current = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  if (!current?.custom) return
+  if (!window.confirm(`删除自定义场景「${current.label}」吗？`)) return
+  delete state.aiPrompts.scenarios[state.aiPromptTab]
+  state.aiPromptTab = 'intake'
+  state.aiPromptDirty = true
+  saveAiPromptSettings('intake')
+}
+
 function aiSettingsPageHtml() {
-  if (state.aiSettingsLoading) return '<div class="cuoti-loading">正在读取模型设置…</div>'
+  if (state.aiSettingsLoading) return '<div class="cuoti-loading">正在读取 AI 设置…</div>'
   if (state.aiSettingsError && !state.aiSettings) return `<div class="cuoti-error">${esc(state.aiSettingsError)}</div><button class="cuoti-btn" type="button" data-ai-retry>重试</button>`
   const config = state.aiSettings || {}
-  return `<div class="cuoti-settings">
-    <header class="cuoti-intake-head">
-      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>模型设置</h1><p>填写兼容 OpenAI 的多模态模型地址。密钥只保存在服务端，不会回传到手机页面。</p></div>
-      <button class="cuoti-btn" type="button" data-ai-back>返回录入</button>
+  const prompts = state.aiPrompts || config.prompts
+  if (!prompts) return '<div class="cuoti-loading">正在读取提示词设置…</div>'
+  const scenarioList = Object.values(prompts.scenarios || {})
+  if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
+  const current = prompts.scenarios?.[state.aiPromptTab] || scenarioList[0] || { id: '', label: '', description: '', prompt: '', custom: false }
+  const placeholders = ['student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
+  return `<div class="cuoti-settings cuoti-ai-page">
+    <header class="cuoti-ai-head">
+      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准、各场景提示词都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
+      <span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span>
     </header>
-    <div class="cuoti-settings-layout">
-      <section class="cuoti-intake-panel">
-        <div class="cuoti-intake-section-title"><span>01</span><b>连接信息</b><small>${config.enabled ? '已启用' : '未启用'}</small></div>
-        <label class="cuoti-intake-field"><span>API 地址</span><input data-ai-base value="${esc(state.aiBaseUrl)}" placeholder="https://api.openai.com/v1 或兼容地址"></label>
-        <label class="cuoti-intake-field"><span>模型名</span><input data-ai-model value="${esc(state.aiModel)}" placeholder="必须是支持图片输入的模型，例如 gpt-4o"></label>
-        <label class="cuoti-intake-field"><span>API Key</span><input data-ai-key type="password" value="" autocomplete="new-password" placeholder="${config.hasKey ? '已保存，留空不修改' : '填写模型服务商密钥'}"></label>
-        <div class="cuoti-settings-note">当前配置来源：${config.source === 'file' ? '页面保存' : config.source === 'env' ? '服务器环境变量' : '未配置'}</div>
-        ${state.aiSettingsError ? `<div class="cuoti-error">${esc(state.aiSettingsError)}</div>` : ''}
-        ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
-        <div class="cuoti-intake-actions">
-          <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : '保存配置'}</button>
-          <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
-          <button class="cuoti-btn" type="button" data-ai-clear>清除页面配置</button>
+
+    <section class="cuoti-ai-card">
+      <div class="cuoti-ai-card-head">
+        <div><h2>模型连接</h2><p>兼容 OpenAI 的接口，密钥只保存在服务端，不会回传到页面。</p></div>
+        <span class="cuoti-ai-source">${config.source === 'file' ? '页面保存' : config.source === 'env' ? '环境变量' : '未配置'}</span>
+      </div>
+      <div class="cuoti-ai-connection-grid">
+        <label class="cuoti-ai-field"><span>API 地址</span><input data-ai-base value="${esc(state.aiBaseUrl)}" placeholder="https://api.openai.com/v1 或兼容地址"></label>
+        <label class="cuoti-ai-field"><span>模型名</span><input data-ai-model value="${esc(state.aiModel)}" placeholder="支持图片输入的模型，例如 gpt-4o"></label>
+        <label class="cuoti-ai-field"><span>API Key</span><input data-ai-key type="password" value="" autocomplete="new-password" placeholder="${config.hasKey ? '已保存，留空不修改' : '填写模型服务商密钥'}"></label>
+      </div>
+      <div class="cuoti-ai-hint">图片会以 <code>image_url</code> 和文字一起发送，所以模型需要支持视觉输入。连接失败时，录入页仍会使用本地关键词规则。</div>
+      ${state.aiSettingsError ? `<div class="cuoti-error">${esc(state.aiSettingsError)}</div>` : ''}
+      ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
+      <div class="cuoti-ai-actions">
+        <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : '保存连接配置'}</button>
+        <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
+        <button class="cuoti-btn cuoti-ai-clear" type="button" data-ai-clear>清除连接配置</button>
+      </div>
+    </section>
+
+    <section class="cuoti-ai-card cuoti-ai-prompts-card">
+      <div class="cuoti-ai-card-head">
+        <div><h2>提示词与标准</h2><p>左边切换场景，右边修改全局标准和当前场景提示词。修改后点“保存提示词”生效。</p></div>
+        <span class="cuoti-ai-dirty" data-ai-dirty>${state.aiPromptDirty ? '有未保存修改' : ''}</span>
+      </div>
+      <div class="cuoti-ai-prompt-layout">
+        <aside class="cuoti-ai-prompt-nav">
+          <div class="cuoti-ai-nav-label">场景提示词</div>
+          ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span>${scenario.custom ? '<small>自定义</small>' : ''}</button>`).join('')}
+          <button class="cuoti-ai-add-tab" type="button" data-ai-add-scenario>+ 新增场景</button>
+        </aside>
+        <div class="cuoti-ai-editor">
+          <section class="cuoti-ai-block">
+            <div class="cuoti-ai-block-head">
+              <div><h3>全局分析标准</h3><p>所有场景共用。这里放分类标准、证据要求、年级限制、禁止事项等知识性内容。</p></div>
+              <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-global>恢复默认</button>
+            </div>
+            <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(prompts.globalStandards?.value || '')}</textarea>
+          </section>
+          <section class="cuoti-ai-block">
+            <div class="cuoti-ai-block-head">
+              <div><h3>${esc(current.label || '场景提示词')}${current.custom ? ' <small>自定义场景</small>' : ''}</h3><p>${esc(current.description || '')}</p></div>
+              ${current.custom ? '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-delete-scenario>删除场景</button>' : '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>'}
+            </div>
+            <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="15" spellcheck="false">${esc(current.prompt || '')}</textarea>
+            <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。系统会把它们替换成当前题目、图片清单和结构化数据。</div>
+          </section>
+          ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
+          ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
+          <div class="cuoti-ai-actions">
+            <button class="cuoti-btn cuoti-primary" type="button" data-ai-save-prompts${state.aiPromptSaving ? ' disabled' : ''}>${state.aiPromptSaving ? '保存中…' : '保存提示词'}</button>
+            <button class="cuoti-btn" type="button" data-ai-reset-all>恢复全部默认</button>
+          </div>
         </div>
-      </section>
-      <aside class="cuoti-settings-aside">
-        <div class="cuoti-intake-section-title"><span>02</span><b>说明</b></div>
-        <p>图片会作为 <code>image_url</code> 和文字一起发给模型，所以模型必须支持视觉输入。</p>
-        <p>不配置时，录入页使用本地关键词规则，只能得到分类草稿；只上传图片不填文字时必须配置多模态模型。</p>
-        <p>测试连接只发一句短文本，不读取图片；确认地址和密钥可用后再回录入页拍题。</p>
-        <p>页面保存的密钥在服务端配置目录的 <code>ai-settings.json</code>，文件权限尽量限制为仅服务进程可读。</p>
-      </aside>
-    </div>
+      </div>
+    </section>
   </div>`
 }
 
@@ -1634,11 +1837,13 @@ async function clearAiSettings() {
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptDirty = false
     state.aiBaseUrl = body.data.baseUrl || ''
     state.aiModel = body.data.model || ''
     state.aiKey = ''
     state.taxonomy = null
-    state.aiSettingsMessage = body.data.enabled ? '页面配置已清除，但服务器环境变量配置仍然生效。' : '页面配置已清除。'
+    state.aiSettingsMessage = body.data.enabled ? '连接配置已清除，但服务器环境变量配置仍然生效。' : '连接配置已清除。'
   } catch (error) {
     state.aiSettingsError = error.message || String(error)
   }
@@ -1758,7 +1963,7 @@ function intakePageHtml() {
   return `<div class="cuoti-intake">
     <header class="cuoti-intake-head">
       <div class="cuoti-intake-heading"><div class="cuoti-intake-kicker">NEW MISTAKE</div><h1>记录一道错题</h1><p>先保存题目，分类和解析可以以后再补。</p></div>
-      <div class="cuoti-intake-head-actions"><button class="cuoti-btn" type="button" data-ai-settings>AI 分析设置</button><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
+      <div class="cuoti-intake-head-actions"><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
     </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>已保存到错题本</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>查看错题</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
@@ -2016,7 +2221,7 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', settings: '模型设置', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -2373,6 +2578,17 @@ content.addEventListener('input', event => {
   if (event.target.matches('[data-ai-base]')) { state.aiBaseUrl = event.target.value; return }
   if (event.target.matches('[data-ai-model]')) { state.aiModel = event.target.value; return }
   if (event.target.matches('[data-ai-key]')) { state.aiKey = event.target.value; return }
+  if (event.target.matches('[data-ai-global-standards]')) {
+    if (state.aiPrompts?.globalStandards) state.aiPrompts.globalStandards.value = event.target.value
+    markAiPromptsDirty()
+    return
+  }
+  if (event.target.matches('[data-ai-scenario-prompt]')) {
+    const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+    if (scenario) scenario.prompt = event.target.value
+    markAiPromptsDirty()
+    return
+  }
   if (event.target.matches('[data-intake-question]')) { state.intakeQuestion = event.target.value; return }
   if (event.target.matches('[data-intake-my-answer]')) { state.intakeMyAnswer = event.target.value; return }
   if (event.target.matches('[data-intake-correct-answer]')) { state.intakeCorrectAnswer = event.target.value; return }
@@ -2550,6 +2766,29 @@ content.addEventListener('click', event => {
     openNewStudentModal()
     return
   }
+  const aiTab = event.target.closest('[data-ai-prompt-tab]')
+  if (aiTab) {
+    state.aiPromptTab = aiTab.dataset.aiPromptTab
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-reset-global]')) {
+    if (state.aiPrompts?.globalStandards) state.aiPrompts.globalStandards.value = state.aiPrompts.globalStandards.default
+    markAiPromptsDirty()
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-reset-scenario]')) {
+    const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+    if (scenario?.defaultPrompt) scenario.prompt = scenario.defaultPrompt
+    markAiPromptsDirty()
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-save-prompts]')) { saveAiPromptSettings(); return }
+  if (event.target.closest('[data-ai-reset-all]')) { resetAllAiPrompts(); return }
+  if (event.target.closest('[data-ai-add-scenario]')) { openCustomScenarioModal(); return }
+  if (event.target.closest('[data-ai-delete-scenario]')) { deleteAiScenario(); return }
   if (event.target.closest('[data-ai-settings]')) {
     state.view = 'settings'
     state.aiSettingsError = ''
@@ -2706,13 +2945,20 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
+  if (event.target.closest('[data-close-custom-scenario]')) { closeCustomScenarioModal(); return }
   if (event.target.closest('[data-close-new-student]')) { closeNewStudentModal(); return }
   if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-custom-scenario-form]')) { closeCustomScenarioModal(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-new-student-form]')) { closeNewStudentModal(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-student-grade-form]')) { modalRoot.innerHTML = ''; return }
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-custom-scenario-form]')) {
+    event.preventDefault()
+    createCustomScenario(event.target)
+    return
+  }
   if (event.target.matches('[data-new-student-form]')) {
     event.preventDefault()
     createIntakeStudent()

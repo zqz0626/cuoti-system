@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DEFAULT_GLOBAL_STANDARDS, DEFAULT_SCENARIOS, resolvePromptSettings } from './analysis-prompts.js'
 
 function settingsFile() {
   const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
@@ -15,19 +16,38 @@ function envConfig() {
   }
 }
 
-function readFileConfig() {
+function readRawConfig() {
   try {
     const file = settingsFile()
     if (!fs.existsSync(file)) return {}
     const value = JSON.parse(fs.readFileSync(file, 'utf8'))
-    return {
-      baseUrl: String(value.baseUrl || '').trim(),
-      apiKey: String(value.apiKey || '').trim(),
-      model: String(value.model || '').trim(),
-    }
+    return value && typeof value === 'object' ? value : {}
   } catch {
     return {}
   }
+}
+
+function readFileConfig() {
+  const value = readRawConfig()
+  return {
+    baseUrl: String(value.baseUrl || '').trim(),
+    apiKey: String(value.apiKey || '').trim(),
+    model: String(value.model || '').trim(),
+    prompts: value.prompts && typeof value.prompts === 'object' ? value.prompts : null,
+  }
+}
+
+function writeRawConfig(value) {
+  const file = settingsFile()
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), { encoding: 'utf8', mode: 0o600 })
+  fs.renameSync(temp, file)
+  try { fs.chmodSync(file, 0o600) } catch {}
+}
+
+export function promptSettings() {
+  return resolvePromptSettings(readFileConfig().prompts || {})
 }
 
 export function aiConfig() {
@@ -54,6 +74,7 @@ export function publicAiConfig() {
     enabled: value.enabled,
     source: value.source,
     hasKey: value.hasKey,
+    prompts: promptSettings(),
   }
 }
 
@@ -64,9 +85,11 @@ function cleanBaseUrl(value) {
 }
 
 export function saveAiConfig(input) {
+  const currentRaw = readRawConfig()
   if (input && input.clear) {
     const file = settingsFile()
-    if (fs.existsSync(file)) fs.rmSync(file, { force: true })
+    if (currentRaw.prompts && typeof currentRaw.prompts === 'object') writeRawConfig({ prompts: currentRaw.prompts })
+    else if (fs.existsSync(file)) fs.rmSync(file, { force: true })
     return publicAiConfig()
   }
   const current = aiConfig()
@@ -75,12 +98,69 @@ export function saveAiConfig(input) {
   const apiKey = String(input.apiKey || '').trim() || current.apiKey
   if (!model) throw new Error('请填写模型名')
   if (!apiKey) throw new Error('请填写 API Key')
-  const file = settingsFile()
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const temp = `${file}.tmp`
-  fs.writeFileSync(temp, JSON.stringify({ baseUrl, model, apiKey }, null, 2), { encoding: 'utf8', mode: 0o600 })
-  fs.renameSync(temp, file)
-  try { fs.chmodSync(file, 0o600) } catch {}
+  const next = { baseUrl, model, apiKey }
+  if (currentRaw.prompts && typeof currentRaw.prompts === 'object') next.prompts = currentRaw.prompts
+  writeRawConfig(next)
+  return publicAiConfig()
+}
+
+export function saveAiPromptSettings(input = {}) {
+  const current = readRawConfig()
+  if (input.reset) {
+    delete current.prompts
+    writeRawConfig(current)
+    return publicAiConfig()
+  }
+  const initial = resolvePromptSettings({})
+  const globalValue = typeof input.globalStandards === 'string' ? input.globalStandards : initial.globalStandards.value
+  const prompts = {
+    globalStandards: globalValue !== DEFAULT_GLOBAL_STANDARDS ? globalValue : '',
+    scenarios: {},
+    customScenarios: [],
+  }
+  const inputScenarios = input.scenarios && typeof input.scenarios === 'object' ? input.scenarios : {}
+  for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
+    const value = inputScenarios[id]?.prompt
+    if (typeof value === 'string' && value !== definition.defaultPrompt) {
+      prompts.scenarios[id] = { prompt: value }
+    }
+  }
+  const customSource = Array.isArray(input.customScenarios)
+    ? input.customScenarios
+    : Object.values(inputScenarios).filter(item => item && item.custom)
+  const seen = new Set(DEFAULT_SCENARIOS ? Object.keys(DEFAULT_SCENARIOS) : [])
+  for (const item of customSource) {
+    if (!item) continue
+    const id = String(item.id || '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
+    const label = String(item.label || '').trim()
+    const prompt = String(item.prompt || '')
+    if (!id || seen.has(id) || !label || !prompt.trim()) continue
+    seen.add(id)
+    prompts.customScenarios.push({
+      id,
+      label,
+      description: String(item.description || '').trim(),
+      requiresImages: Array.isArray(item.requiresImages)
+        ? item.requiresImages.filter(role => ['question', 'student_answer', 'correct_answer', 'score_sheet', 'chart', 'page'].includes(role))
+        : [],
+      temperature: Math.max(0, Math.min(1, Number(item.temperature) || 0.2)),
+      prompt,
+    })
+  }
+  // Keep only meaningful prompt changes, so loading a default config stays clean.
+  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !prompts.customScenarios.length) {
+    delete current.prompts
+  } else {
+    current.prompts = prompts
+  }
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function resetAiPrompts() {
+  const current = readRawConfig()
+  delete current.prompts
+  writeRawConfig(current)
   return publicAiConfig()
 }
 

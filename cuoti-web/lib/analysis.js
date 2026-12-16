@@ -1,5 +1,5 @@
-import { aiConfig } from './ai-config.js'
-import { buildAnalysisMessages, listScenarios } from './analysis-prompts.js'
+import { aiConfig, promptSettings } from './ai-config.js'
+import { buildAnalysisMessages, listScenarios as listPromptScenarios } from './analysis-prompts.js'
 
 function parseJson(text) {
   const raw = String(text || '').trim()
@@ -10,12 +10,14 @@ function parseJson(text) {
   return JSON.parse(unfenced.slice(start, end + 1))
 }
 
-export { listScenarios }
+export function listScenarios() {
+  return listPromptScenarios(promptSettings())
+}
 
 export async function runAnalysis(input = {}) {
   const config = aiConfig()
   if (!config.enabled) throw new Error('还没有配置分析模型，请先在设置里填写 API 地址、模型和 Key')
-  const built = buildAnalysisMessages(input)
+  const built = buildAnalysisMessages(input, promptSettings())
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 120000)
   let response
