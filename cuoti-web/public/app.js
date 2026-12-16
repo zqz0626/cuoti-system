@@ -2084,20 +2084,23 @@ function renderAiRunModal() {
     <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI · ${esc(run.scenario || '')}</div><div class="cuoti-modal-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-modal-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
       <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
-      <div class="cuoti-ai-run-field"><span>分析标准 <small>会插入到下面提示词的 {{standard}} 位置；模板没有这个占位符时会自动加在最前面</small></span>
-        <div class="cuoti-ai-standard-picker">
-          <div class="cuoti-ai-template-picker-head"><b>分析标准</b><span>${run.standards?.length || 0} 套标准</span></div>
-          <div class="cuoti-ai-standard-grid">${(run.standards || []).map(standard => `<button type="button" class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(standard.name)}</b>${standard.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 110))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span></button>`).join('')}</div>
-        </div>
+      <div class="cuoti-ai-run-workspace">
+        <section class="cuoti-ai-run-pane cuoti-ai-run-standard-pane">
+          <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>像可插拔的技能块，插入到提示词的 {{standard}} 位置</span></div><span>${run.standards?.length || 0} 套</span></div>
+          <div class="cuoti-ai-standard-picker">
+            <div class="cuoti-ai-standard-grid">${(run.standards || []).map(standard => `<button type="button" class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(standard.name)}</b>${standard.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 130))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span></button>`).join('')}</div>
+          </div>
+        </section>
+        <section class="cuoti-ai-run-pane cuoti-ai-run-prompt-pane">
+          <div class="cuoti-ai-run-pane-head"><div><b>提示词</b><span>其他指令和输出格式都可以自己改</span></div><span>${run.templates.length} 个模板</span></div>
+          <div class="cuoti-ai-template-picker">
+            <div class="cuoti-ai-template-picker-head"><b>${esc(run.title || '场景模板')}</b><span>点卡片切换模板</span></div>
+            <div class="cuoti-ai-template-grid">${run.templates.map(template => `<button type="button" class="cuoti-ai-template-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b>${template.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span></button>`).join('')}</div>
+          </div>
+          <label class="cuoti-ai-run-field cuoti-ai-run-prompt-field"><span>最终提示词 ${changed ? '<em class="cuoti-ai-edited">已修改，仅本次使用，不会覆盖原模板</em>' : '<small>可以在当前模板上继续改；默认不会保存修改</small>'}</span><textarea data-ai-run-prompt rows="10" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
+          <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
+        </section>
       </div>
-      <div class="cuoti-ai-run-field"><span>选择提示词模板 <small>每个场景可以保存多个模板，点卡片即可切换</small></span>
-        <div class="cuoti-ai-template-picker">
-          <div class="cuoti-ai-template-picker-head"><b>${esc(run.title || '场景模板')}</b><span>${run.templates.length} 个模板</span></div>
-          <div class="cuoti-ai-template-grid">${run.templates.map(template => `<button type="button" class="cuoti-ai-template-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b>${template.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span></button>`).join('')}</div>
-        </div>
-      </div>
-      <label class="cuoti-ai-run-field"><span>提示词 ${changed ? '<em class="cuoti-ai-edited">已修改，仅本次使用，不会覆盖原模板</em>' : '<small>可以在当前模板上继续改；默认不会保存修改</small>'}</span><textarea data-ai-run-prompt rows="12" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
-      <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
       <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为模板</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="模板名称，例如：期中讲评模板">` : ''}</div>
     </div>
     ${run.error ? `<div class="cuoti-error">${esc(run.error)}</div>` : ''}
@@ -2272,17 +2275,22 @@ function aiSettingsPageHtml() {
           <div class="cuoti-ai-nav-note">模板是在 AI 分析弹窗里保存的；直接修改文本框不会覆盖模板，勾选“保存为模板”才新增模板。</div>
         </aside>
         <div class="cuoti-ai-editor">
-          <section class="cuoti-ai-block">
+          <section class="cuoti-ai-block cuoti-ai-standard-block">
             <div class="cuoti-ai-block-head">
               <div><h3>分析标准</h3><p>这些内容会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；可以保存多套标准，在 AI 弹窗里选择；这里设置的是默认标准。</p></div>
               <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button>
             </div>
-            <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === activeStandardId ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.id !== activeStandardId ? `<button type="button" data-ai-standard-activate="${esc(standard.id)}">设为当前</button>` : ''}${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
-            <div class="cuoti-ai-standard-editor">
+            <div class="cuoti-ai-standard-workspace">
+              <div class="cuoti-ai-standard-side">
+                <div class="cuoti-ai-standard-side-head"><b>标准库</b><span>${standards.length} 套</span></div>
+                <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === activeStandardId ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.id !== activeStandardId ? `<button type="button" data-ai-standard-activate="${esc(standard.id)}">设为当前</button>` : ''}${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
+              </div>
+              <div class="cuoti-ai-standard-editor">
               <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === activeStandardId ? '<span class="cuoti-ai-editing-badge">当前使用</span>' : ''}</div>
               <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
               <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
               <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard && selectedStandard.id !== activeStandardId ? '<button class="cuoti-btn" type="button" data-ai-standard-activate="' + esc(selectedStandard.id) + '">设为当前</button>' : ''}${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}</div>
+              </div>
             </div>
           </section>
           <section class="cuoti-ai-block">
