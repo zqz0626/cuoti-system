@@ -251,18 +251,11 @@ export function saveAiPromptSettings(input = {}) {
   }
   const inputScenarios = input.scenarios && typeof input.scenarios === 'object' ? input.scenarios : {}
   for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
-    const rawScenario = current.prompts?.scenarios && typeof current.prompts.scenarios[id] === 'object'
-      ? current.prompts.scenarios[id]
-      : {}
     const inputScenario = inputScenarios[id] && typeof inputScenarios[id] === 'object' ? inputScenarios[id] : {}
-    const next = {}
     const value = inputScenario.prompt
-    if (typeof value === 'string') {
-      if (value !== definition.defaultPrompt) next.prompt = value
-    } else if (typeof rawScenario.prompt === 'string') {
-      next.prompt = rawScenario.prompt
+    if (typeof value === 'string' && value !== definition.defaultPrompt) {
+      throw new Error('默认提示词大纲不能修改，请新建自定义大纲')
     }
-    if (Object.keys(next).length) prompts.scenarios[id] = next
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
   const hasStandards = prompts.standards.length || prompts.globalStandards || Object.keys(existingScenarioDefaults).length || prompts.deletedDefaults.length
@@ -278,6 +271,10 @@ export function saveAiPromptSettings(input = {}) {
 export function saveAiPromptStandard(input = {}) {
   const current = readRawConfig()
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  const requestedId = String(input.id || '').trim()
+  if (requestedId && DEFAULT_STANDARDS.some(item => item.id === requestedId)) {
+    throw new Error('默认标准不能修改或删除，请新建自定义标准')
+  }
   const deleteId = input.delete ? String(input.id || '').trim() : ''
   if (deleteId) {
     if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) throw new Error('内置默认标准不能删除')
@@ -384,6 +381,7 @@ export function saveAiPromptTemplate(input = {}) {
   current.prompts.templates = current.prompts.templates && typeof current.prompts.templates === 'object' ? current.prompts.templates : {}
   const list = Array.isArray(current.prompts.templates[scenario]) ? current.prompts.templates[scenario] : []
   const id = String(input.id || '').trim()
+  if (id === 'default') throw new Error('默认提示词大纲不能修改，请新建自定义大纲')
   if (id) {
     const existing = list.find(item => item && item.id === id)
     if (!existing) throw new Error('找不到这个模板')
@@ -401,6 +399,7 @@ export function deleteAiPromptTemplate(input = {}) {
   const current = readRawConfig()
   const scenario = String(input.scenario || '').trim()
   const id = String(input.id || '').trim()
+  if (id === 'default') throw new Error('默认提示词大纲不能删除')
   if (!current.prompts?.templates?.[scenario] || !id) return publicAiConfig()
   const list = current.prompts.templates[scenario].filter(item => item && item.id !== id)
   if (list.length) current.prompts.templates[scenario] = list

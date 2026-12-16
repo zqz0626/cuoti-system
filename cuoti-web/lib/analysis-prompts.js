@@ -288,19 +288,15 @@ function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates, includeDefa
 export function resolvePromptSettings(raw = {}) {
   const builtinIds = new Set(DEFAULT_STANDARDS.map(item => item.id))
   const rawStandards = Array.isArray(raw.standards) ? raw.standards : []
-  const standards = DEFAULT_STANDARDS.map(definition => {
-    const override = rawStandards.find(item => item && item.id === definition.id)
-    const value = override && String(override.value || '').trim() ? String(override.value) : definition.value
-    return {
-      id: definition.id,
-      scenario: definition.scenario,
-      name: String(override?.name || '').trim() || definition.name,
-      value,
-      default: definition.value,
-      customized: value !== definition.value,
-      isDefault: true,
-    }
-  })
+  const standards = DEFAULT_STANDARDS.map(definition => ({
+    id: definition.id,
+    scenario: definition.scenario,
+    name: definition.name,
+    value: definition.value,
+    default: definition.value,
+    customized: false,
+    isDefault: true,
+  }))
   const seenStandards = new Set(builtinIds)
   for (const item of rawStandards) {
     if (!item || !String(item.name || '').trim() || !String(item.value || '').trim()) continue
@@ -343,7 +339,7 @@ export function resolvePromptSettings(raw = {}) {
   for (const id of SCENARIO_IDS) {
     const definition = DEFAULT_SCENARIOS[id]
     const override = raw.scenarios && typeof raw.scenarios[id] === 'object' ? raw.scenarios[id] : {}
-    const prompt = typeof override.prompt === 'string' ? override.prompt : definition.defaultPrompt
+    const prompt = definition.defaultPrompt
     const templates = normalizeTemplates(id, prompt, raw.templates)
     scenarios[id] = {
       id,
@@ -354,7 +350,7 @@ export function resolvePromptSettings(raw = {}) {
       imageRoles: IMAGE_ROLES,
       prompt,
       defaultPrompt: definition.defaultPrompt,
-      customized: prompt !== definition.defaultPrompt,
+      customized: false,
       templates,
     }
   }

@@ -269,21 +269,7 @@ content-type: application/json
 
 `GET /api/settings/ai` 还会返回 `prompts`：包含四套内置分析标准（录入分析、错题分析、学生画像、生成报告）、`scenarioDefaults`（每个场景的默认标准）、四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
 
-保存四种场景的默认提示词：
-
-```http
-POST /api/settings/ai/prompts
-content-type: application/json
-
-{
-  "scenarios": {
-    "intake": {"prompt": "..."},
-    "single_question": {"prompt": "..."},
-    "student_profile": {"prompt": "..."},
-    "report": {"prompt": "..."}
-  }
-}
-```
+默认提示词大纲是只读的，不能通过 `/api/settings/ai/prompts` 修改；如果传入了与内置默认内容不同的 `scenarios[].prompt`，接口会拒绝。需要改动时请在对应场景下新建自定义大纲（使用 `/api/settings/ai/templates`）。
 
 恢复全部默认提示词（也会删除已保存的分析标准和模板）：
 
@@ -293,24 +279,18 @@ content-type: application/json
 
 场景提示词支持占位符：`{{standard}}`、`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。`{{standard}}` 会被替换成选中的分析标准（类似提示词里的技能块）；如果模板没有这个占位符，分析标准会自动加在提示词最前面。
 
-保存一套分析标准（`id` 省略表示在当前场景新建自定义标准；内置标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`）：
+保存自定义分析标准（`id` 省略表示在当前场景新建；`id` 表示修改已有自定义标准。内置默认标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`，不能修改或删除）：
 
 ```http
 POST /api/settings/ai/standards
 content-type: application/json
 
 {
-  "id": "std_question",
+  "id": "std_xxx",
   "scenario": "single_question",
   "name": "严格标准",
   "value": "分类标准、证据要求、年级限制……"
 }
-```
-
-恢复某个内置标准为默认内容：
-
-```json
-{"id":"std_question","reset":true,"value":"..."}
 ```
 
 给某个场景设置默认分析标准：
@@ -332,7 +312,7 @@ POST /api/settings/ai/scenario-default
 POST /api/settings/ai/standards/restore-defaults
 ```
 
-保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有模板）：
+保存一个自定义提示词大纲（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有自定义大纲；默认大纲的 `id` 为 `default`，不能修改）：
 
 ```http
 POST /api/settings/ai/templates
@@ -350,13 +330,6 @@ content-type: application/json
 
 ```json
 {"scenario":"report","id":"tpl_xxx","delete":true}
-```
-
-恢复当前场景的默认提示词大纲（自定义大纲保留）：
-
-```http
-POST /api/settings/ai/outlines/default/restore
-{"scenario":"report"}
 ```
 
 ## 分析模型（多模态）

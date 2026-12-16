@@ -1693,14 +1693,17 @@ async function deleteAiPromptTemplate(templateId) {
 
 function openAiStandardModal(scenarioId = state.aiPromptTab) {
   const scenario = state.aiPrompts?.scenarios?.[scenarioId]
+  const defaultStandard = (state.aiPrompts?.standards || []).find(standard => standard.isDefault && standard.scenario === scenarioId)
+  const prefillName = defaultStandard ? `${defaultStandard.name} 副本` : ''
+  const prefillValue = defaultStandard?.value || ''
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-standard-form data-scenario="${esc(scenarioId)}">
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STANDARD</div><div class="cuoti-modal-title">新增分析标准</div><div class="cuoti-modal-sub">${esc(scenario?.label || '场景')} · 保存后归属于当前场景</div></div><button class="cuoti-close" type="button" data-close-ai-standard aria-label="关闭">×</button></div>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STANDARD</div><div class="cuoti-modal-title">新增分析标准</div><div class="cuoti-modal-sub">${esc(scenario?.label || '场景')} · 已带入默认标准内容，修改后保存为新的自定义标准</div></div><button class="cuoti-close" type="button" data-close-ai-standard aria-label="关闭">×</button></div>
     <div class="cuoti-ai-template-fields">
-      <label class="cuoti-ai-template-field"><span>标准名称 <em>必填</em></span><input data-ai-standard-new-name placeholder="例如：严格标准 / 快速标准"></label>
-      <label class="cuoti-ai-template-field"><span>标准内容 <em>必填</em></span><textarea data-ai-standard-new-value rows="14" spellcheck="false" placeholder="写分类标准、证据要求、年级限制、禁止事项等。"></textarea></label>
+      <label class="cuoti-ai-template-field"><span>标准名称 <em>必填</em></span><input data-ai-standard-new-name value="${esc(prefillName)}" placeholder="例如：严格标准 / 快速标准"></label>
+      <label class="cuoti-ai-template-field"><span>标准内容 <em>必填</em></span><textarea data-ai-standard-new-value rows="14" spellcheck="false" placeholder="写分类标准、证据要求、年级限制、禁止事项等。">${esc(prefillValue)}</textarea></label>
     </div>
     <div class="cuoti-student-grade-error" data-ai-standard-error hidden></div>
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-standard>取消</button><button class="cuoti-btn cuoti-primary" type="submit">保存并设为当前</button></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-standard>取消</button><button class="cuoti-btn cuoti-primary" type="submit">保存自定义标准</button></div>
   </form></div></div>`
   requestAnimationFrame(() => modalRoot.querySelector('[data-ai-standard-new-name]')?.focus())
 }
@@ -1887,7 +1890,10 @@ async function saveAiOutlineInline() {
   const outline = settingsEditingOutline()
   if (!outline) return
   if (outline.id === 'default') {
-    await saveAiPromptSettings()
+    state.aiPromptError = '默认提示词大纲不能修改，请新增大纲。'
+    state.aiPromptMessage = ''
+    state.aiOutlineEditing = false
+    render()
     return
   }
   if (!String(outline.name || '').trim() || !String(outline.prompt || '').trim()) {
@@ -1998,14 +2004,17 @@ function openAiTemplateEditor(scenarioId, templateId = '') {
   if (!scenario) return
   const template = templateId ? scenario.templates?.find(item => item.id === templateId) : null
   const editing = Boolean(template)
+  const defaultOutline = scenario.templates?.find(item => item.isDefault)
+  const prefillName = !editing && defaultOutline ? `${defaultOutline.name} 副本` : ''
+  const prefillPrompt = !editing && defaultOutline ? defaultOutline.prompt : ''
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-template-form data-scenario="${esc(scenarioId)}" data-id="${esc(template?.id || '')}">
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT OUTLINE' : 'NEW OUTLINE'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词大纲' : '新增提示词大纲'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · 保存后在 AI 弹窗的大纲卡片里可以选择</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT OUTLINE' : 'NEW OUTLINE'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词大纲' : '新增提示词大纲'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · ${editing ? '保存后在 AI 弹窗的大纲卡片里可以选择' : '已带入默认大纲内容，修改后保存为新的自定义大纲'}</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
     <div class="cuoti-ai-template-fields">
-      <label class="cuoti-ai-template-field"><span>大纲名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || '')}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
-      <label class="cuoti-ai-template-field"><span>提示词 <em>必填</em></span><textarea data-ai-template-prompt rows="12" spellcheck="false" placeholder="在这里写这套提示词，可以使用 {{standard}}、{{grade}}、{{question}}、{{data}} 等占位符。">${esc(template?.prompt || '')}</textarea></label>
+      <label class="cuoti-ai-template-field"><span>大纲名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || prefillName)}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
+      <label class="cuoti-ai-template-field"><span>提示词 <em>必填</em></span><textarea data-ai-template-prompt rows="12" spellcheck="false" placeholder="在这里写这套提示词，可以使用 {{standard}}、{{grade}}、{{question}}、{{data}} 等占位符。">${esc(template?.prompt || prefillPrompt)}</textarea></label>
     </div>
     <div class="cuoti-student-grade-error" data-ai-template-error hidden></div>
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存大纲'}</button></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存自定义大纲'}</button></div>
   </form></div></div>`
   requestAnimationFrame(() => modalRoot.querySelector('[data-ai-template-name]')?.focus())
 }
@@ -2460,8 +2469,6 @@ function aiSettingsPageHtml() {
   const standards = Array.isArray(prompts.standards) ? prompts.standards : []
   const scenarioDefaults = prompts.scenarioDefaults || {}
   const scenarioStandards = standards.filter(standard => standard.scenario === current.id || standard.scenario === 'all')
-  const canRestoreStandards = standards.some(standard => standard.isDefault && standard.customized)
-  const canRestoreOutline = Boolean(current.customized)
   const currentDefaultStandardId = scenarioDefaults[current.id] || scenarioStandards[0]?.id || ''
   if (!scenarioStandards.some(standard => standard.id === state.aiStandardId)) {
     state.aiStandardId = currentDefaultStandardId
@@ -2522,22 +2529,22 @@ function aiSettingsPageHtml() {
         <section class="cuoti-ai-settings-col cuoti-ai-standard-col">
           <div class="cuoti-ai-block-head">
             <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；在下方单独设置本场景默认标准。</p></div>
-            <div class="cuoti-ai-standard-head-actions">${canRestoreStandards ? '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-restore-standards>恢复默认标准</button>' : ''}<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button></div>
+            <div class="cuoti-ai-standard-head-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button></div>
           </div>
           ${scenarioStandards.length > 1 ? `<div class="cuoti-ai-scenario-default"><span>本场景默认分析标准</span><div class="cuoti-ai-scenario-default-pick"><select data-ai-scenario-default-pick>${scenarioStandards.map(standard => `<option value="${esc(standard.id)}"${currentDefaultStandardId === standard.id ? ' selected' : ''}>${esc(standard.name)}</option>`).join('')}</select><button type="button" data-ai-scenario-default-apply>设为默认</button></div></div>` : ''}
           ${scenarioStandards.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-standard-search value="${esc(state.aiStandardSearch)}" placeholder="搜索标准名称 / 内容" aria-label="搜索分析标准"></div>` : ''}
-          <div class="cuoti-ai-standard-list">${visibleStandards.map(standard => `<article class="cuoti-ai-standard-card" data-ai-standard-view="${esc(standard.id)}" data-selected="${(state.aiStandardEditing || state.aiStandardViewing) && standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === currentDefaultStandardId ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${scenarioStandards.length ? '没有匹配的分析标准' : '本场景标准池为空，可以点“+ 新增标准”或“恢复默认标准”'}</div>` : ''}</div>
+          <div class="cuoti-ai-standard-list">${visibleStandards.map(standard => `<article class="cuoti-ai-standard-card" data-ai-standard-view="${esc(standard.id)}" data-selected="${(state.aiStandardEditing || state.aiStandardViewing) && standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === currentDefaultStandardId ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions">${standard.isDefault ? '' : `<button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${scenarioStandards.length ? '没有匹配的分析标准' : '本场景标准池为空，可以点“+ 新增标准”'}</div>` : ''}</div>
           ${state.aiStandardEditing && selectedStandard ? `
           <div class="cuoti-ai-standard-editor">
             <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === currentDefaultStandardId ? '<span class="cuoti-ai-editing-badge">本场景默认</span>' : ''}</div>
             <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
             <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
-            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard?.isDefault && selectedStandard?.customized ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}<button class="cuoti-btn" type="button" data-ai-standard-edit-close>关闭编辑</button></div>
+            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button><button class="cuoti-btn" type="button" data-ai-standard-edit-close>关闭编辑</button></div>
           </div>
           ` : ''}
           ${!state.aiStandardEditing && state.aiStandardViewing && selectedStandard ? `
           <div class="cuoti-ai-standard-viewer">
-            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(selectedStandard.name)}</b><span>下面是完整内容；需要修改时再点“编辑”</span></div><div class="cuoti-ai-viewer-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-select="${esc(selectedStandard.id)}">编辑</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-view-close>关闭</button></div></div>
+            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(selectedStandard.name)}</b><span>${selectedStandard.isDefault ? '默认标准只读，不可修改；需要改内容请“新增标准”，系统会带入默认内容' : '下面是完整内容；需要修改时再点“编辑”'}</span></div><div class="cuoti-ai-viewer-actions">${selectedStandard.isDefault ? '' : `<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-select="${esc(selectedStandard.id)}">编辑</button>`}<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-standard-view-close>关闭</button></div></div>
             <pre>${esc(selectedStandard.value || '')}</pre>
           </div>
           ` : ''}
@@ -2545,10 +2552,10 @@ function aiSettingsPageHtml() {
         <section class="cuoti-ai-settings-col cuoti-ai-outline-col">
           <div class="cuoti-ai-block-head">
             <div><h3>提示词大纲</h3><p>同一个场景可以保存多套大纲；点“编辑”才展开编辑区，和左边的分析标准一样使用。</p></div>
-            <div class="cuoti-ai-standard-head-actions">${canRestoreOutline ? '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-restore-default-outline>恢复默认大纲</button>' : ''}<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增大纲</button></div>
+            <div class="cuoti-ai-standard-head-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增大纲</button></div>
           </div>
           ${outlines.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-outline-search value="${esc(state.aiOutlineSearch)}" placeholder="搜索大纲名称 / 内容" aria-label="搜索提示词大纲"></div>` : ''}
-          <div class="cuoti-ai-standard-list">${visibleOutlines.map(outline => `<article class="cuoti-ai-standard-card" data-ai-outline-view="${esc(outline.id)}" data-selected="${(state.aiOutlineEditing || state.aiOutlineViewing) && outline.id === state.aiOutlineId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(outline.name)}</b>${outline.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(outline.prompt, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-outline-edit="${esc(outline.id)}">编辑</button>${outline.id === 'default' ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-outline-delete="${esc(outline.id)}">删除</button>`}</div></article>`).join('')}${!visibleOutlines.length ? `<div class="cuoti-ai-standard-empty">${outlines.length ? '没有匹配的提示词大纲' : '本场景大纲池为空，可以点“+ 新增大纲”或“恢复默认大纲”'}</div>` : ''}</div>
+          <div class="cuoti-ai-standard-list">${visibleOutlines.map(outline => `<article class="cuoti-ai-standard-card" data-ai-outline-view="${esc(outline.id)}" data-selected="${(state.aiOutlineEditing || state.aiOutlineViewing) && outline.id === state.aiOutlineId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(outline.name)}</b>${outline.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(outline.prompt, 100))}</p><div class="cuoti-ai-standard-actions">${outline.id === 'default' ? '' : `<button type="button" data-ai-outline-edit="${esc(outline.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-outline-delete="${esc(outline.id)}">删除</button>`}</div></article>`).join('')}${!visibleOutlines.length ? `<div class="cuoti-ai-standard-empty">${outlines.length ? '没有匹配的提示词大纲' : '本场景大纲池为空，可以点“+ 新增大纲”'}</div>` : ''}</div>
           ${state.aiOutlineEditing && editingOutline ? `
           <div class="cuoti-ai-outline-editor">
             <div class="cuoti-ai-config-editor-head"><div><b>${editingOutline.id === 'default' ? '编辑：默认大纲' : `编辑：${esc(editingOutline.name)}`}</b><span>修改后点“保存大纲”才会写入配置；这个大纲会和选中的分析标准组合成最终提示词</span></div>${editingOutline.isDefault ? '<span class="cuoti-ai-editing-badge">本场景默认</span>' : ''}</div>
@@ -2560,7 +2567,7 @@ function aiSettingsPageHtml() {
           ` : ''}
           ${!state.aiOutlineEditing && state.aiOutlineViewing && viewingOutline ? `
           <div class="cuoti-ai-outline-viewer">
-            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(viewingOutline.name)}</b><span>下面是完整大纲；需要修改时再点“编辑”</span></div><div class="cuoti-ai-viewer-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-edit="${esc(viewingOutline.id)}">编辑</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-view-close>关闭</button></div></div>
+            <div class="cuoti-ai-config-editor-head"><div><b>查看：${esc(viewingOutline.name)}</b><span>${viewingOutline.id === 'default' ? '默认大纲只读，不可修改；需要改内容请“新增大纲”，系统会带入默认内容' : '下面是完整大纲；需要修改时再点“编辑”'}</span></div><div class="cuoti-ai-viewer-actions">${viewingOutline.id === 'default' ? '' : `<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-edit="${esc(viewingOutline.id)}">编辑</button>`}<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-outline-view-close>关闭</button></div></div>
             <pre>${esc(viewingOutline.prompt || '')}</pre>
           </div>
           ` : ''}
