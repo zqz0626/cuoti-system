@@ -588,7 +588,7 @@ function studentAnalysisHtml(student) {
 
   const aiResult = state.studentAiResults?.[student.name]
   return `<div class="cuoti-profile-analysis">
-    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>可选用已保存模板，也可以现编提示词</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
+    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>可选用已保存模板，也可以直接修改提示词</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
     ${aiResult ? aiStudentResultHtml(aiResult) : ''}
     <div class="cuoti-analysis-hero">
       <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
@@ -1802,7 +1802,7 @@ function reportPageHtml() {
         <div class="cuoti-report-generate"><div><b>已选 ${selectedCount} 道</b><span>${selectedCount ? '将用这些错题生成报告' : '先勾选至少一道错题'}</span></div><button class="cuoti-btn cuoti-primary" type="button" data-report-generate${selectedCount ? '' : ' disabled'}>用 AI 生成报告</button></div>
       </section>
       <section class="cuoti-report-preview">
-        ${state.reportResult ? reportResultHtml(state.reportResult.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以现编；现编默认不保存。</p></div>`}
+        ${state.reportResult ? reportResultHtml(state.reportResult.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以直接修改提示词。</p></div>`}
         ${state.reportResult ? `<div class="cuoti-report-result-meta">基于 ${state.reportResult.count} 道错题 · ${esc(state.reportResult.start || '')}${state.reportResult.end ? ` 至 ${esc(state.reportResult.end)}` : ''}</div>` : ''}
       </section>
     </div>
@@ -1810,7 +1810,7 @@ function reportPageHtml() {
 }
 
 function aiRunTemplateOptions(run) {
-  return `${run.templates.map(template => `<option value="${esc(template.id)}"${template.id === run.templateId ? ' selected' : ''}>${esc(template.name)}</option>`).join('')}<option value="__custom"${run.templateId === '__custom' ? ' selected' : ''}>现编造（默认不保存）</option>`
+  return `${run.templates.map(template => `<option value="${esc(template.id)}"${template.id === run.templateId ? ' selected' : ''}>${esc(template.name)}</option>`).join('')}`
 }
 
 function renderAiRunModal() {
@@ -1961,7 +1961,7 @@ function aiSettingsPageHtml() {
         <aside class="cuoti-ai-prompt-nav">
           <div class="cuoti-ai-nav-label">场景提示词</div>
           ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span></button>`).join('')}
-          <div class="cuoti-ai-nav-note">模板是在 AI 分析弹窗里选择或现编的；现编内容默认不保存，勾选“保存为模板”才保存。</div>
+          <div class="cuoti-ai-nav-note">模板是在 AI 分析弹窗里保存的；直接修改文本框不会覆盖模板，勾选“保存为模板”才新增模板。</div>
         </aside>
         <div class="cuoti-ai-editor">
           <section class="cuoti-ai-block">
@@ -3526,7 +3526,7 @@ modalRoot.addEventListener('change', event => {
     const run = state.aiRun
     if (!run) return
     run.templateId = event.target.value
-    run.prompt = event.target.value === '__custom' ? '' : (run.templates.find(template => template.id === event.target.value)?.prompt || '')
+    run.prompt = run.templates.find(template => template.id === event.target.value)?.prompt || run.prompt
     renderAiRunModal()
     return
   }
