@@ -85,7 +85,7 @@ export async function syncFromFiles() {
         _id: detail.relPath,
         relPath: detail.relPath,
         student: student.name,
-        grade: student.grade || '',
+        grade: detail.meta?.grade || student.grade || '',
         topicId: card.topicId || '',
         topic: card.topic || '未分类',
         point: card.point || '',
@@ -162,7 +162,9 @@ export async function buildMongoDashboard() {
   const byStudent = students.map(student => {
     const cards = cardDocs.filter(card => card.student === student.name).map(card => ({
       student: card.student,
-      studentGrade: card.grade || student.grade || '',
+      grade: card.grade || card.meta?.grade || student.grade || '',
+      studentGrade: card.grade || card.meta?.grade || student.grade || '',
+      currentGrade: student.grade || '',
       group: student.group || '',
       date: card.date || '',
       ts: dateMs(card.date),
@@ -288,6 +290,20 @@ export async function mongoAddStudent(input) {
   }
   const result = await db.collection('students').insertOne(student)
   return { ...student, _id: undefined, id: String(result.insertedId) }
+}
+
+export async function mongoUpdateStudent(input) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const name = String(input.name || '').trim()
+  const grade = String(input.grade || '').trim()
+  if (!name || !grade) throw new Error('缺少学生姓名或新年级')
+  const student = await db.collection('students').findOne({ name })
+  if (!student) throw new Error('找不到这个学生')
+  await db.collection('students').updateOne(
+    { _id: student._id },
+    { $set: { grade, updatedAt: new Date() } },
+  )
+  return { name, grade }
 }
 
 export async function mongoSaveCard(payload) {

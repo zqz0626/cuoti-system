@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -368,6 +368,15 @@ const server = http.createServer(async (req, res) => {
       const payload = await readBody(req)
       const data = mongoEnabled() ? await mongoAddStudent(payload) : addStudent(payload)
       json(res, 200, { ok: true, data })
+      return
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/student') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '修改当前年级需要 MongoDB' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await mongoUpdateStudent(payload) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/settings/ai') {

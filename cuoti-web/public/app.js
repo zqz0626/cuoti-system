@@ -335,7 +335,12 @@ function allCards() {
   const list = []
   for (const student of state.data?.students || []) {
     for (const card of student.cards || []) {
-      list.push({ ...card, studentName: student.name, grade: student.grade })
+      list.push({
+        ...card,
+        studentName: student.name,
+        grade: card.grade || card.studentGrade || card.meta?.grade || student.grade,
+        currentGrade: student.grade,
+      })
     }
   }
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.topic.localeCompare(b.topic, 'zh-CN'))
@@ -432,7 +437,7 @@ function searchMatches(query) {
   for (const student of state.data.students) {
     const studentText = [student.name, student.grade, student.group].join(' ').toLowerCase()
     for (const card of student.cards || []) {
-      const cardText = [student.name, student.grade, student.group, card.date, card.topic, card.point, card.cause, card.source, card.difficulty, card.status, ...(card.tags || [])].join(' ').toLowerCase()
+      const cardText = [student.name, student.grade, card.grade, student.group, card.date, card.topic, card.point, card.cause, card.source, card.difficulty, card.status, ...(card.tags || [])].join(' ').toLowerCase()
       if (studentText.includes(q) || cardText.includes(q)) matches.push({ student, card })
     }
   }
@@ -612,7 +617,8 @@ function studentDetailHtml(student) {
       <div class="cuoti-avatar cuoti-avatar-large" data-tone="${nameTone(student.name)}">${esc(student.name.slice(0, 1))}</div>
       <div class="cuoti-profile-main">
         <h2>${esc(student.name)}</h2>
-        <p>${esc([student.grade, student.group].filter(Boolean).join(' · ') || '未分组')} · 最近 ${esc(student.lastDate ? student.lastDate.slice(5) : '—')}</p>
+        <p>当前年级 ${esc(student.grade || '未设置')}${student.group ? ` · ${esc(student.group)}` : ''} · 最近 ${esc(student.lastDate ? student.lastDate.slice(5) : '—')}</p>
+        <button class="cuoti-btn cuoti-profile-grade-btn" type="button" data-edit-student-grade="${esc(student.name)}">改当前年级</button>
       </div>
       <div class="cuoti-profile-stats">
         <div><b>${fmt(student.count)}</b><span>错题</span></div>
@@ -641,7 +647,7 @@ function cardMetaTable(meta) {
   const cause = [meta.cause, meta.cause_2].filter(Boolean).join(' / ')
   return `<table class="cuoti-card-meta-table">
     <tbody>
-      <tr><th>学生</th><td>${cell(meta.student)}</td><th>年级</th><td>${cell(meta.grade)}</td></tr>
+      <tr><th>学生</th><td>${cell(meta.student)}</td><th>错题年级</th><td>${cell(meta.grade)}</td></tr>
       <tr><th>专题</th><td>${cell(meta.topic)}</td><th>知识点</th><td>${cell(meta.point)}</td></tr>
       <tr><th>错因</th><td>${cell(cause)}</td><th>难度</th><td>${cell(meta.difficulty)}</td></tr>
       <tr><th>复习</th><td>${fmt(Number(meta.review_count) || 0)} 次</td><th>状态</th><td>${cell(meta.status)}</td></tr>
@@ -2157,6 +2163,44 @@ async function openCard(path, options = {}) {
   }
 }
 
+function openStudentGradeEditor(name) {
+  const student = state.data?.students.find(item => item.name === name)
+  if (!student) return
+  const grades = state.taxonomy?.grades || ['七上', '七下', '八上', '八下', '九上', '九下']
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-student-grade-modal"><form data-student-grade-form data-name="${esc(student.name)}">
+    <div class="cuoti-student-grade-head"><div><div class="cuoti-modal-title">修改当前年级</div><div class="cuoti-modal-sub">${esc(student.name)}</div></div><button class="cuoti-close" type="button" data-close-student-grade aria-label="关闭">×</button></div>
+    <p class="cuoti-student-grade-note">只改学生现在的年级。以前错题的年级不会变，它们仍按当时出错时的年级统计。</p>
+    <label class="cuoti-student-grade-field">当前年级<select data-student-grade-value>${grades.map(grade => `<option value="${esc(grade)}"${grade === student.grade ? ' selected' : ''}>${esc(grade)}</option>`).join('')}</select></label>
+    <div class="cuoti-student-grade-error" data-student-grade-error hidden></div>
+    <div class="cuoti-student-grade-actions"><button class="cuoti-btn cuoti-primary" type="submit">保存</button><button class="cuoti-btn" type="button" data-close-student-grade>取消</button></div>
+  </form></div></div>`
+}
+
+async function saveStudentGrade(form) {
+  const name = form.dataset.name
+  const grade = form.querySelector('[data-student-grade-value]')?.value || ''
+  const errorBox = form.querySelector('[data-student-grade-error]')
+  const button = form.querySelector('button[type="submit"]')
+  button.disabled = true
+  errorBox.hidden = true
+  try {
+    const response = await fetch('/api/student', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, grade }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    modalRoot.innerHTML = ''
+    state.selectedStudent = name
+    await loadDashboard()
+  } catch (error) {
+    errorBox.textContent = error.message || String(error)
+    errorBox.hidden = false
+    button.disabled = false
+  }
+}
+
 function openCardEditor() {
   const data = state.currentCard
   if (!data) return
@@ -2437,6 +2481,11 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const gradeButton = event.target.closest('[data-edit-student-grade]')
+  if (gradeButton) {
+    openStudentGradeEditor(gradeButton.dataset.editStudentGrade)
+    return
+  }
   if (event.target.closest('[data-review-toggle]')) {
     event.preventDefault()
     event.stopPropagation()
@@ -2636,9 +2685,16 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
+  if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-student-grade-form]')) { modalRoot.innerHTML = ''; return }
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-student-grade-form]')) {
+    event.preventDefault()
+    saveStudentGrade(event.target)
+    return
+  }
   if (!event.target.matches('[data-card-edit-form]')) return
   event.preventDefault()
   saveCardEdit(event.target)

@@ -169,7 +169,19 @@ content-type: application/json
 }
 ```
 
-`name` 和 `grade` 必填；`className`、`group` 可选。会创建学生目录，并写回 `~/.cuoti-system/config.json`。
+`name` 和 `grade` 必填；`className`、`group` 可选。直接写入 Mongo，不改历史错题的年级。
+
+修改学生当前年级（不改历史错题的年级）：
+
+```http
+PATCH /api/student
+content-type: application/json
+
+{
+  "name": "王小明",
+  "grade": "八上"
+}
+```
 
 ## 模型设置（页面保存）
 
