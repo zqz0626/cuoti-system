@@ -96,7 +96,7 @@ function localAnalysis(payload) {
 }
 
 async function aiAnalysis(payload) {
-  const config = aiConfig()
+  const config = aiConfig(payload.configId)
   const base = config.baseUrl.replace(/\/+$/, '')
   const key = config.apiKey
   const model = config.model

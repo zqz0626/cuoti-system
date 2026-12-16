@@ -27,16 +27,6 @@ function readRawConfig() {
   }
 }
 
-function readFileConfig() {
-  const value = readRawConfig()
-  return {
-    baseUrl: String(value.baseUrl || '').trim(),
-    apiKey: String(value.apiKey || '').trim(),
-    model: String(value.model || '').trim(),
-    prompts: value.prompts && typeof value.prompts === 'object' ? value.prompts : null,
-  }
-}
-
 function writeRawConfig(value) {
   const file = settingsFile()
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -46,27 +36,104 @@ function writeRawConfig(value) {
   try { fs.chmodSync(file, 0o600) } catch {}
 }
 
-export function promptSettings() {
-  return resolvePromptSettings(readFileConfig().prompts || {})
+function cleanConfigList(value) {
+  if (!Array.isArray(value)) return []
+  const seen = new Set()
+  const list = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const id = String(item.id || '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    list.push({
+      id,
+      name: String(item.name || '').trim() || String(item.model || '').trim() || '未命名配置',
+      baseUrl: String(item.baseUrl || '').trim(),
+      model: String(item.model || '').trim(),
+      apiKey: String(item.apiKey || '').trim(),
+    })
+  }
+  return list
 }
 
-export function aiConfig() {
-  const fromFile = readFileConfig()
-  const fromEnv = envConfig()
-  const baseUrl = fromFile.baseUrl || fromEnv.baseUrl
-  const apiKey = fromFile.apiKey || fromEnv.apiKey
-  const model = fromFile.model || fromEnv.model
+function readConnectionState() {
+  const raw = readRawConfig()
+  let configs = cleanConfigList(raw.configs)
+  if (!configs.length && (raw.baseUrl || raw.model || raw.apiKey)) {
+    configs = [{
+      id: 'legacy_default',
+      name: String(raw.model || '').trim() || '默认配置',
+      baseUrl: String(raw.baseUrl || '').trim(),
+      model: String(raw.model || '').trim(),
+      apiKey: String(raw.apiKey || '').trim(),
+    }]
+  }
+  const env = envConfig()
+  const envAvailable = Boolean(env.baseUrl || env.model || env.apiKey)
+  const publicConfigs = configs.map(config => ({
+    id: config.id,
+    name: config.name,
+    baseUrl: config.baseUrl,
+    model: config.model,
+    hasKey: Boolean(config.apiKey),
+    source: 'file',
+    editable: true,
+  }))
+  if (envAvailable) {
+    publicConfigs.push({
+      id: 'env',
+      name: '环境变量配置',
+      baseUrl: env.baseUrl,
+      model: env.model,
+      hasKey: Boolean(env.apiKey),
+      source: 'env',
+      editable: false,
+    })
+  }
+  let activeConfigId = String(raw.activeConfigId || '').trim()
+  if (!publicConfigs.some(config => config.id === activeConfigId)) {
+    activeConfigId = configs[0]?.id || (envAvailable ? 'env' : '')
+  }
+  return { raw, configs, env, envAvailable, publicConfigs, activeConfigId }
+}
+
+function pickConfig(state, configId = '') {
+  const target = String(configId || state.activeConfigId || '').trim()
+  if (target === 'env') {
+    if (!state.envAvailable) return null
+    return { ...state.env, id: 'env', name: '环境变量配置', source: 'env' }
+  }
+  const saved = state.configs.find(config => config.id === target) || null
+  return saved ? { ...saved, source: 'file' } : null
+}
+
+export function promptSettings() {
+  return resolvePromptSettings(readRawConfig().prompts || {})
+}
+
+export function aiConfig(configId = '') {
+  const state = readConnectionState()
+  const picked = pickConfig(state, configId)
+  if (!picked) {
+    return {
+      baseUrl: '', apiKey: '', model: '', configId: '', configName: '',
+      enabled: false, source: 'none', hasKey: false,
+    }
+  }
   return {
-    baseUrl,
-    apiKey,
-    model,
-    enabled: Boolean(baseUrl && apiKey && model),
-    source: fromFile.baseUrl || fromFile.apiKey || fromFile.model ? 'file' : (fromEnv.baseUrl || fromEnv.apiKey || fromEnv.model ? 'env' : 'none'),
-    hasKey: Boolean(apiKey),
+    baseUrl: picked.baseUrl,
+    apiKey: picked.apiKey,
+    model: picked.model,
+    configId: picked.id,
+    configName: picked.name,
+    enabled: Boolean(picked.baseUrl && picked.apiKey && picked.model),
+    source: picked.source,
+    hasKey: Boolean(picked.apiKey),
   }
 }
 
 export function publicAiConfig() {
+  const state = readConnectionState()
   const value = aiConfig()
   return {
     baseUrl: value.baseUrl,
@@ -74,6 +141,8 @@ export function publicAiConfig() {
     enabled: value.enabled,
     source: value.source,
     hasKey: value.hasKey,
+    activeConfigId: state.activeConfigId,
+    configs: state.publicConfigs.map(config => ({ ...config, active: config.id === state.activeConfigId })),
     prompts: promptSettings(),
   }
 }
@@ -84,23 +153,74 @@ function cleanBaseUrl(value) {
   return text
 }
 
-export function saveAiConfig(input) {
-  const currentRaw = readRawConfig()
+export function saveAiConfig(input = {}) {
+  const raw = readRawConfig()
+  const state = readConnectionState()
   if (input && input.clear) {
-    const file = settingsFile()
-    if (currentRaw.prompts && typeof currentRaw.prompts === 'object') writeRawConfig({ prompts: currentRaw.prompts })
-    else if (fs.existsSync(file)) fs.rmSync(file, { force: true })
+    delete raw.configs
+    delete raw.activeConfigId
+    delete raw.baseUrl
+    delete raw.model
+    delete raw.apiKey
+    if (Object.keys(raw).length) writeRawConfig(raw)
+    else if (fs.existsSync(settingsFile())) fs.rmSync(settingsFile(), { force: true })
     return publicAiConfig()
   }
-  const current = aiConfig()
+  const id = String(input.id || '').trim()
+  if (id === 'env') throw new Error('环境变量配置不能在这里编辑')
+  const existing = id ? state.configs.find(config => config.id === id) : null
+  if (id && !existing) throw new Error('找不到这个模型配置')
   const baseUrl = cleanBaseUrl(input.baseUrl)
   const model = String(input.model || '').trim()
-  const apiKey = String(input.apiKey || '').trim() || current.apiKey
+  const name = String(input.name || '').trim() || model || '未命名配置'
+  const apiKey = String(input.apiKey || '').trim() || existing?.apiKey || ''
   if (!model) throw new Error('请填写模型名')
   if (!apiKey) throw new Error('请填写 API Key')
-  const next = { baseUrl, model, apiKey }
-  if (currentRaw.prompts && typeof currentRaw.prompts === 'object') next.prompts = currentRaw.prompts
-  writeRawConfig(next)
+  if (state.configs.some(config => config.id !== id && config.name === name)) throw new Error('配置名称已经存在')
+  const nextId = id || `cfg_${Date.now().toString(36)}`
+  const nextConfig = { id: nextId, name, baseUrl, model, apiKey }
+  const nextConfigs = existing
+    ? state.configs.map(config => config.id === nextId ? nextConfig : config)
+    : [...state.configs, nextConfig]
+  raw.configs = nextConfigs
+  raw.activeConfigId = nextId
+  delete raw.baseUrl
+  delete raw.model
+  delete raw.apiKey
+  writeRawConfig(raw)
+  return publicAiConfig()
+}
+
+export function activateAiConfig(id) {
+  const key = String(id || '').trim()
+  const raw = readRawConfig()
+  const state = readConnectionState()
+  if (!key || !state.publicConfigs.some(config => config.id === key)) throw new Error('找不到这个模型配置')
+  raw.activeConfigId = key
+  delete raw.baseUrl
+  delete raw.model
+  delete raw.apiKey
+  writeRawConfig(raw)
+  return publicAiConfig()
+}
+
+export function deleteAiConfig(id) {
+  const key = String(id || '').trim()
+  if (key === 'env') throw new Error('环境变量配置不能删除')
+  const raw = readRawConfig()
+  const state = readConnectionState()
+  if (!state.configs.some(config => config.id === key)) throw new Error('找不到这个模型配置')
+  const nextConfigs = state.configs.filter(config => config.id !== key)
+  if (nextConfigs.length) raw.configs = nextConfigs
+  else delete raw.configs
+  if (state.activeConfigId === key) {
+    raw.activeConfigId = nextConfigs[0]?.id || (state.envAvailable ? 'env' : '')
+    if (!raw.activeConfigId) delete raw.activeConfigId
+  }
+  delete raw.baseUrl
+  delete raw.model
+  delete raw.apiKey
+  writeRawConfig(raw)
   return publicAiConfig()
 }
 
@@ -129,7 +249,6 @@ export function saveAiPromptSettings(input = {}) {
     }
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
-  // Keep only meaningful prompt changes, so loading a default config stays clean.
   if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !hasTemplates) {
     delete current.prompts
   } else {
@@ -177,9 +296,9 @@ export function resetAiPrompts() {
   return publicAiConfig()
 }
 
-export async function testAiConfig() {
-  const value = aiConfig()
-  if (!value.enabled) throw new Error('先填写并保存 AI 配置')
+export async function testAiConfig(configId = '') {
+  const value = aiConfig(configId)
+  if (!value.enabled) throw new Error('请先补全并保存所选 AI 配置')
   const response = await fetch(`${value.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${value.apiKey}` },

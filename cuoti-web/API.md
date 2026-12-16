@@ -69,7 +69,7 @@ content-type: application/json
 }
 ```
 
-`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。可以额外传 `promptOverride` 使用本次现编或从模板选出的提示词，不会保存到配置。
+`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。可以额外传 `promptOverride` 使用本次现编或从模板选出的提示词，不会保存到配置；也可以传 `configId` 选择这次使用的模型配置。
 
 返回：
 
@@ -189,7 +189,7 @@ content-type: application/json
 GET /api/settings/ai
 ```
 
-返回地址、模型名、是否已启用、密钥是否存在，但**不会返回密钥本身**：
+返回当前配置地址、模型名、是否已启用、密钥是否存在、已保存的模型配置列表和 `activeConfigId`，但**不会返回密钥本身**：
 
 ```json
 {
@@ -199,32 +199,64 @@ GET /api/settings/ai
     "model": "gpt-4o",
     "enabled": true,
     "source": "file",
-    "hasKey": true
+    "hasKey": true,
+    "activeConfigId": "cfg_abc",
+    "configs": [
+      {
+        "id": "cfg_abc",
+        "name": "上课用",
+        "baseUrl": "https://api.openai.com/v1",
+        "model": "gpt-4o",
+        "hasKey": true,
+        "source": "file",
+        "editable": true,
+        "active": true
+      }
+    ]
   }
 }
 ```
 
-保存：
+保存一套模型配置（`id` 省略表示新建；保存后设为当前）：
 
 ```http
 POST /api/settings/ai
 content-type: application/json
 
 {
+  "id": "cfg_abc",
+  "name": "上课用",
   "baseUrl": "https://api.openai.com/v1",
   "model": "gpt-4o",
   "apiKey": "sk-..."
 }
 ```
 
-- `apiKey` 留空表示保留原密钥；
+- `apiKey` 留空表示保留该配置的原密钥；
 - 保存到服务端数据目录的 `ai-settings.json`，权限尽量为 `0600`；
 - 环境变量 `CUOTI_AI_*` 仍然可以作为默认配置。
 
-测试连接：
+设为当前使用：
+
+```http
+POST /api/settings/ai/activate
+{"id":"cfg_abc"}
+```
+
+删除一套配置：
+
+```http
+POST /api/settings/ai/delete
+{"id":"cfg_abc"}
+```
+
+测试连接（可选 `configId`，不传则测试当前配置）：
 
 ```http
 POST /api/settings/ai/test
+content-type: application/json
+
+{"configId":"cfg_abc"}
 ```
 
 清除页面保存的连接配置：
@@ -233,7 +265,7 @@ POST /api/settings/ai/test
 {"clear": true}
 ```
 
-只清除连接信息，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
+只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
 `GET /api/settings/ai` 还会返回 `prompts`：包含全局分析标准和四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。密钥仍然不会返回。
 
@@ -288,7 +320,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置。图片用角色区分：
+`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置；也可以带 `configId` 选择这次使用的模型配置。图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}

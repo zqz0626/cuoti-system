@@ -151,6 +151,9 @@ const state = {
   aiBaseUrl: '',
   aiModel: '',
   aiKey: '',
+  aiConfigId: '',
+  aiConfigName: '',
+  aiConfigHasKey: false,
   selected: '',
 }
 
@@ -1547,9 +1550,7 @@ async function loadAiSettings() {
     state.aiSettings = body.data
     state.aiPrompts = JSON.parse(JSON.stringify(body.data.prompts || null))
     state.aiPromptDirty = false
-    state.aiBaseUrl = body.data.baseUrl || ''
-    state.aiModel = body.data.model || ''
-    state.aiKey = ''
+    applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
   } catch (error) {
     state.aiSettingsError = error.message || String(error)
   } finally {
@@ -1560,6 +1561,85 @@ async function loadAiSettings() {
 
 function cloneAiPrompts(value) {
   return value ? JSON.parse(JSON.stringify(value)) : null
+}
+
+function resetAiConfigDraft() {
+  state.aiConfigId = ''
+  state.aiConfigName = ''
+  state.aiBaseUrl = ''
+  state.aiModel = ''
+  state.aiKey = ''
+  state.aiConfigHasKey = false
+}
+
+function applyAiConfigDraft(configs, activeId) {
+  const list = Array.isArray(configs) ? configs : []
+  const item = list.find(config => config.id === activeId) || list[0] || null
+  if (!item) {
+    resetAiConfigDraft()
+    return
+  }
+  state.aiConfigId = item.id || ''
+  state.aiConfigName = item.name || ''
+  state.aiBaseUrl = item.baseUrl || ''
+  state.aiModel = item.model || ''
+  state.aiKey = ''
+  state.aiConfigHasKey = Boolean(item.hasKey)
+}
+
+async function selectAiConfigDraft(id) {
+  const item = (state.aiSettings?.configs || []).find(config => config.id === id)
+  if (!item) return
+  state.aiConfigId = item.id
+  state.aiConfigName = item.name || ''
+  state.aiBaseUrl = item.baseUrl || ''
+  state.aiModel = item.model || ''
+  state.aiKey = ''
+  state.aiConfigHasKey = Boolean(item.hasKey)
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  render()
+}
+
+async function activateAiConfig(id) {
+  try {
+    const response = await fetch('/api/settings/ai/activate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
+    state.aiSettingsError = ''
+    state.aiSettingsMessage = '已设为当前使用的模型配置。'
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  }
+  render()
+}
+
+async function deleteAiConfig(id) {
+  const item = (state.aiSettings?.configs || []).find(config => config.id === id)
+  if (!item) return
+  if (!window.confirm(`删除模型配置「${item.name}」吗？`)) return
+  try {
+    const response = await fetch('/api/settings/ai/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
+    state.aiSettingsError = ''
+    state.aiSettingsMessage = '模型配置已删除。'
+  } catch (error) {
+    state.aiSettingsError = error.message || String(error)
+  }
+  render()
 }
 
 function markAiPromptsDirty() {
@@ -1820,6 +1900,7 @@ function renderAiRunModal() {
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
     <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI · ${esc(run.scenario || '')}</div><div class="cuoti-modal-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-modal-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
+      <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
       <label class="cuoti-ai-run-field"><span>选择提示词模板</span><select data-ai-run-template>${aiRunTemplateOptions(run)}</select></label>
       <label class="cuoti-ai-run-field"><span>提示词 <small>选中模板后也可以直接修改；修改不会影响原模板</small></span><textarea data-ai-run-prompt rows="12" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
       <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
@@ -1891,6 +1972,8 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     ? definition.templates
     : [{ id: 'default', name: '默认提示词', prompt: definition.prompt, isDefault: true }]
   const first = templates[0]
+  const configs = state.aiSettings?.configs || []
+  const activeConfig = configs.find(config => config.id === state.aiSettings?.activeConfigId) || configs[0] || null
   state.aiRun = {
     scenario,
     context,
@@ -1899,6 +1982,8 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     templates,
     templateId: first.id,
     prompt: first.prompt,
+    configId: activeConfig?.id || '',
+    configs,
     saveTemplate: false,
     name: '',
     running: false,
@@ -1921,6 +2006,8 @@ function aiSettingsPageHtml() {
   const config = state.aiSettings || {}
   const prompts = state.aiPrompts || config.prompts
   if (!prompts) return '<div class="cuoti-loading">正在读取提示词设置…</div>'
+  const configs = Array.isArray(config.configs) ? config.configs : []
+  const draftIsEnv = state.aiConfigId === 'env'
   const scenarioList = Object.values(prompts.scenarios || {})
   if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
   const current = prompts.scenarios?.[state.aiPromptTab] || scenarioList[0] || { id: '', label: '', description: '', prompt: '', custom: false }
@@ -1932,23 +2019,35 @@ function aiSettingsPageHtml() {
       <div class="cuoti-ai-head-actions"><span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span><button class="cuoti-btn" type="button" data-ai-back>返回生成报告</button></div>
     </header>
 
-    <section class="cuoti-ai-card">
+    <section class="cuoti-ai-card cuoti-ai-connection-card">
       <div class="cuoti-ai-card-head">
-        <div><h2>模型连接</h2><p>兼容 OpenAI 的接口，密钥只保存在服务端，不会回传到页面。</p></div>
-        <span class="cuoti-ai-source">${config.source === 'file' ? '页面保存' : config.source === 'env' ? '环境变量' : '未配置'}</span>
+        <div><h2>模型配置</h2><p>可以保存多套模型配置，点“设为当前”决定默认使用哪套；在 AI 弹窗里也能临时切换。</p></div>
+        <button class="cuoti-btn cuoti-ai-config-add" type="button" data-ai-config-new>+ 新增配置</button>
       </div>
-      <div class="cuoti-ai-connection-grid">
-        <label class="cuoti-ai-field"><span>API 地址</span><input data-ai-base value="${esc(state.aiBaseUrl)}" placeholder="https://api.openai.com/v1 或兼容地址"></label>
-        <label class="cuoti-ai-field"><span>模型名</span><input data-ai-model value="${esc(state.aiModel)}" placeholder="支持图片输入的模型，例如 gpt-4o"></label>
-        <label class="cuoti-ai-field"><span>API Key</span><input data-ai-key type="password" value="" autocomplete="new-password" placeholder="${config.hasKey ? '已保存，留空不修改' : '填写模型服务商密钥'}"></label>
+      <div class="cuoti-ai-config-list">
+        ${configs.length ? configs.map(item => `<article class="cuoti-ai-config-card" data-active="${item.active ? 'true' : 'false'}">
+          <div class="cuoti-ai-config-top"><b>${esc(item.name)}</b>${item.active ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div>
+          <div class="cuoti-ai-config-model">${esc(item.model || '未填模型')}</div>
+          <div class="cuoti-ai-config-url">${esc(item.baseUrl || '未填 API 地址')}</div>
+          <div class="cuoti-ai-config-foot"><span>${item.source === 'env' ? '环境变量' : (item.hasKey ? '密钥已保存' : '密钥未保存')}</span><div>${!item.active ? `<button type="button" data-ai-config-activate="${esc(item.id)}">设为当前</button>` : ''}${item.editable ? `<button type="button" data-ai-config-edit="${esc(item.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-config-delete="${esc(item.id)}">删除</button>` : ''}</div></div>
+        </article>`).join('') : '<div class="cuoti-ai-config-empty">还没有模型配置。点右上角“+ 新增配置”添加第一套。</div>'}
       </div>
-      <div class="cuoti-ai-hint">图片会以 <code>image_url</code> 和文字一起发送，所以模型需要支持视觉输入。连接失败时，录入页仍会使用本地关键词规则。</div>
-      ${state.aiSettingsError ? `<div class="cuoti-error">${esc(state.aiSettingsError)}</div>` : ''}
-      ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
-      <div class="cuoti-ai-actions">
-        <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : '保存连接配置'}</button>
-        <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
-        <button class="cuoti-btn cuoti-ai-clear" type="button" data-ai-clear>清除连接配置</button>
+      <div class="cuoti-ai-config-editor" data-env="${draftIsEnv ? 'true' : 'false'}">
+        <div class="cuoti-ai-config-editor-head"><div><b>${draftIsEnv ? '环境变量配置' : (state.aiConfigId ? '编辑配置' : '新增配置')}</b><span>${draftIsEnv ? '由服务器环境变量提供，不能在这里修改' : '密钥只保存在服务端，不会回传到页面'}</span></div>${state.aiConfigId && !draftIsEnv ? `<span class="cuoti-ai-editing-badge">正在编辑</span>` : ''}</div>
+        <div class="cuoti-ai-config-grid">
+          <label class="cuoti-ai-field"><span>配置名称</span><input data-ai-config-name value="${esc(state.aiConfigName)}" placeholder="例如：上课用 / 便宜模型"${draftIsEnv ? ' disabled' : ''}></label>
+          <label class="cuoti-ai-field"><span>模型名</span><input data-ai-model value="${esc(state.aiModel)}" placeholder="支持图片输入的模型，例如 gpt-4o"${draftIsEnv ? ' disabled' : ''}></label>
+          <label class="cuoti-ai-field cuoti-ai-field-wide"><span>API 地址</span><input data-ai-base value="${esc(state.aiBaseUrl)}" placeholder="https://api.openai.com/v1 或兼容地址"${draftIsEnv ? ' disabled' : ''}></label>
+          <label class="cuoti-ai-field cuoti-ai-field-wide"><span>API Key</span><input data-ai-key type="password" value="" autocomplete="new-password" placeholder="${state.aiConfigHasKey ? '已保存，留空不修改' : '填写模型服务商密钥'}"${draftIsEnv ? ' disabled' : ''}></label>
+        </div>
+        <div class="cuoti-ai-hint">图片会以 <code>image_url</code> 和文字一起发送，所以模型需要支持视觉输入。保存新配置后会自动设为当前；每个 AI 弹窗里也可以临时切换配置。</div>
+        ${state.aiSettingsError ? `<div class="cuoti-error">${esc(state.aiSettingsError)}</div>` : ''}
+        ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
+        <div class="cuoti-ai-actions">
+          <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving || draftIsEnv ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : (state.aiConfigId ? '保存配置' : '保存新配置')}</button>
+          <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting || draftIsEnv || !state.aiConfigId ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
+          <button class="cuoti-btn cuoti-ai-clear" type="button" data-ai-clear>清除全部配置</button>
+        </div>
       </div>
     </section>
 
@@ -2002,15 +2101,15 @@ async function saveAiSettings() {
     const response = await fetch('/api/settings/ai', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ baseUrl: state.aiBaseUrl, model: state.aiModel, apiKey: state.aiKey }),
+      body: JSON.stringify({ id: state.aiConfigId, name: state.aiConfigName, baseUrl: state.aiBaseUrl, model: state.aiModel, apiKey: state.aiKey }),
     })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
-    state.aiKey = ''
+    applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
     state.taxonomy = null
-    state.aiSettingsMessage = '配置已保存，可以测试连接或回录入页使用。'
+    state.aiSettingsMessage = '模型配置已保存，并设为当前使用。'
   } catch (error) {
     state.aiSettingsError = error.message || String(error)
   } finally {
@@ -2026,7 +2125,11 @@ async function testAiConnection() {
   state.aiSettingsMessage = ''
   render()
   try {
-    const response = await fetch('/api/settings/ai/test', { method: 'POST' })
+    const response = await fetch('/api/settings/ai/test', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ configId: state.aiConfigId || '' }),
+    })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
@@ -2054,11 +2157,9 @@ async function clearAiSettings() {
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiPromptDirty = false
-    state.aiBaseUrl = body.data.baseUrl || ''
-    state.aiModel = body.data.model || ''
-    state.aiKey = ''
+    applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
     state.taxonomy = null
-    state.aiSettingsMessage = body.data.enabled ? '连接配置已清除，但服务器环境变量配置仍然生效。' : '连接配置已清除。'
+    state.aiSettingsMessage = body.data.enabled ? '页面保存的模型配置已清除，但服务器环境变量配置仍然生效。' : '页面保存的模型配置已清除。'
   } catch (error) {
     state.aiSettingsError = error.message || String(error)
   }
@@ -2283,6 +2384,7 @@ async function runIntakeAi(run) {
       image: state.intakeImage,
       answerImage: state.intakeAnswerImage,
       promptOverride: run.prompt,
+      configId: run.configId || '',
     }),
   })
   if (response.status === 401) { location.href = '/login'; return }
@@ -2704,6 +2806,7 @@ async function runCardAi(run) {
       images: cardImagesForAi(data),
       data: { meta, body: data.body || '' },
       promptOverride: run.prompt,
+      configId: run.configId || '',
     }),
   })
   const body = await response.json()
@@ -2738,6 +2841,7 @@ async function runStudentProfileAi(run) {
       },
       images: [],
       promptOverride: run.prompt,
+      configId: run.configId || '',
     }),
   })
   const body = await response.json()
@@ -2772,6 +2876,7 @@ async function runReportAi(run) {
       },
       images: [],
       promptOverride: run.prompt,
+      configId: run.configId || '',
     }),
   })
   const body = await response.json()
@@ -3029,6 +3134,7 @@ content.addEventListener('input', event => {
   if (event.target.matches('[data-ai-base]')) { state.aiBaseUrl = event.target.value; return }
   if (event.target.matches('[data-ai-model]')) { state.aiModel = event.target.value; return }
   if (event.target.matches('[data-ai-key]')) { state.aiKey = event.target.value; return }
+  if (event.target.matches('[data-ai-config-name]')) { state.aiConfigName = event.target.value; return }
   if (event.target.matches('[data-ai-global-standards]')) {
     if (state.aiPrompts?.globalStandards) state.aiPrompts.globalStandards.value = event.target.value
     markAiPromptsDirty()
@@ -3286,6 +3392,19 @@ content.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-save-prompts]')) { saveAiPromptSettings(); return }
   if (event.target.closest('[data-ai-reset-all]')) { resetAllAiPrompts(); return }
+  if (event.target.closest('[data-ai-config-new]')) {
+    resetAiConfigDraft()
+    state.aiSettingsError = ''
+    state.aiSettingsMessage = ''
+    render()
+    return
+  }
+  const configEdit = event.target.closest('[data-ai-config-edit]')
+  if (configEdit) { selectAiConfigDraft(configEdit.dataset.aiConfigEdit); return }
+  const configActivate = event.target.closest('[data-ai-config-activate]')
+  if (configActivate) { activateAiConfig(configActivate.dataset.aiConfigActivate); return }
+  const configDelete = event.target.closest('[data-ai-config-delete]')
+  if (configDelete) { deleteAiConfig(configDelete.dataset.aiConfigDelete); return }
   const deleteTemplate = event.target.closest('[data-ai-delete-template]')
   if (deleteTemplate) { deleteAiPromptTemplate(deleteTemplate.dataset.aiDeleteTemplate); return }
   if (event.target.closest('[data-ai-back]')) { state.view = 'report'; render(); return }
@@ -3522,6 +3641,10 @@ modalRoot.addEventListener('input', event => {
   refreshCardNav()
 })
 modalRoot.addEventListener('change', event => {
+  if (event.target.matches('[data-ai-run-config]')) {
+    if (state.aiRun) state.aiRun.configId = event.target.value
+    return
+  }
   if (event.target.matches('[data-ai-run-template]')) {
     const run = state.aiRun
     if (!run) return

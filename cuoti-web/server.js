@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
-import { publicAiConfig, saveAiConfig, saveAiPromptSettings, saveAiPromptTemplate, deleteAiPromptTemplate, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
+import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptTemplate, deleteAiPromptTemplate, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
@@ -302,6 +302,7 @@ const server = http.createServer(async (req, res) => {
         count: payload.count || 3,
         images: payload.images || [],
         promptOverride: payload.promptOverride || '',
+        configId: payload.configId || '',
         data,
       }))
       return
@@ -389,6 +390,16 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: saveAiConfig(payload) })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai/activate') {
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: activateAiConfig(payload.id) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai/delete') {
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: deleteAiConfig(payload.id) })
+      return
+    }
     if (req.method === 'POST' && url.pathname === '/api/settings/ai/prompts') {
       const payload = await readBody(req)
       json(res, 200, { ok: true, data: payload.reset ? resetAiPrompts() : saveAiPromptSettings(payload) })
@@ -400,7 +411,8 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/settings/ai/test') {
-      json(res, 200, { ok: true, data: await testAiConfig() })
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await testAiConfig(payload.configId || '') })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/taxonomy') {
