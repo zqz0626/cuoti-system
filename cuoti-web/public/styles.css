@@ -2112,3 +2112,14 @@ html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-
 .cuoti-help-search { flex-direction: row !important; }
 .cuoti-help-search input { width: auto !important; flex: 1 1 auto; }
 .cuoti-help-search [search-icon] { flex: none; }
+
+/* review-count edit switch in table header */
+.cuoti-review-head { white-space: nowrap; }
+.cuoti-review-toggle {
+  height: 24px; margin-left: 6px; padding: 0 8px; border-radius: 7px;
+  border: 1px solid var(--cuoti-border); background: var(--cuoti-surface);
+  color: var(--cuoti-accent); font: inherit; font-size: 9px; font-weight: 600;
+  cursor: pointer; vertical-align: middle;
+}
+.cuoti-review-toggle:hover { border-color: var(--cuoti-accent); }
+.cuoti-review-locked { display: inline-block; padding: 0 2px; color: var(--cuoti-text); font-variant-numeric: tabular-nums; }

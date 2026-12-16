@@ -56,6 +56,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
+  reviewEdit: false,
   query: '',
   studentFilter: 'all',
   studentPage: 1,
@@ -296,11 +297,11 @@ function cardRow(card) {
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td><td>${esc(card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
     <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
-    <td class="cuoti-review-td"><span class="cuoti-review-control">
+    <td class="cuoti-review-td">${state.reviewEdit ? `<span class="cuoti-review-control">
       <button type="button" class="cuoti-review-step" data-review-step="-1" data-review-path="${esc(card.relPath)}" ${reviewCount <= 0 ? 'disabled' : ''} aria-label="复习次数减一">−</button>
       <span class="cuoti-review-value">${fmt(reviewCount)} 次</span>
       <button type="button" class="cuoti-review-step" data-review-step="1" data-review-path="${esc(card.relPath)}" aria-label="复习次数加一">+</button>
-    </span></td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
+    </span>` : `<span class="cuoti-review-locked">${fmt(reviewCount)} 次</span>`}</td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
   </tr>`
 }
 
@@ -309,7 +310,7 @@ function recentHtml(cards, limit, title = '最近错题') {
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3><span>点一行看题卡</span></div>
     ${list.length === 0 ? '<div class="cuoti-stat-note">还没有错题卡</div>' : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th><th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th>复习</th><th>状态</th></tr></thead>
+      <thead><tr><th>日期</th><th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle>${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
       <tbody>${list.map(cardRow).join('')}</tbody>
     </table></div>`}
   </div>`
@@ -2387,6 +2388,13 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  if (event.target.closest('[data-review-toggle]')) {
+    event.preventDefault()
+    event.stopPropagation()
+    state.reviewEdit = !state.reviewEdit
+    render()
+    return
+  }
   const reviewStep = event.target.closest('[data-review-step]')
   if (reviewStep) {
     event.preventDefault()
