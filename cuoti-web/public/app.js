@@ -138,6 +138,7 @@ const state = {
   aiOutlineEditing: false,
   aiOutlineId: '',
   aiOutlineViewing: false,
+  aiSettingsPreviewOpen: false,
   aiDeleteTarget: null,
   aiRun: null,
   cardAiCompare: null,
@@ -164,6 +165,7 @@ const state = {
   aiConfigName: '',
   aiConfigHasKey: false,
   aiConfigCreating: false,
+  aiConfigEditing: false,
   selected: '',
 }
 
@@ -1589,6 +1591,7 @@ function applyAiConfigDraft(configs, activeId) {
   const list = Array.isArray(configs) ? configs : []
   const item = list.find(config => config.id === activeId) || list[0] || null
   state.aiConfigCreating = false
+  state.aiConfigEditing = false
   if (!item) {
     resetAiConfigDraft()
     return
@@ -1611,6 +1614,7 @@ async function selectAiConfigDraft(id) {
   state.aiKey = ''
   state.aiConfigHasKey = Boolean(item.hasKey)
   state.aiConfigCreating = false
+  state.aiConfigEditing = true
   state.aiSettingsError = ''
   state.aiSettingsMessage = ''
   render()
@@ -2454,7 +2458,7 @@ function aiSettingsPageHtml() {
   const prompts = state.aiPrompts || config.prompts
   if (!prompts) return '<div class="cuoti-loading">正在读取提示词设置…</div>'
   const configs = Array.isArray(config.configs) ? config.configs : []
-  const showConfigEditor = configs.length > 0 || state.aiConfigCreating
+  const showConfigEditor = state.aiConfigEditing || state.aiConfigCreating
   const draftIsEnv = state.aiConfigId === 'env'
   const scenarioList = Object.values(prompts.scenarios || {})
   if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
@@ -2511,7 +2515,7 @@ function aiSettingsPageHtml() {
         <div class="cuoti-ai-actions">
           <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving || draftIsEnv ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : (state.aiConfigId ? '保存配置' : '保存新配置')}</button>
           <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting || draftIsEnv || !state.aiConfigId ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
-          ${state.aiConfigCreating ? '<button class="cuoti-btn" type="button" data-ai-config-cancel>取消</button>' : ''}
+          <button class="cuoti-btn" type="button" data-ai-config-cancel>${state.aiConfigCreating ? '取消' : '关闭'}</button>
         </div>
       </div>` : ''}
     </section>
@@ -2575,9 +2579,15 @@ function aiSettingsPageHtml() {
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
         </section>
       </div>
-      <section class="cuoti-ai-final-preview cuoti-ai-settings-preview">
-        <div class="cuoti-ai-final-preview-head"><div><b>最终提示词预览</b><span>当前分析标准已插入 {{standard}} 位置；其余占位符会在真正发送时替换</span></div><span>user 消息</span></div>
-        <pre data-ai-settings-final-preview>${esc(settingsPreview)}</pre>
+      <section class="cuoti-ai-final-preview cuoti-ai-settings-preview" data-open="${state.aiSettingsPreviewOpen ? 'true' : 'false'}">
+        <div class="cuoti-ai-final-preview-head">
+          <button class="cuoti-ai-preview-toggle" type="button" data-ai-preview-toggle aria-expanded="${state.aiSettingsPreviewOpen ? 'true' : 'false'}">
+            <span class="cuoti-ai-preview-chevron">${state.aiSettingsPreviewOpen ? '▾' : '▸'}</span>
+            <span class="cuoti-ai-preview-copy"><b>最终提示词预览</b><small>${state.aiSettingsPreviewOpen ? '当前分析标准已插入 {{standard}} 位置；其余占位符会在真正发送时替换' : '已收起，点击展开查看组合后的最终提示词'}</small></span>
+          </button>
+          <span class="cuoti-ai-preview-tag">user 消息</span>
+        </div>
+        ${state.aiSettingsPreviewOpen ? `<pre data-ai-settings-final-preview>${esc(settingsPreview)}</pre>` : ''}
       </section>
     </section>
   </div>`
@@ -3959,6 +3969,11 @@ content.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-new-standard]')) { openAiStandardModal(); return }
   if (event.target.closest('[data-ai-restore-standards]')) { restoreAiDefaultStandards(); return }
+  if (event.target.closest('[data-ai-preview-toggle]')) {
+    state.aiSettingsPreviewOpen = !state.aiSettingsPreviewOpen
+    render()
+    return
+  }
   if (event.target.closest('[data-ai-scenario-default-apply]')) {
     const picker = document.querySelector('[data-ai-scenario-default-pick]')
     if (picker) setAiScenarioDefault(state.aiPromptTab, picker.value)
@@ -4047,6 +4062,7 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-ai-config-new]')) {
     resetAiConfigDraft()
     state.aiConfigCreating = true
+    state.aiConfigEditing = true
     state.aiSettingsError = ''
     state.aiSettingsMessage = ''
     render()
