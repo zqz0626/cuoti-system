@@ -352,6 +352,20 @@ content-type: application/json
 {"scenario":"report","id":"tpl_xxx","delete":true}
 ```
 
+删除当前场景的默认提示词大纲：
+
+```http
+POST /api/settings/ai/outlines/default/delete
+{"scenario":"report"}
+```
+
+恢复当前场景的默认提示词大纲（自定义大纲保留）：
+
+```http
+POST /api/settings/ai/outlines/default/restore
+{"scenario":"report"}
+```
+
 ## 分析模型（多模态）
 
 ```http

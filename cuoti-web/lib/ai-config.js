@@ -251,10 +251,19 @@ export function saveAiPromptSettings(input = {}) {
   }
   const inputScenarios = input.scenarios && typeof input.scenarios === 'object' ? input.scenarios : {}
   for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
-    const value = inputScenarios[id]?.prompt
-    if (typeof value === 'string' && value !== definition.defaultPrompt) {
-      prompts.scenarios[id] = { prompt: value }
+    const rawScenario = current.prompts?.scenarios && typeof current.prompts.scenarios[id] === 'object'
+      ? current.prompts.scenarios[id]
+      : {}
+    const inputScenario = inputScenarios[id] && typeof inputScenarios[id] === 'object' ? inputScenarios[id] : {}
+    const next = {}
+    const value = inputScenario.prompt
+    if (typeof value === 'string') {
+      if (value !== definition.defaultPrompt) next.prompt = value
+    } else if (typeof rawScenario.prompt === 'string') {
+      next.prompt = rawScenario.prompt
     }
+    if (rawScenario.defaultOutlineDeleted) next.defaultOutlineDeleted = true
+    if (Object.keys(next).length) prompts.scenarios[id] = next
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
   const hasStandards = prompts.standards.length || prompts.globalStandards || Object.keys(existingScenarioDefaults).length || prompts.deletedDefaults.length
@@ -404,6 +413,38 @@ export function deleteAiPromptTemplate(input = {}) {
   else delete current.prompts.templates[scenario]
   if (!current.prompts.templates || !Object.keys(current.prompts.templates).length) delete current.prompts.templates
   if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates && !(current.prompts.standards || []).length && !Object.keys(current.prompts.scenarioDefaults || {}).length && !(current.prompts.deletedDefaults || []).length) delete current.prompts
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function deleteDefaultPromptOutline(input = {}) {
+  const scenario = String(input.scenario || '').trim()
+  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('未知分析场景')
+  const current = readRawConfig()
+  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  current.prompts.scenarios = current.prompts.scenarios && typeof current.prompts.scenarios === 'object'
+    ? current.prompts.scenarios
+    : {}
+  const rawScenario = current.prompts.scenarios[scenario] && typeof current.prompts.scenarios[scenario] === 'object'
+    ? current.prompts.scenarios[scenario]
+    : {}
+  rawScenario.defaultOutlineDeleted = true
+  delete rawScenario.prompt
+  current.prompts.scenarios[scenario] = rawScenario
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function restoreDefaultPromptOutline(input = {}) {
+  const scenario = String(input.scenario || '').trim()
+  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('未知分析场景')
+  const current = readRawConfig()
+  if (current.prompts?.scenarios?.[scenario] && typeof current.prompts.scenarios[scenario] === 'object') {
+    delete current.prompts.scenarios[scenario].defaultOutlineDeleted
+    delete current.prompts.scenarios[scenario].prompt
+    if (!Object.keys(current.prompts.scenarios[scenario]).length) delete current.prompts.scenarios[scenario]
+    if (!Object.keys(current.prompts.scenarios).length) delete current.prompts.scenarios
+  }
   writeRawConfig(current)
   return publicAiConfig()
 }

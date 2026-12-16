@@ -271,8 +271,8 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
 
 export const DEFAULT_PROMPT_SCENARIO_IDS = SCENARIO_IDS
 
-function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates) {
-  const list = [{ id: 'default', name: '默认提示词', prompt: defaultPrompt, isDefault: true }]
+function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates, includeDefault = true) {
+  const list = includeDefault ? [{ id: 'default', name: '默认大纲', prompt: defaultPrompt, isDefault: true }] : []
   const custom = Array.isArray(rawTemplates?.[scenarioId]) ? rawTemplates[scenarioId] : []
   const seen = new Set(['default'])
   for (const item of custom) {
@@ -344,8 +344,10 @@ export function resolvePromptSettings(raw = {}) {
   for (const id of SCENARIO_IDS) {
     const definition = DEFAULT_SCENARIOS[id]
     const override = raw.scenarios && typeof raw.scenarios[id] === 'object' ? raw.scenarios[id] : {}
-    const prompt = typeof override.prompt === 'string' ? override.prompt : definition.defaultPrompt
-    const templates = normalizeTemplates(id, prompt, raw.templates)
+    const defaultOutlineDeleted = Boolean(override.defaultOutlineDeleted)
+    const prompt = defaultOutlineDeleted ? '' : (typeof override.prompt === 'string' ? override.prompt : definition.defaultPrompt)
+    const templates = normalizeTemplates(id, prompt, raw.templates, !defaultOutlineDeleted)
+    if (defaultOutlineDeleted && templates.length) templates[0].isDefault = true
     scenarios[id] = {
       id,
       label: definition.label,
@@ -355,6 +357,7 @@ export function resolvePromptSettings(raw = {}) {
       imageRoles: IMAGE_ROLES,
       prompt,
       defaultPrompt: definition.defaultPrompt,
+      defaultOutlineDeleted,
       customized: prompt !== definition.defaultPrompt,
       templates,
     }
@@ -391,7 +394,9 @@ function composeUserText(template, values, standard) {
 }
 
 function effectivePrompt(scenario, promptOverride) {
-  return typeof promptOverride === 'string' && promptOverride.trim() ? promptOverride : scenario.prompt
+  if (typeof promptOverride === 'string' && promptOverride.trim()) return promptOverride
+  if (String(scenario.prompt || '').trim()) return scenario.prompt
+  return scenario.templates?.[0]?.prompt || ''
 }
 
 export function listScenarios(promptSettings) {

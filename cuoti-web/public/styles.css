@@ -2674,3 +2674,10 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 .cuoti-ai-delete-text { margin: 18px 0 20px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.75; }
 .cuoti-ai-danger-solid { background: var(--cuoti-red) !important; border-color: var(--cuoti-red) !important; color: #fff !important; }
 .cuoti-ai-danger-solid:hover { filter: brightness(.94); }
+
+/* prompt outline pool mirrors standards pool */
+.cuoti-ai-outline-col .cuoti-ai-standard-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; margin-bottom: 10px; padding-right: 2px; }
+.cuoti-ai-outline-editor { margin-top: 10px; padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface-2); }
+.cuoti-ai-outline-text { min-height: 280px; background: var(--cuoti-surface); }
+.cuoti-ai-outline-editor .cuoti-ai-field { margin-bottom: 9px; }
+.cuoti-ai-outline-editor .cuoti-ai-placeholders { margin: 9px 0 10px; }

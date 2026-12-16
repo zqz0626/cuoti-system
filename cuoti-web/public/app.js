@@ -133,6 +133,9 @@ const state = {
   aiStandardId: 'default',
   aiStandardSearch: '',
   aiStandardEditing: false,
+  aiOutlineSearch: '',
+  aiOutlineEditing: false,
+  aiOutlineId: '',
   aiDeleteTarget: null,
   aiRun: null,
   cardAiCompare: null,
@@ -1667,7 +1670,7 @@ function aiPromptPayload() {
 async function deleteAiPromptTemplate(templateId) {
   const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
   const template = scenario?.templates?.find(item => item.id === templateId)
-  if (!scenario || !template || template.isDefault) return
+  if (!scenario || !template) return
   try {
     const response = await fetch('/api/settings/ai/templates', {
       method: 'POST',
@@ -1678,7 +1681,7 @@ async function deleteAiPromptTemplate(templateId) {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiPromptMessage = '模板已删除。'
+    state.aiPromptMessage = '提示词大纲已删除。'
   } catch (error) {
     state.aiPromptError = error.message || String(error)
   }
@@ -1835,7 +1838,8 @@ function openAiDeleteModal(target) {
   if (!target) return
   const labels = {
     standard: { kicker: 'DELETE STANDARD', title: `删除分析标准「${target.name || ''}」`, button: '删除标准' },
-    template: { kicker: 'DELETE PROMPT', title: `删除提示词模板「${target.name || ''}」`, button: '删除模板' },
+    template: { kicker: 'DELETE OUTLINE', title: `删除提示词大纲「${target.name || ''}」`, button: '删除大纲' },
+    'outline-default': { kicker: 'DELETE OUTLINE', title: '删除默认提示词大纲', button: '删除默认大纲' },
     config: { kicker: 'DELETE MODEL', title: `删除模型配置「${target.name || ''}」`, button: '删除配置' },
     'reset-prompts': { kicker: 'RESET PROMPTS', title: '恢复全部默认提示词', button: '恢复默认' },
     'clear-configs': { kicker: 'CLEAR MODELS', title: '清除全部模型配置', button: '清除配置' },
@@ -1844,9 +1848,10 @@ function openAiDeleteModal(target) {
     standard: target.builtin
       ? '这是内置标准。删除后，如果当前场景正把它作为默认标准，会自动改用该场景的其他可用标准；之后可以用“恢复默认标准”找回。'
       : '删除后，如果当前场景正把它作为默认标准，会自动改用该场景的其他可用标准。',
-    template: '删除后，这个提示词模板不会再出现在 AI 弹窗里；默认提示词不受影响。',
+    template: '删除后，这个提示词大纲不会再出现在 AI 弹窗里；其他大纲不受影响。',
+    'outline-default': '删除后，当前场景不再有默认大纲；如果还有其他大纲，会优先使用第一个。可以随时用“恢复默认大纲”找回。',
     config: '删除后，这套 API 地址、模型和密钥都会从本机配置里移除，无法恢复。',
-    'reset-prompts': '会恢复四套默认分析标准和四种场景提示词，并删除已保存的提示词模板。自定义标准不会删除。',
+    'reset-prompts': '会恢复四套默认分析标准和四种场景提示词，并删除已保存的提示词大纲。自定义标准不会删除。',
     'clear-configs': '会清除页面保存的全部模型配置；服务器环境变量配置不受影响。',
   }[target.type] || '确定要继续吗？'
   const label = labels[target.type] || { kicker: 'CONFIRM', title: '确认操作', button: '确认' }
@@ -1864,9 +1869,91 @@ async function confirmAiDelete() {
   modalRoot.innerHTML = ''
   if (target.type === 'standard') return deleteAiPromptStandard(target.id)
   if (target.type === 'template') return deleteAiPromptTemplate(target.id)
+  if (target.type === 'outline-default') return deleteAiDefaultOutline()
   if (target.type === 'config') return deleteAiConfig(target.id)
   if (target.type === 'reset-prompts') return resetAllAiPrompts()
   if (target.type === 'clear-configs') return clearAiSettings()
+}
+
+async function saveAiOutlineInline() {
+  const scenarioId = state.aiPromptTab
+  const outline = settingsEditingOutline()
+  if (!outline) return
+  if (outline.id === 'default') {
+    await saveAiPromptSettings()
+    return
+  }
+  if (!String(outline.name || '').trim() || !String(outline.prompt || '').trim()) {
+    state.aiPromptError = '请填写大纲名称和内容'
+    state.aiPromptMessage = ''
+    render()
+    return
+  }
+  try {
+    const response = await fetch('/api/settings/ai/templates', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        scenario: scenarioId,
+        id: outline.id,
+        name: String(outline.name).trim(),
+        prompt: String(outline.prompt).trim(),
+      }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptDirty = false
+    state.aiPromptError = ''
+    state.aiPromptMessage = '提示词大纲已保存。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+    state.aiPromptMessage = ''
+  }
+  render()
+}
+
+async function restoreAiDefaultOutline() {
+  try {
+    const response = await fetch('/api/settings/ai/outlines/default/restore', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario: state.aiPromptTab }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiOutlineEditing = false
+    state.aiOutlineId = ''
+    state.aiPromptError = ''
+    state.aiPromptMessage = '默认提示词大纲已恢复。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+  }
+  render()
+}
+
+async function deleteAiDefaultOutline() {
+  try {
+    const response = await fetch('/api/settings/ai/outlines/default/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario: state.aiPromptTab }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiOutlineEditing = false
+    state.aiOutlineId = ''
+    state.aiPromptError = ''
+    state.aiPromptMessage = '默认大纲已删除；如果场景里还有其他大纲，会优先使用第一个。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+  }
+  render()
 }
 
 async function saveAiPromptSettings(selectTab = '') {
@@ -1903,13 +1990,13 @@ function openAiTemplateEditor(scenarioId, templateId = '') {
   const template = templateId ? scenario.templates?.find(item => item.id === templateId) : null
   const editing = Boolean(template)
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-template-form data-scenario="${esc(scenarioId)}" data-id="${esc(template?.id || '')}">
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT PROMPT' : 'NEW PROMPT'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词模板' : '新增提示词模板'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · 保存后在 AI 弹窗的模板卡片里可以选择</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT OUTLINE' : 'NEW OUTLINE'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词大纲' : '新增提示词大纲'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · 保存后在 AI 弹窗的大纲卡片里可以选择</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
     <div class="cuoti-ai-template-fields">
-      <label class="cuoti-ai-template-field"><span>模板名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || '')}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
+      <label class="cuoti-ai-template-field"><span>大纲名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || '')}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
       <label class="cuoti-ai-template-field"><span>提示词 <em>必填</em></span><textarea data-ai-template-prompt rows="12" spellcheck="false" placeholder="在这里写这套提示词，可以使用 {{standard}}、{{grade}}、{{question}}、{{data}} 等占位符。">${esc(template?.prompt || '')}</textarea></label>
     </div>
     <div class="cuoti-student-grade-error" data-ai-template-error hidden></div>
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存模板'}</button></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存大纲'}</button></div>
   </form></div></div>`
   requestAnimationFrame(() => modalRoot.querySelector('[data-ai-template-name]')?.focus())
 }
@@ -1921,7 +2008,7 @@ async function saveAiTemplateForm(form) {
   const prompt = String(form.querySelector('[data-ai-template-prompt]')?.value || '').trim()
   const errorBox = form.querySelector('[data-ai-template-error]')
   if (!name || !prompt) {
-    errorBox.textContent = '先填写模板名称和提示词'
+    errorBox.textContent = '先填写大纲名称和提示词'
     errorBox.hidden = false
     return
   }
@@ -1940,7 +2027,7 @@ async function saveAiTemplateForm(form) {
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     state.aiPromptTab = scenario
     state.aiPromptError = ''
-    state.aiPromptMessage = id ? '模板已更新。' : '模板已添加。'
+    state.aiPromptMessage = id ? '提示词大纲已更新。' : '提示词大纲已添加。'
     modalRoot.innerHTML = ''
     render()
   } catch (error) {
@@ -2166,10 +2253,23 @@ function settingsPreviewStandard() {
   return available.find(item => item.id === defaultId) || available[0] || null
 }
 
-function settingsFinalPromptText() {
+function settingsEditingOutline() {
+  if (!state.aiOutlineEditing) return null
   const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  return scenario?.templates?.find(item => item.id === state.aiOutlineId) || null
+}
+
+function settingsPreviewPrompt() {
+  const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  const outline = settingsEditingOutline()
+  if (outline && outline.prompt !== undefined) return outline.prompt
+  if (String(scenario?.prompt || '').trim()) return scenario.prompt
+  return scenario?.templates?.[0]?.prompt || ''
+}
+
+function settingsFinalPromptText() {
   const standard = settingsPreviewStandard()
-  return composePromptWithStandard(scenario?.prompt || '', standard?.value || '')
+  return composePromptWithStandard(settingsPreviewPrompt(), standard?.value || '')
 }
 
 function refreshSettingsPromptPreview() {
@@ -2201,16 +2301,16 @@ function renderAiRunModal() {
           </div>
         </section>
         <section class="cuoti-ai-run-pane cuoti-ai-run-prompt-pane">
-          <div class="cuoti-ai-run-pane-head"><div><b>提示词</b><span>其他指令和输出格式都可以自己改</span></div><span>${run.templates.length} 个模板</span></div>
+          <div class="cuoti-ai-run-pane-head"><div><b>提示词</b><span>其他指令和输出格式都可以自己改</span></div><span>${run.templates.length} 个大纲</span></div>
           <div class="cuoti-ai-template-picker">
-            <div class="cuoti-ai-template-picker-head"><b>${esc(run.title || '场景模板')}</b><span>点卡片切换模板</span></div>
+          <div class="cuoti-ai-template-picker-head"><b>${esc(run.title || '场景大纲')}</b><span>点卡片切换大纲</span></div>
             <div class="cuoti-ai-template-grid">${run.templates.map(template => `<button type="button" class="cuoti-ai-template-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b>${template.isDefault ? '<em>默认</em>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span></button>`).join('')}</div>
           </div>
-          <label class="cuoti-ai-run-field cuoti-ai-run-prompt-field"><span>最终提示词 ${changed ? '<em class="cuoti-ai-edited">已修改，仅本次使用，不会覆盖原模板</em>' : '<small>可以在当前模板上继续改；默认不会保存修改</small>'}</span><textarea data-ai-run-prompt rows="10" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
+          <label class="cuoti-ai-run-field cuoti-ai-run-prompt-field"><span>最终提示词 ${changed ? '<em class="cuoti-ai-edited">已修改，仅本次使用，不会覆盖原大纲</em>' : '<small>可以在当前大纲上继续改；默认不会保存修改</small>'}</span><textarea data-ai-run-prompt rows="10" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的大纲。">${esc(run.prompt || '')}</textarea></label>
           <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
         </section>
       </div>
-      <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为模板</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="模板名称，例如：期中讲评模板">` : ''}</div>
+      <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为大纲</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="大纲名称，例如：期中讲评大纲">` : ''}</div>
       <section class="cuoti-ai-final-preview">
         <div class="cuoti-ai-final-preview-head"><div><b>最终提示词预览</b><span>分析标准已插入到 {{standard}} 的位置；其余占位符会在真正发送时替换</span></div><span>user 消息</span></div>
         <pre data-ai-final-preview>${esc(finalPrompt)}</pre>
@@ -2224,7 +2324,7 @@ function renderAiRunModal() {
 async function saveAiRunTemplate(run) {
   if (!run.saveTemplate) return ''
   const name = String(run.name || '').trim()
-  if (!name) throw new Error('先填模板名称')
+  if (!name) throw new Error('先填大纲名称')
   const response = await fetch('/api/settings/ai/templates', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -2242,7 +2342,7 @@ async function submitAiRun() {
   if (!run || run.running) return
   const prompt = String(run.prompt || '').trim()
   if (!prompt) {
-    run.error = '先写提示词，或者选择一个模板'
+    run.error = '先写提示词，或者选择一个大纲'
     renderAiRunModal()
     return
   }
@@ -2280,7 +2380,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
   }
   const templates = definition.templates?.length
     ? definition.templates
-    : [{ id: 'default', name: '默认提示词', prompt: definition.prompt, isDefault: true }]
+    : [{ id: 'default', name: '空白大纲', prompt: '', isDefault: true }]
   const first = templates[0]
   const configs = state.aiSettings?.configs || []
   const activeConfig = configs.find(config => config.id === state.aiSettings?.activeConfigId) || configs[0] || null
@@ -2332,7 +2432,12 @@ function aiSettingsPageHtml() {
   const scenarioList = Object.values(prompts.scenarios || {})
   if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
   const current = prompts.scenarios?.[state.aiPromptTab] || scenarioList[0] || { id: '', label: '', description: '', prompt: '', custom: false }
-  const savedTemplates = (current.templates || []).filter(template => !template.isDefault)
+  const outlines = current.templates || []
+  const outlineQuery = state.aiOutlineSearch.trim().toLowerCase()
+  const visibleOutlines = outlines.filter(outline => (
+    !outlineQuery || [outline.name, outline.prompt].join(' ').toLowerCase().includes(outlineQuery)
+  ))
+  const editingOutline = settingsEditingOutline()
   const standards = Array.isArray(prompts.standards) ? prompts.standards : []
   const scenarioDefaults = prompts.scenarioDefaults || {}
   const scenarioStandards = standards.filter(standard => standard.scenario === current.id || standard.scenario === 'all')
@@ -2343,11 +2448,11 @@ function aiSettingsPageHtml() {
   const selectedStandard = scenarioStandards.find(standard => standard.id === state.aiStandardId) || scenarioStandards[0] || null
   const standardQuery = state.aiStandardSearch.trim().toLowerCase()
   const visibleStandards = scenarioStandards.filter(standard => !standardQuery || [standard.name, standard.value].join(' ').toLowerCase().includes(standardQuery))
-  const settingsPreview = composePromptWithStandard(current?.prompt || '', (settingsPreviewStandard() || selectedStandard)?.value || '')
+  const settingsPreview = composePromptWithStandard(settingsPreviewPrompt(), (settingsPreviewStandard() || selectedStandard)?.value || '')
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
-      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准、四种场景提示词都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
+    <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准和提示词大纲都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
       <div class="cuoti-ai-head-actions"><span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span><button class="cuoti-btn" type="button" data-ai-back>返回生成报告</button></div>
     </header>
 
@@ -2386,7 +2491,7 @@ function aiSettingsPageHtml() {
 
     <section class="cuoti-ai-card cuoti-ai-prompts-card">
       <div class="cuoti-ai-card-head">
-        <div><h2>提示词与标准</h2><p>左边是分析标准，右边是场景提示词；最下面实时预览组合后的最终提示词。修改后点对应保存按钮生效。</p></div>
+        <div><h2>提示词与标准</h2><p>左边是分析标准，右边是提示词大纲；最下面实时预览组合后的最终提示词。修改后点对应保存按钮生效。</p></div>
         <span class="cuoti-ai-dirty" data-ai-dirty>${state.aiPromptDirty ? '有未保存修改' : ''}</span>
       </div>
       <div class="cuoti-ai-scenario-switch">
@@ -2396,9 +2501,10 @@ function aiSettingsPageHtml() {
       <div class="cuoti-ai-settings-workspace">
         <section class="cuoti-ai-settings-col cuoti-ai-standard-col">
           <div class="cuoti-ai-block-head">
-            <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；每个场景可在右侧单独设置默认标准。</p></div>
+            <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；在下方单独设置本场景默认标准。</p></div>
             <div class="cuoti-ai-standard-head-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-restore-standards>恢复默认标准</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button></div>
           </div>
+          <div class="cuoti-ai-scenario-default"><span>本场景默认分析标准</span><div class="cuoti-ai-scenario-default-pick"><select data-ai-scenario-default-pick${!scenarioStandards.length ? ' disabled' : ''}>${scenarioStandards.map(standard => `<option value="${esc(standard.id)}"${currentDefaultStandardId === standard.id ? ' selected' : ''}>${esc(standard.name)}</option>`).join('')}</select><button type="button" data-ai-scenario-default-apply${!scenarioStandards.length ? ' disabled' : ''}>设为默认</button></div></div>
           <div class="cuoti-ai-standard-search"><input type="search" data-ai-standard-search value="${esc(state.aiStandardSearch)}" placeholder="搜索标准名称 / 内容" aria-label="搜索分析标准"></div>
           <div class="cuoti-ai-standard-list">${visibleStandards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${state.aiStandardEditing && standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === currentDefaultStandardId ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button></div></article>`).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${scenarioStandards.length ? '没有匹配的分析标准' : '本场景标准池为空，可以点“+ 新增标准”或“恢复默认标准”'}</div>` : ''}</div>
           ${!state.aiStandardEditing ? '<div class="cuoti-ai-standard-edit-hint">点标准卡片上的“编辑”打开编辑区；默认只显示标准池，不展开编辑。</div>' : ''}
@@ -2411,18 +2517,23 @@ function aiSettingsPageHtml() {
           </div>
           ` : ''}
         </section>
-        <section class="cuoti-ai-settings-col cuoti-ai-scenario-col">
-          <div class="cuoti-ai-scenario-default"><span>本场景默认分析标准</span><div class="cuoti-ai-scenario-default-pick"><select data-ai-scenario-default-pick${!scenarioStandards.length ? ' disabled' : ''}>${scenarioStandards.map(standard => `<option value="${esc(standard.id)}"${currentDefaultStandardId === standard.id ? ' selected' : ''}>${esc(standard.name)}</option>`).join('')}</select><button type="button" data-ai-scenario-default-apply${!scenarioStandards.length ? ' disabled' : ''}>设为默认</button></div></div>
+        <section class="cuoti-ai-settings-col cuoti-ai-outline-col">
           <div class="cuoti-ai-block-head">
-            <div><h3>${esc(current.label || '场景提示词')}</h3><p>${esc(current.description || '')}</p></div>
-            <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>
+            <div><h3>提示词大纲</h3><p>同一个场景可以保存多套大纲；点“编辑”才展开编辑区，和左边的分析标准一样使用。</p></div>
+            <div class="cuoti-ai-standard-head-actions"><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-restore-default-outline>恢复默认大纲</button><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增大纲</button></div>
           </div>
-          <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="12" spellcheck="false">${esc(current.prompt || '')}</textarea>
-          <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div>
-          <div class="cuoti-ai-saved-templates">
-            <div class="cuoti-ai-saved-head"><div><b>本场景的提示词模板</b><span>${savedTemplates.length} 个已保存；AI 弹窗里会以卡片列表供选择</span></div><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增模板</button></div>
-            ${savedTemplates.length ? `<div class="cuoti-ai-template-cards">${savedTemplates.map(template => `<article class="cuoti-ai-template-card"><div class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b><div><button type="button" data-ai-edit-template="${esc(template.id)}">编辑</button><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div></div><p>${esc(templatePreview(template.prompt, 120))}</p></article>`).join('')}</div>` : '<span class="cuoti-ai-template-empty">还没有保存的模板。可以点“+ 新增模板”准备多套提示词，AI 弹窗里会供选择。</span>'}
+          <div class="cuoti-ai-standard-search"><input type="search" data-ai-outline-search value="${esc(state.aiOutlineSearch)}" placeholder="搜索大纲名称 / 内容" aria-label="搜索提示词大纲"></div>
+          <div class="cuoti-ai-standard-list">${visibleOutlines.map(outline => `<article class="cuoti-ai-standard-card" data-selected="${state.aiOutlineEditing && outline.id === state.aiOutlineId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(outline.name)}</b>${outline.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</div><p>${esc(templatePreview(outline.prompt, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-outline-edit="${esc(outline.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-outline-delete="${esc(outline.id)}">删除</button></div></article>`).join('')}${!visibleOutlines.length ? `<div class="cuoti-ai-standard-empty">${outlines.length ? '没有匹配的提示词大纲' : '本场景大纲池为空，可以点“+ 新增大纲”或“恢复默认大纲”'}</div>` : ''}</div>
+          ${!state.aiOutlineEditing ? '<div class="cuoti-ai-standard-edit-hint">点大纲卡片上的“编辑”打开编辑区；默认只显示大纲池，不展开编辑。</div>' : ''}
+          ${state.aiOutlineEditing && editingOutline ? `
+          <div class="cuoti-ai-outline-editor">
+            <div class="cuoti-ai-config-editor-head"><div><b>${editingOutline.id === 'default' ? '编辑：默认大纲' : `编辑：${esc(editingOutline.name)}`}</b><span>修改后点“保存大纲”才会写入配置；这个大纲会和选中的分析标准组合成最终提示词</span></div>${editingOutline.isDefault ? '<span class="cuoti-ai-editing-badge">本场景默认</span>' : ''}</div>
+            <label class="cuoti-ai-field"><span>大纲名称</span><input data-ai-outline-name value="${esc(editingOutline.name)}"${editingOutline.id === 'default' ? ' disabled' : ''} placeholder="例如：基础巩固 / 期中讲评"></label>
+            <textarea class="cuoti-ai-textarea cuoti-ai-outline-text" data-ai-outline-prompt rows="12" spellcheck="false">${esc(editingOutline.prompt || '')}</textarea>
+            <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div>
+            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-outline-save>保存大纲</button><button class="cuoti-btn" type="button" data-ai-outline-edit-close>关闭编辑</button></div>
           </div>
+          ` : ''}
           ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
           <div class="cuoti-ai-actions">
@@ -3512,6 +3623,35 @@ content.addEventListener('input', event => {
     }
     return
   }
+  if (event.target.matches('[data-ai-outline-search]')) {
+    state.aiOutlineSearch = event.target.value
+    render()
+    const input = document.querySelector('[data-ai-outline-search]')
+    if (input) {
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+    }
+    return
+  }
+  if (event.target.matches('[data-ai-outline-name]')) {
+    const outline = settingsEditingOutline()
+    if (outline && outline.id !== 'default') outline.name = event.target.value
+    markAiPromptsDirty()
+    return
+  }
+  if (event.target.matches('[data-ai-outline-prompt]')) {
+    const outline = settingsEditingOutline()
+    if (outline) {
+      outline.prompt = event.target.value
+      if (outline.id === 'default') {
+        const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+        if (scenario) scenario.prompt = event.target.value
+      }
+    }
+    markAiPromptsDirty()
+    refreshSettingsPromptPreview()
+    return
+  }
   if (event.target.matches('[data-ai-run-standard-search]')) {
     if (state.aiRun) {
       state.aiRun.standardSearch = event.target.value
@@ -3768,6 +3908,9 @@ content.addEventListener('click', event => {
     state.aiStandardId = state.aiPrompts?.scenarioDefaults?.[state.aiPromptTab] || available[0]?.id || ''
     state.aiStandardSearch = ''
     state.aiStandardEditing = false
+    state.aiOutlineSearch = ''
+    state.aiOutlineEditing = false
+    state.aiOutlineId = ''
     render()
     return
   }
@@ -3795,6 +3938,30 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-ai-standard-edit-close]')) {
     state.aiStandardEditing = false
     render()
+    return
+  }
+  const outlineEdit = event.target.closest('[data-ai-outline-edit]')
+  if (outlineEdit) {
+    state.aiOutlineEditing = true
+    state.aiOutlineId = outlineEdit.dataset.aiOutlineEdit
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-outline-edit-close]')) {
+    state.aiOutlineEditing = false
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-outline-save]')) { saveAiOutlineInline(); return }
+  if (event.target.closest('[data-ai-restore-default-outline]')) { restoreAiDefaultOutline(); return }
+  const outlineDelete = event.target.closest('[data-ai-outline-delete]')
+  if (outlineDelete) {
+    const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+    const outline = scenario?.templates?.find(item => item.id === outlineDelete.dataset.aiOutlineDelete)
+    if (outline) {
+      if (outline.id === 'default') openAiDeleteModal({ type: 'outline-default' })
+      else openAiDeleteModal({ type: 'template', id: outline.id, name: outline.name })
+    }
     return
   }
   if (event.target.closest('[data-ai-save-standard]')) { saveAiCurrentStandard(); return }
