@@ -98,6 +98,8 @@ const state = {
   taxonomyLoading: false,
   taxonomyError: '',
   intakeStudent: '',
+  intakeGradeFilter: 'all',
+  intakeStudentQuery: '',
   intakeQuestion: '',
   intakeMyAnswer: '',
   intakeAnswerImage: '',
@@ -1659,6 +1661,30 @@ function intakeStudentData() {
   return (state.data?.students || []).find(student => student.name === state.intakeStudent) || null
 }
 
+function intakeGradeTabs() {
+  const students = state.data?.students || []
+  const counts = new Map()
+  for (const student of students) {
+    const grade = gradeGroup(student.grade)
+    counts.set(grade, (counts.get(grade) || 0) + 1)
+  }
+  return [
+    { id: 'all', label: '全部', count: students.length },
+    ...['七年级', '八年级', '九年级', '其他'].filter(grade => grade === '其他' ? counts.get(grade) : true).map(grade => ({ id: grade, label: grade, count: counts.get(grade) || 0 })),
+  ]
+}
+
+function intakeFilteredStudents() {
+  const students = state.data?.students || []
+  const grade = state.intakeGradeFilter || 'all'
+  const query = state.intakeStudentQuery.trim().toLowerCase()
+  return students.filter(student => {
+    if (grade !== 'all' && gradeGroup(student.grade) !== grade) return false
+    if (!query) return true
+    return [student.name, student.grade, student.group, student.class_name].filter(Boolean).join(' ').toLowerCase().includes(query)
+  })
+}
+
 function intakeTopics() {
   const student = intakeStudentData()
   if (!state.taxonomy) return []
@@ -1732,9 +1758,20 @@ function intakePageHtml() {
     <div class="cuoti-intake-layout">
       <section class="cuoti-intake-panel">
         <div class="cuoti-intake-section-title"><span>01</span><b>题目</b><small>学生 · 原题或题图</small></div>
-        <div class="cuoti-intake-field cuoti-intake-student"><span>学生</span><div class="cuoti-student-pick"><select data-intake-student>${students.length ? students.map(item => `<option value="${esc(item.name)}"${item.name === state.intakeStudent ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('') : '<option value="">先新增学生</option>'}</select><button class="cuoti-btn" type="button" data-new-student>+ 新学生</button></div></div>
+        <div class="cuoti-intake-field cuoti-intake-student">
+          <span>学生 <em>先按年级筛选，再输入搜索</em></span>
+          <div class="cuoti-student-picker">
+            <div class="cuoti-student-picker-top">
+              <div class="cuoti-student-grade-tabs">${intakeGradeTabs().map(item => `<button type="button" class="cuoti-student-grade-tab" data-intake-grade="${esc(item.id)}" data-active="${(state.intakeGradeFilter || 'all') === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
+              <div class="cuoti-student-search"><input type="search" data-intake-student-search value="${esc(state.intakeStudentQuery)}" placeholder="输入姓名 / 分组搜索" aria-label="搜索学生"></div>
+              <button class="cuoti-btn cuoti-student-add" type="button" data-new-student>+ 新学生</button>
+            </div>
+            <div class="cuoti-student-picker-list">${intakeFilteredStudents().map(item => `<button type="button" class="cuoti-student-pick-item" data-intake-student-pick="${esc(item.name)}" data-active="${item.name === state.intakeStudent ? 'true' : 'false'}"><span class="cuoti-pick-avatar" data-tone="${nameTone(item.name)}">${esc(item.name.slice(0, 1))}</span><span><b>${esc(item.name)}</b><small>${esc(item.grade)}${item.group ? ` · ${esc(item.group)}` : ''}</small></span></button>`).join('') || '<div class="cuoti-student-picker-empty">没有匹配的学生，可以换个年级或点“+ 新学生”。</div>'}</div>
+            <div class="cuoti-student-picker-current">当前选择：<b>${esc(student?.name || '未选择')}</b>${student ? ` · ${esc(student.grade)}` : ''}</div>
+          </div>
+        </div>
         ${state.newStudentOpen ? `<div class="cuoti-new-student">
-          <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>会创建学生目录</small></div>
+          <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>创建后自动选中</small></div>
           <div class="cuoti-intake-grid three">
             <label class="cuoti-intake-field"><span>姓名</span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="学生姓名"></label>
             <label class="cuoti-intake-field"><span>年级</span><select data-new-student-grade>${(state.taxonomy?.grades || ['七上','七下','八上','八下','九上','九下']).map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
@@ -1884,6 +1921,8 @@ async function createIntakeStudent() {
     state.newStudentClass = ''
     state.newStudentGroup = ''
     state.intakeStudent = student.name
+    state.intakeGradeFilter = 'all'
+    state.intakeStudentQuery = ''
     state.intakeTopicId = ''
     state.intakeTopic = ''
     state.intakePoint = ''
@@ -2265,6 +2304,16 @@ content.addEventListener('input', event => {
   if (event.target.matches('[data-intake-correct-answer]')) { state.intakeCorrectAnswer = event.target.value; return }
   if (event.target.matches('[data-intake-source]')) { state.intakeSource = event.target.value; return }
   if (event.target.matches('[data-intake-analysis]')) { state.intakeAnalysis = event.target.value; return }
+  if (event.target.matches('[data-intake-student-search]')) {
+    state.intakeStudentQuery = event.target.value
+    render()
+    const next = document.querySelector('[data-intake-student-search]')
+    if (next) {
+      next.focus()
+      next.setSelectionRange(next.value.length, next.value.length)
+    }
+    return
+  }
   if (event.target.matches('[data-compose-title]')) {
     state.composeTitle = event.target.value
     state.composeTitleCustom = Boolean(event.target.value.trim())
@@ -2400,6 +2449,22 @@ content.addEventListener('click', event => {
     event.preventDefault()
     event.stopPropagation()
     changeReviewCount(reviewStep.dataset.reviewPath, Number(reviewStep.dataset.reviewStep), reviewStep)
+    return
+  }
+  const gradeTab = event.target.closest('[data-intake-grade]')
+  if (gradeTab) {
+    state.intakeGradeFilter = gradeTab.dataset.intakeGrade
+    render()
+    return
+  }
+  const studentPick = event.target.closest('[data-intake-student-pick]')
+  if (studentPick) {
+    state.intakeStudent = studentPick.dataset.intakeStudentPick
+    state.intakeTopicId = ''
+    state.intakeTopic = ''
+    state.intakePoint = ''
+    state.intakeError = ''
+    render()
     return
   }
   if (event.target.closest('[data-new-student]')) {

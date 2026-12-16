@@ -2205,3 +2205,36 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 /* keep filter chips as true capsules; active/count corners must match */
 .cuoti-filter { border-radius: 999px !important; }
 .cuoti-filter b { border-radius: 999px !important; }
+
+/* searchable student picker */
+.cuoti-student-picker { border: 1px solid var(--cuoti-border); border-radius: 15px; background: var(--cuoti-surface-2); padding: 10px; }
+.cuoti-student-picker-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 9px; }
+.cuoti-student-grade-tabs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.cuoti-student-grade-tab { height: 28px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--cuoti-border); background: var(--cuoti-surface); color: var(--cuoti-muted); font: inherit; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.cuoti-student-grade-tab b { margin-left: 3px; color: var(--cuoti-muted); font-size: 8px; font-weight: 600; }
+.cuoti-student-grade-tab[data-active="true"] { color: #fff; background: var(--cuoti-accent); border-color: var(--cuoti-accent); }
+.cuoti-student-grade-tab[data-active="true"] b { color: rgba(255,255,255,.76); }
+.cuoti-student-search { flex: 1 1 140px; min-width: 120px; }
+.cuoti-student-search input { width: 100%; height: 34px; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface); color: var(--cuoti-text); padding: 0 10px; font: inherit; font-size: 11px; outline: none; }
+.cuoti-student-search input:focus { border-color: var(--cuoti-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 9%, transparent); }
+.cuoti-student-add { height: 34px; border-radius: 9px; font-size: 10px; }
+.cuoti-student-picker-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; max-height: 164px; overflow: auto; padding: 2px 2px 3px; }
+.cuoti-student-pick-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--cuoti-text); text-align: left; cursor: pointer; }
+.cuoti-student-pick-item:hover { background: var(--cuoti-surface); border-color: var(--cuoti-border); }
+.cuoti-student-pick-item[data-active="true"] { background: color-mix(in srgb, var(--cuoti-accent) 10%, var(--cuoti-surface)); border-color: color-mix(in srgb, var(--cuoti-accent) 30%, var(--cuoti-border)); }
+.cuoti-student-pick-item > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.cuoti-student-pick-item b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.cuoti-student-pick-item small { margin-top: 2px; color: var(--cuoti-muted); font-size: 9px; }
+.cuoti-pick-avatar { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 8px; background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent); color: var(--cuoti-accent); font-size: 10px; font-weight: 650; }
+.cuoti-pick-avatar[data-tone="2"] { color: var(--cuoti-green); background: color-mix(in srgb, var(--cuoti-green) 10%, transparent); }
+.cuoti-pick-avatar[data-tone="3"] { color: var(--cuoti-amber); background: color-mix(in srgb, var(--cuoti-amber) 11%, transparent); }
+.cuoti-pick-avatar[data-tone="4"] { color: #7a5b9a; background: color-mix(in srgb, #7a5b9a 10%, transparent); }
+.cuoti-student-picker-empty { grid-column: 1 / -1; padding: 18px 8px; color: var(--cuoti-muted); text-align: center; font-size: 10px; }
+.cuoti-student-picker-current { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--cuoti-border); color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-student-picker-current b { color: var(--cuoti-text); }
+@media (max-width: 680px) {
+  .cuoti-student-picker-top { align-items: stretch; }
+  .cuoti-student-grade-tabs { flex-basis: 100%; }
+  .cuoti-student-search { flex: 1; min-width: 0; }
+  .cuoti-student-picker-list { grid-template-columns: 1fr; max-height: 180px; }
+}
