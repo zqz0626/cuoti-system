@@ -2074,18 +2074,34 @@ function templatePreview(prompt, length = 96) {
   return text ? (text.length > length ? `${text.slice(0, length)}…` : text) : '（空模板）'
 }
 
+function composePromptWithStandard(template, standard) {
+  const text = String(template || '')
+  const value = String(standard || '')
+  if (/\{\{\s*standard\s*\}\}/.test(text)) {
+    return text.replace(/\{\{\s*standard\s*\}\}/g, () => value)
+  }
+  return value ? `${value}\n\n${text}` : text
+}
+
 function composeRunPrompt(run) {
   const standard = (run.standards || []).find(item => item.id === run.standardId)?.value || ''
-  const template = String(run.prompt || '')
-  if (/\{\{\s*standard\s*\}\}/.test(template)) {
-    return template.replace(/\{\{\s*standard\s*\}\}/g, () => standard)
-  }
-  return standard ? `${standard}\n\n${template}` : template
+  return composePromptWithStandard(run.prompt, standard)
 }
 
 function refreshAiPromptPreview() {
   const preview = modalRoot.querySelector('[data-ai-final-preview]')
   if (preview && state.aiRun) preview.textContent = composeRunPrompt(state.aiRun)
+}
+
+function settingsFinalPromptText() {
+  const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  const standard = (state.aiPrompts?.standards || []).find(item => item.id === state.aiStandardId)
+  return composePromptWithStandard(scenario?.prompt || '', standard?.value || '')
+}
+
+function refreshSettingsPromptPreview() {
+  const preview = document.querySelector('[data-ai-settings-final-preview]')
+  if (preview) preview.textContent = settingsFinalPromptText()
 }
 
 function renderAiRunModal() {
@@ -2242,6 +2258,7 @@ function aiSettingsPageHtml() {
   }
   const activeStandardId = prompts.activeStandardId || 'default'
   const selectedStandard = standards.find(standard => standard.id === state.aiStandardId) || standards[0] || null
+  const settingsPreview = composePromptWithStandard(current?.prompt || '', selectedStandard?.value || '')
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
@@ -2284,54 +2301,50 @@ function aiSettingsPageHtml() {
 
     <section class="cuoti-ai-card cuoti-ai-prompts-card">
       <div class="cuoti-ai-card-head">
-        <div><h2>提示词与标准</h2><p>左边切换场景，右边修改全局标准和当前场景提示词。修改后点“保存提示词”生效。</p></div>
+        <div><h2>提示词与标准</h2><p>左边是分析标准，右边是场景提示词；最下面实时预览组合后的最终提示词。修改后点对应保存按钮生效。</p></div>
         <span class="cuoti-ai-dirty" data-ai-dirty>${state.aiPromptDirty ? '有未保存修改' : ''}</span>
       </div>
-      <div class="cuoti-ai-prompt-layout">
-        <aside class="cuoti-ai-prompt-nav">
-          <div class="cuoti-ai-nav-label">场景提示词</div>
-          ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span></button>`).join('')}
-          <div class="cuoti-ai-nav-note">模板是在 AI 分析弹窗里保存的；直接修改文本框不会覆盖模板，勾选“保存为模板”才新增模板。</div>
-        </aside>
-        <div class="cuoti-ai-editor">
-          <section class="cuoti-ai-block cuoti-ai-standard-block">
-            <div class="cuoti-ai-block-head">
-              <div><h3>分析标准</h3><p>这些内容会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；可以保存多套标准，在 AI 弹窗里选择；这里设置的是默认标准。</p></div>
-              <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button>
-            </div>
-            <div class="cuoti-ai-standard-workspace">
-              <div class="cuoti-ai-standard-side">
-                <div class="cuoti-ai-standard-side-head"><b>标准库</b><span>${standards.length} 套</span></div>
-                <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === activeStandardId ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.id !== activeStandardId ? `<button type="button" data-ai-standard-activate="${esc(standard.id)}">设为当前</button>` : ''}${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
-              </div>
-              <div class="cuoti-ai-standard-editor">
-              <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === activeStandardId ? '<span class="cuoti-ai-editing-badge">当前使用</span>' : ''}</div>
-              <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
-              <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
-              <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard && selectedStandard.id !== activeStandardId ? '<button class="cuoti-btn" type="button" data-ai-standard-activate="' + esc(selectedStandard.id) + '">设为当前</button>' : ''}${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}</div>
-              </div>
-            </div>
-          </section>
-          <section class="cuoti-ai-block">
-            <div class="cuoti-ai-block-head">
-              <div><h3>${esc(current.label || '场景提示词')}</h3><p>${esc(current.description || '')}</p></div>
-              <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>
-            </div>
-            <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="12" spellcheck="false">${esc(current.prompt || '')}</textarea>
-            <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div>
-            <div class="cuoti-ai-saved-templates">
-              <div class="cuoti-ai-saved-head"><div><b>本场景的提示词模板</b><span>${savedTemplates.length} 个已保存；AI 弹窗里会以卡片列表供选择</span></div><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增模板</button></div>
-              ${savedTemplates.length ? `<div class="cuoti-ai-template-cards">${savedTemplates.map(template => `<article class="cuoti-ai-template-card"><div class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b><div><button type="button" data-ai-edit-template="${esc(template.id)}">编辑</button><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div></div><p>${esc(templatePreview(template.prompt, 120))}</p></article>`).join('')}</div>` : '<span class="cuoti-ai-template-empty">还没有保存的模板。可以点“+ 新增模板”在这里准备多套提示词，AI 弹窗里会供选择；也可以在 AI 弹窗里直接保存。</span>'}
-            </div>
-          </section>
+      <div class="cuoti-ai-settings-workspace">
+        <section class="cuoti-ai-settings-col cuoti-ai-standard-col">
+          <div class="cuoti-ai-block-head">
+            <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；这里保存多套并设置当前标准。</p></div>
+            <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button>
+          </div>
+          <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === activeStandardId ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.id !== activeStandardId ? `<button type="button" data-ai-standard-activate="${esc(standard.id)}">设为当前</button>` : ''}${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
+          <div class="cuoti-ai-standard-editor">
+            <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === activeStandardId ? '<span class="cuoti-ai-editing-badge">当前使用</span>' : ''}</div>
+            <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
+            <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
+            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard && selectedStandard.id !== activeStandardId ? '<button class="cuoti-btn" type="button" data-ai-standard-activate="' + esc(selectedStandard.id) + '">设为当前</button>' : ''}${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}</div>
+          </div>
+        </section>
+        <section class="cuoti-ai-settings-col cuoti-ai-scenario-col">
+          <div class="cuoti-ai-scenario-tabs">
+            <div class="cuoti-ai-nav-label">场景提示词</div>
+            ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span></button>`).join('')}
+          </div>
+          <div class="cuoti-ai-block-head">
+            <div><h3>${esc(current.label || '场景提示词')}</h3><p>${esc(current.description || '')}</p></div>
+            <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>
+          </div>
+          <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="12" spellcheck="false">${esc(current.prompt || '')}</textarea>
+          <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div>
+          <div class="cuoti-ai-saved-templates">
+            <div class="cuoti-ai-saved-head"><div><b>本场景的提示词模板</b><span>${savedTemplates.length} 个已保存；AI 弹窗里会以卡片列表供选择</span></div><button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-template>+ 新增模板</button></div>
+            ${savedTemplates.length ? `<div class="cuoti-ai-template-cards">${savedTemplates.map(template => `<article class="cuoti-ai-template-card"><div class="cuoti-ai-template-card-head"><b>${esc(template.name)}</b><div><button type="button" data-ai-edit-template="${esc(template.id)}">编辑</button><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div></div><p>${esc(templatePreview(template.prompt, 120))}</p></article>`).join('')}</div>` : '<span class="cuoti-ai-template-empty">还没有保存的模板。可以点“+ 新增模板”准备多套提示词，AI 弹窗里会供选择。</span>'}
+          </div>
           ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
           <div class="cuoti-ai-actions">
             <button class="cuoti-btn cuoti-primary" type="button" data-ai-save-prompts${state.aiPromptSaving ? ' disabled' : ''}>${state.aiPromptSaving ? '保存中…' : '保存提示词'}</button>
             <button class="cuoti-btn" type="button" data-ai-reset-all>恢复全部默认</button>
           </div>
-        </div>
+        </section>
       </div>
+      <section class="cuoti-ai-final-preview cuoti-ai-settings-preview">
+        <div class="cuoti-ai-final-preview-head"><div><b>最终提示词预览</b><span>当前分析标准已插入 {{standard}} 位置；其余占位符会在真正发送时替换</span></div><span>user 消息</span></div>
+        <pre data-ai-settings-final-preview>${esc(settingsPreview)}</pre>
+      </section>
     </section>
   </div>`
 }
@@ -3394,6 +3407,7 @@ content.addEventListener('input', event => {
       }
     }
     markAiPromptsDirty()
+    refreshSettingsPromptPreview()
     return
   }
   if (event.target.matches('[data-ai-standard-name]')) {
@@ -3406,6 +3420,7 @@ content.addEventListener('input', event => {
     const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
     if (scenario) scenario.prompt = event.target.value
     markAiPromptsDirty()
+    refreshSettingsPromptPreview()
     return
   }
   if (event.target.matches('[data-intake-question]')) { state.intakeQuestion = event.target.value; return }
