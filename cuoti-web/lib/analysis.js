@@ -17,7 +17,7 @@ export function listScenarios() {
 export async function runAnalysis(input = {}) {
   const config = aiConfig(input.configId)
   if (!config.enabled) throw new Error('还没有配置分析模型，请先在设置里填写 API 地址、模型和 Key')
-  const built = buildAnalysisMessages(input, promptSettings(), input.promptOverride)
+  const built = buildAnalysisMessages(input, promptSettings(), input.promptOverride, input.standardId)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 120000)
   let response

@@ -218,6 +218,32 @@ function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates) {
 export function resolvePromptSettings(raw = {}) {
   const rawGlobal = typeof raw.globalStandards === 'string' ? raw.globalStandards : ''
   const globalValue = rawGlobal.trim() ? rawGlobal : DEFAULT_GLOBAL_STANDARDS
+  const standards = [{
+    id: 'default',
+    name: '默认标准',
+    value: globalValue,
+    default: DEFAULT_GLOBAL_STANDARDS,
+    customized: globalValue !== DEFAULT_GLOBAL_STANDARDS,
+    isDefault: true,
+  }]
+  const seenStandards = new Set(['default'])
+  for (const item of Array.isArray(raw.standards) ? raw.standards : []) {
+    if (!item || !String(item.name || '').trim() || !String(item.value || '').trim()) continue
+    const id = String(item.id || '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
+    if (!id || seenStandards.has(id)) continue
+    seenStandards.add(id)
+    standards.push({
+      id,
+      name: String(item.name).trim(),
+      value: String(item.value),
+      default: '',
+      customized: true,
+      isDefault: false,
+    })
+  }
+  const activeStandardId = standards.some(item => item.id === raw.activeStandardId)
+    ? raw.activeStandardId
+    : 'default'
   const scenarios = {}
   for (const id of SCENARIO_IDS) {
     const definition = DEFAULT_SCENARIOS[id]
@@ -243,6 +269,8 @@ export function resolvePromptSettings(raw = {}) {
       default: DEFAULT_GLOBAL_STANDARDS,
       customized: globalValue !== DEFAULT_GLOBAL_STANDARDS,
     },
+    standards,
+    activeStandardId,
     scenarios,
   }
 }
@@ -259,8 +287,11 @@ function normalizeImages(images) {
   }).filter(image => /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(image.url) || /^https?:\/\//i.test(image.url))
 }
 
-function systemText(settings) {
-  return settings?.globalStandards?.value ?? settings?.globalStandards ?? DEFAULT_GLOBAL_STANDARDS
+function systemText(settings, standardId = '') {
+  const list = Array.isArray(settings?.standards) ? settings.standards : []
+  const targetId = standardId || settings?.activeStandardId || 'default'
+  const picked = list.find(item => item.id === targetId) || list.find(item => item.id === 'default')
+  return picked?.value ?? settings?.globalStandards?.value ?? settings?.globalStandards ?? DEFAULT_GLOBAL_STANDARDS
 }
 
 function effectivePrompt(scenario, promptOverride) {
@@ -278,7 +309,7 @@ export function listScenarios(promptSettings) {
   }))
 }
 
-export function buildAnalysisMessages(input = {}, promptSettings, promptOverride = '') {
+export function buildAnalysisMessages(input = {}, promptSettings, promptOverride = '', standardId = '') {
   const settings = promptSettings || resolvePromptSettings()
   const scenario = settings.scenarios?.[input.scenario]
   if (!scenario) throw new Error(`未知分析场景：${input.scenario || '（空）'}`)
@@ -297,13 +328,13 @@ export function buildAnalysisMessages(input = {}, promptSettings, promptOverride
     scenario: input.scenario,
     temperature: scenario.temperature,
     messages: [
-      { role: 'system', content: systemText(settings) },
+      { role: 'system', content: systemText(settings, standardId || input.standardId) },
       { role: 'user', content },
     ],
   }
 }
 
-export function buildIntakePrompt(input = {}, promptSettings, promptOverride = '') {
+export function buildIntakePrompt(input = {}, promptSettings, promptOverride = '', standardId = '') {
   const settings = promptSettings || resolvePromptSettings()
   const scenario = settings.scenarios?.intake
   if (!scenario) throw new Error('缺少录入分析场景')
@@ -313,7 +344,7 @@ export function buildIntakePrompt(input = {}, promptSettings, promptOverride = '
   ].filter(Boolean))
   const text = renderPromptTemplate(effectivePrompt(scenario, promptOverride), buildValues(input, images))
   return {
-    system: systemText(settings),
+    system: systemText(settings, standardId || input.standardId),
     text,
     temperature: scenario.temperature,
     images,

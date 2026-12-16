@@ -231,13 +231,21 @@ export function saveAiPromptSettings(input = {}) {
     writeRawConfig(current)
     return publicAiConfig()
   }
-  const initial = resolvePromptSettings({})
-  const globalValue = typeof input.globalStandards === 'string' ? input.globalStandards : initial.globalStandards.value
+  const existingGlobal = typeof current.prompts?.globalStandards === 'string' ? current.prompts.globalStandards : ''
+  const globalValue = typeof input.globalStandards === 'string'
+    ? input.globalStandards
+    : (existingGlobal || DEFAULT_GLOBAL_STANDARDS)
+  const existingStandards = Array.isArray(current.prompts?.standards) ? current.prompts.standards : []
+  const existingActiveStandardId = typeof current.prompts?.activeStandardId === 'string'
+    ? current.prompts.activeStandardId
+    : 'default'
   const existingTemplates = current.prompts?.templates && typeof current.prompts.templates === 'object'
     ? current.prompts.templates
     : {}
   const prompts = {
     globalStandards: globalValue !== DEFAULT_GLOBAL_STANDARDS ? globalValue : '',
+    standards: existingStandards,
+    activeStandardId: existingActiveStandardId,
     scenarios: {},
     templates: existingTemplates,
   }
@@ -249,11 +257,62 @@ export function saveAiPromptSettings(input = {}) {
     }
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
-  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !hasTemplates) {
+  const hasStandards = prompts.standards.length || prompts.globalStandards || prompts.activeStandardId !== 'default'
+  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !hasTemplates && !hasStandards) {
     delete current.prompts
   } else {
     current.prompts = prompts
   }
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function saveAiPromptStandard(input = {}) {
+  const current = readRawConfig()
+  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  const deleteId = input.delete ? String(input.id || '').trim() : ''
+  if (deleteId) {
+    if (deleteId === 'default') throw new Error('默认标准不能删除')
+    current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
+      .filter(item => item && item.id !== deleteId)
+    if (!current.prompts.standards.length) delete current.prompts.standards
+    if (current.prompts.activeStandardId === deleteId) current.prompts.activeStandardId = 'default'
+  } else {
+    const id = String(input.id || '').trim()
+    const name = String(input.name || '').trim()
+    const value = String(input.value || '')
+    if (!value.trim()) throw new Error('请填写分析标准内容')
+    if (id === 'default') {
+      current.prompts.globalStandards = value !== DEFAULT_GLOBAL_STANDARDS ? value : ''
+    } else if (id) {
+      const list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
+      const existing = list.find(item => item && item.id === id)
+      if (!existing) throw new Error('找不到这套分析标准')
+      if (!name) throw new Error('请填写标准名称')
+      existing.name = name
+      existing.value = value
+      current.prompts.standards = list
+    } else {
+      if (!name) throw new Error('请填写标准名称')
+      const list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
+      list.push({ id: `std_${Date.now().toString(36)}`, name, value })
+      current.prompts.standards = list
+      if (input.activate) current.prompts.activeStandardId = list[list.length - 1].id
+    }
+    if (id && input.activate) current.prompts.activeStandardId = id
+    if (!current.prompts.activeStandardId) current.prompts.activeStandardId = 'default'
+  }
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function activateAiPromptStandard(id) {
+  const key = String(id || '').trim()
+  const current = readRawConfig()
+  const settings = resolvePromptSettings(current.prompts || {})
+  if (!key || !settings.standards.some(item => item.id === key)) throw new Error('找不到这套分析标准')
+  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  current.prompts.activeStandardId = key
   writeRawConfig(current)
   return publicAiConfig()
 }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
-import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptTemplate, deleteAiPromptTemplate, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
+import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, activateAiPromptStandard, saveAiPromptTemplate, deleteAiPromptTemplate, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
@@ -302,6 +302,7 @@ const server = http.createServer(async (req, res) => {
         count: payload.count || 3,
         images: payload.images || [],
         promptOverride: payload.promptOverride || '',
+        standardId: payload.standardId || '',
         configId: payload.configId || '',
         data,
       }))
@@ -403,6 +404,16 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/settings/ai/prompts') {
       const payload = await readBody(req)
       json(res, 200, { ok: true, data: payload.reset ? resetAiPrompts() : saveAiPromptSettings(payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai/standards') {
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: saveAiPromptStandard(payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/settings/ai/standards/activate') {
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: activateAiPromptStandard(payload.id) })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/settings/ai/templates') {

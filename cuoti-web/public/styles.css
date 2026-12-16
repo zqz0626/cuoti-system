@@ -2545,3 +2545,27 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
   .cuoti-ai-template-grid, .cuoti-ai-template-cards { grid-template-columns: 1fr; }
   .cuoti-ai-template-grid { max-height: 220px; }
 }
+
+/* analysis standards */
+.cuoti-ai-standard-picker { border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface); overflow: hidden; }
+.cuoti-ai-standard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 155px; overflow: auto; padding: 10px; }
+.cuoti-ai-standard-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; padding: 10px 11px; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface); color: var(--cuoti-text); text-align: left; cursor: pointer; font: inherit; }
+.cuoti-ai-standard-card:hover { border-color: var(--cuoti-border-strong); background: var(--cuoti-surface-2); }
+.cuoti-ai-standard-card[data-active="true"] { border-color: color-mix(in srgb, var(--cuoti-accent) 55%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cuoti-accent) 10%, transparent); }
+.cuoti-ai-standard-card[data-active="true"] .cuoti-ai-template-radio { color: var(--cuoti-accent); font-weight: 650; }
+.cuoti-ai-standard-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.cuoti-ai-standard-list .cuoti-ai-standard-card { cursor: default; }
+.cuoti-ai-standard-list .cuoti-ai-standard-card[data-selected="true"] { border-color: color-mix(in srgb, var(--cuoti-accent) 55%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 5%, var(--cuoti-surface)); }
+.cuoti-ai-standard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.cuoti-ai-standard-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.cuoti-ai-standard-list .cuoti-ai-standard-card p { margin: 0; color: var(--cuoti-muted); font-size: 8px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cuoti-ai-standard-actions { display: flex; gap: 6px; margin-top: 2px; }
+.cuoti-ai-standard-actions button { border: 0; background: transparent; padding: 0; color: var(--cuoti-accent); font: inherit; font-size: 8px; cursor: pointer; }
+.cuoti-ai-standard-actions button.cuoti-ai-danger { color: var(--cuoti-red); }
+.cuoti-ai-standard-editor { padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface-2); }
+.cuoti-ai-standard-editor .cuoti-ai-global-text { background: var(--cuoti-surface); }
+.cuoti-ai-standard-name { margin-bottom: 10px; }
+@media (max-width: 620px) {
+  .cuoti-ai-standard-grid, .cuoti-ai-standard-list { grid-template-columns: 1fr; }
+  .cuoti-ai-standard-grid { max-height: 210px; }
+}

@@ -69,7 +69,7 @@ content-type: application/json
 }
 ```
 
-`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。可以额外传 `promptOverride` 使用本次现编或从模板选出的提示词，不会保存到配置；也可以传 `configId` 选择这次使用的模型配置。
+`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。可以额外传 `promptOverride` 使用本次现编或从模板选出的提示词，不会保存到配置；可以传 `standardId` 选择这次使用的分析标准；也可以传 `configId` 选择这次使用的模型配置。
 
 返回：
 
@@ -267,7 +267,7 @@ content-type: application/json
 
 只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
-`GET /api/settings/ai` 还会返回 `prompts`：包含全局分析标准和四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。密钥仍然不会返回。
+`GET /api/settings/ai` 还会返回 `prompts`：包含多套分析标准（`standards`、`activeStandardId`、默认标准）、四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。密钥仍然不会返回。
 
 保存默认提示词和全局标准（只保存四种内置场景）：
 
@@ -286,13 +286,40 @@ content-type: application/json
 }
 ```
 
-恢复全部默认提示词（也会删除已保存的模板）：
+恢复全部默认提示词（也会删除已保存的分析标准和模板）：
 
 ```json
 {"reset": true}
 ```
 
 场景提示词支持占位符：`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。
+
+保存一套分析标准（`id` 省略表示新建；`id: "default"` 修改默认标准；`activate` 为 true 时设为当前）：
+
+```http
+POST /api/settings/ai/standards
+content-type: application/json
+
+{
+  "id": "std_xxx",
+  "name": "严格标准",
+  "value": "分类标准、证据要求、年级限制……",
+  "activate": true
+}
+```
+
+设为当前分析标准：
+
+```http
+POST /api/settings/ai/standards/activate
+{"id":"std_xxx"}
+```
+
+删除自定义分析标准：
+
+```json
+{"id":"std_xxx","delete":true}
+```
 
 保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有模板）：
 
@@ -321,7 +348,16 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置；也可以带 `configId` 选择这次使用的模型配置。图片用角色区分：
+`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
+
+发给模型的消息结构：
+
+```text
+messages[0] = { role: "system", content: 选中的分析标准 }
+messages[1] = { role: "user", content: 提示词模板渲染后的文本 + 图片 image_url 块 }
+```
+
+分析标准不会拼进提示词模板；它始终作为独立的 system 消息发送。图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}
