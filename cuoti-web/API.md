@@ -319,10 +319,16 @@ POST /api/settings/ai/scenario-default
 {"scenario":"report","standardId":"std_xxx"}
 ```
 
-删除自定义分析标准：
+删除分析标准（内置标准也可以删除；删除内置标准会用 `deletedDefaults` 记住，之后可用恢复默认找回）：
 
 ```json
 {"id":"std_xxx","delete":true}
+```
+
+恢复四套内置默认标准（自定义标准保留）：
+
+```http
+POST /api/settings/ai/standards/restore-defaults
 ```
 
 保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有模板）：

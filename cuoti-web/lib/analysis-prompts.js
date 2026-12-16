@@ -284,7 +284,8 @@ function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates) {
 export function resolvePromptSettings(raw = {}) {
   const builtinIds = new Set(DEFAULT_STANDARDS.map(item => item.id))
   const rawStandards = Array.isArray(raw.standards) ? raw.standards : []
-  const standards = DEFAULT_STANDARDS.map(definition => {
+  const deletedDefaults = new Set(Array.isArray(raw.deletedDefaults) ? raw.deletedDefaults : [])
+  const standards = DEFAULT_STANDARDS.filter(definition => !deletedDefaults.has(definition.id)).map(definition => {
     const override = rawStandards.find(item => item && item.id === definition.id)
     const value = override && String(override.value || '').trim() ? String(override.value) : definition.value
     return {
@@ -324,9 +325,10 @@ export function resolvePromptSettings(raw = {}) {
   const scenarioDefaults = {}
   for (const scenarioId of SCENARIO_IDS) {
     const candidate = raw.scenarioDefaults?.[scenarioId]
+    const builtinDefault = SCENARIO_DEFAULT_STANDARDS[scenarioId]
     scenarioDefaults[scenarioId] = standards.some(item => item.id === candidate)
       ? candidate
-      : SCENARIO_DEFAULT_STANDARDS[scenarioId]
+      : (standards.some(item => item.id === builtinDefault) ? builtinDefault : standards[0]?.id || '')
   }
   const scenarios = {}
   for (const id of SCENARIO_IDS) {

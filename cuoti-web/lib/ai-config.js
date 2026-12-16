@@ -235,12 +235,14 @@ export function saveAiPromptSettings(input = {}) {
   const existingScenarioDefaults = current.prompts?.scenarioDefaults && typeof current.prompts.scenarioDefaults === 'object'
     ? current.prompts.scenarioDefaults
     : {}
+  const existingDeletedDefaults = Array.isArray(current.prompts?.deletedDefaults) ? current.prompts.deletedDefaults : []
   const existingTemplates = current.prompts?.templates && typeof current.prompts.templates === 'object'
     ? current.prompts.templates
     : {}
   const prompts = {
     standards: existingStandards,
     scenarioDefaults: existingScenarioDefaults,
+    deletedDefaults: existingDeletedDefaults,
     scenarios: {},
     templates: existingTemplates,
   }
@@ -255,7 +257,7 @@ export function saveAiPromptSettings(input = {}) {
     }
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
-  const hasStandards = prompts.standards.length || prompts.globalStandards || Object.keys(existingScenarioDefaults).length
+  const hasStandards = prompts.standards.length || prompts.globalStandards || Object.keys(existingScenarioDefaults).length || prompts.deletedDefaults.length
   if (!Object.keys(prompts.scenarios).length && !hasTemplates && !hasStandards) {
     delete current.prompts
   } else {
@@ -270,7 +272,12 @@ export function saveAiPromptStandard(input = {}) {
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   const deleteId = input.delete ? String(input.id || '').trim() : ''
   if (deleteId) {
-    if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) throw new Error('内置场景标准不能删除，只能恢复默认')
+    if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) {
+      current.prompts.deletedDefaults = Array.from(new Set([
+        ...(Array.isArray(current.prompts.deletedDefaults) ? current.prompts.deletedDefaults : []),
+        deleteId,
+      ]))
+    }
     current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
       .filter(item => item && item.id !== deleteId)
     if (!current.prompts.standards.length) delete current.prompts.standards
@@ -289,6 +296,9 @@ export function saveAiPromptStandard(input = {}) {
         current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
           .filter(item => item && item.id !== id)
         if (!current.prompts.standards.length) delete current.prompts.standards
+        current.prompts.deletedDefaults = (Array.isArray(current.prompts.deletedDefaults) ? current.prompts.deletedDefaults : [])
+          .filter(item => item !== id)
+        if (!current.prompts.deletedDefaults.length) delete current.prompts.deletedDefaults
       } else {
         throw new Error('只有内置场景标准可以恢复默认')
       }
@@ -297,6 +307,11 @@ export function saveAiPromptStandard(input = {}) {
       const existing = list.find(item => item && item.id === id)
       const builtin = DEFAULT_STANDARDS.find(item => item.id === id)
       if (!name) throw new Error('请填写标准名称')
+      if (builtin) {
+        current.prompts.deletedDefaults = (Array.isArray(current.prompts.deletedDefaults) ? current.prompts.deletedDefaults : [])
+          .filter(item => item !== id)
+        if (!current.prompts.deletedDefaults.length) delete current.prompts.deletedDefaults
+      }
       if (builtin && value === builtin.value) {
         list = list.filter(item => item && item.id !== id)
       } else if (existing) {
@@ -314,6 +329,18 @@ export function saveAiPromptStandard(input = {}) {
       current.prompts.standards = list
     }
   }
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function restoreDefaultStandards() {
+  const current = readRawConfig()
+  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  delete current.prompts.deletedDefaults
+  const builtinIds = new Set(DEFAULT_STANDARDS.map(item => item.id))
+  current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
+    .filter(item => item && !builtinIds.has(item.id))
+  if (!current.prompts.standards.length) delete current.prompts.standards
   writeRawConfig(current)
   return publicAiConfig()
 }
@@ -367,7 +394,7 @@ export function deleteAiPromptTemplate(input = {}) {
   if (list.length) current.prompts.templates[scenario] = list
   else delete current.prompts.templates[scenario]
   if (!current.prompts.templates || !Object.keys(current.prompts.templates).length) delete current.prompts.templates
-  if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates && !(current.prompts.standards || []).length && !Object.keys(current.prompts.scenarioDefaults || {}).length) delete current.prompts
+  if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates && !(current.prompts.standards || []).length && !Object.keys(current.prompts.scenarioDefaults || {}).length && !(current.prompts.deletedDefaults || []).length) delete current.prompts
   writeRawConfig(current)
   return publicAiConfig()
 }
