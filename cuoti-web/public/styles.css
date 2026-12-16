@@ -2123,3 +2123,70 @@ html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-
 }
 .cuoti-review-toggle:hover { border-color: var(--cuoti-accent); }
 .cuoti-review-locked { display: inline-block; padding: 0 2px; color: var(--cuoti-text); font-variant-numeric: tabular-nums; }
+
+/* ============================================================
+   Final cohesion pass: neutral paper, one blue accent
+   ============================================================ */
+html[data-theme="light"] {
+  --cuoti-bg: #f6f6f4;
+  --cuoti-surface: #ffffff;
+  --cuoti-surface-2: #f0f2f5;
+  --cuoti-border: #e3e7ed;
+  --cuoti-border-strong: #c7d0dc;
+  --cuoti-text: #182130;
+  --cuoti-muted: #6d7887;
+  --cuoti-accent: #345f88;
+  --cuoti-green: #4d7957;
+  --cuoti-amber: #9a6d27;
+  --cuoti-red: #a55151;
+  --cuoti-primary-text: #ffffff;
+  --cuoti-side-bg: #ffffff;
+  --cuoti-side-text: #182130;
+  --cuoti-side-muted: #6d7887;
+}
+html[data-theme="dark"] {
+  --cuoti-surface-2: #1f2a3c;
+  --cuoti-side-bg: #1a2230;
+}
+
+/* brand becomes a clean mark instead of a beige pill */
+.cuoti-sidebar { background: var(--cuoti-surface) !important; }
+.cuoti-brand, .cuoti-brand:hover, .cuoti-brand[data-active="true"] {
+  background: transparent !important; border-color: transparent !important;
+}
+.cuoti-brand:hover { background: var(--cuoti-surface-2) !important; }
+.cuoti-brand-mark {
+  background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent) !important;
+  border: 0 !important; color: var(--cuoti-accent) !important;
+  box-shadow: none !important;
+}
+.cuoti-brand-text strong { color: var(--cuoti-text) !important; }
+.cuoti-brand-eyebrow { color: var(--cuoti-muted) !important; }
+
+/* blue active nav everywhere */
+.cuoti-side-link { color: var(--cuoti-muted) !important; font-weight: 550; }
+.cuoti-side-link[data-active="true"] {
+  color: var(--cuoti-accent) !important;
+  background: color-mix(in srgb, var(--cuoti-accent) 7%, transparent) !important;
+  border-color: transparent !important;
+  box-shadow: inset 3px 0 0 var(--cuoti-accent) !important;
+}
+.cuoti-side-link:hover { color: var(--cuoti-text) !important; }
+.cuoti-student-index-item[data-active="true"] {
+  background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)) !important;
+  border-color: color-mix(in srgb, var(--cuoti-accent) 24%, var(--cuoti-border)) !important;
+}
+.cuoti-help-nav-item[data-active="true"] {
+  background: var(--cuoti-accent) !important; border-color: var(--cuoti-accent) !important;
+  color: var(--cuoti-primary-text) !important;
+}
+html[data-theme="light"] .cuoti-side-link { color: var(--cuoti-muted) !important; }
+html[data-theme="light"] .cuoti-side-link:hover { color: var(--cuoti-text) !important; }
+html[data-theme="light"] .cuoti-side-link[data-active="true"] { color: var(--cuoti-accent) !important; }
+html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuoti-accent) !important; }
+
+/* softer neutral controls */
+.cuoti-intake-field input, .cuoti-intake-field select, .cuoti-intake-field textarea,
+.cuoti-intake-more, .cuoti-compose-field select, .cuoti-compose-filters select,
+.cuoti-compose-toolbar select { background-color: var(--cuoti-surface-2); }
+.cuoti-intake-field textarea[data-intake-question] { background: var(--cuoti-surface); }
