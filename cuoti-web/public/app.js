@@ -2074,12 +2074,27 @@ function templatePreview(prompt, length = 96) {
   return text ? (text.length > length ? `${text.slice(0, length)}…` : text) : '（空模板）'
 }
 
+function composeRunPrompt(run) {
+  const standard = (run.standards || []).find(item => item.id === run.standardId)?.value || ''
+  const template = String(run.prompt || '')
+  if (/\{\{\s*standard\s*\}\}/.test(template)) {
+    return template.replace(/\{\{\s*standard\s*\}\}/g, () => standard)
+  }
+  return standard ? `${standard}\n\n${template}` : template
+}
+
+function refreshAiPromptPreview() {
+  const preview = modalRoot.querySelector('[data-ai-final-preview]')
+  if (preview && state.aiRun) preview.textContent = composeRunPrompt(state.aiRun)
+}
+
 function renderAiRunModal() {
   const run = state.aiRun
   if (!run) return
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   const selectedTemplate = run.templates.find(template => template.id === run.templateId)
   const changed = Boolean(selectedTemplate && run.prompt.trim() !== selectedTemplate.prompt.trim())
+  const finalPrompt = composeRunPrompt(run)
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
     <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI · ${esc(run.scenario || '')}</div><div class="cuoti-modal-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-modal-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
@@ -2102,6 +2117,10 @@ function renderAiRunModal() {
         </section>
       </div>
       <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为模板</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="模板名称，例如：期中讲评模板">` : ''}</div>
+      <section class="cuoti-ai-final-preview">
+        <div class="cuoti-ai-final-preview-head"><div><b>最终提示词预览</b><span>分析标准已插入到 {{standard}} 的位置；其余占位符会在真正发送时替换</span></div><span>user 消息</span></div>
+        <pre data-ai-final-preview>${esc(finalPrompt)}</pre>
+      </section>
     </div>
     ${run.error ? `<div class="cuoti-error">${esc(run.error)}</div>` : ''}
     <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-run>取消</button><button class="cuoti-btn cuoti-primary" type="submit"${run.running ? ' disabled' : ''}>${run.running ? '分析中…' : '开始分析'}</button></div>
@@ -3932,7 +3951,10 @@ modalRoot.addEventListener('submit', event => {
 })
 modalRoot.addEventListener('input', event => {
   if (event.target.matches('[data-ai-run-prompt]')) {
-    if (state.aiRun) state.aiRun.prompt = event.target.value
+    if (state.aiRun) {
+      state.aiRun.prompt = event.target.value
+      refreshAiPromptPreview()
+    }
     return
   }
   if (event.target.matches('[data-ai-run-template-name]')) {

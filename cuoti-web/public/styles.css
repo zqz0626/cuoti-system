@@ -2607,3 +2607,12 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
   .cuoti-ai-standard-editor { padding: 12px; }
   .cuoti-ai-run-pane { padding: 10px; }
 }
+
+/* final prompt preview */
+.cuoti-ai-final-preview { margin-top: 13px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface); overflow: hidden; }
+.cuoti-ai-final-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--cuoti-border); background: var(--cuoti-surface-2); }
+.cuoti-ai-final-preview-head div { display: flex; flex-direction: column; gap: 3px; }
+.cuoti-ai-final-preview-head b { font-size: 10px; }
+.cuoti-ai-final-preview-head span { color: var(--cuoti-muted); font-size: 8px; line-height: 1.5; }
+.cuoti-ai-final-preview-head > span { white-space: nowrap; padding-top: 2px; }
+.cuoti-ai-final-preview pre { margin: 0; padding: 13px 14px; max-height: 210px; overflow: auto; white-space: pre-wrap; word-break: break-word; color: var(--cuoti-text); background: var(--cuoti-surface); font: 10px/1.7 Consolas, "Microsoft YaHei", monospace; }
