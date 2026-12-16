@@ -2112,3 +2112,16 @@ html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-
 .cuoti-help-search { flex-direction: row !important; }
 .cuoti-help-search input { width: auto !important; flex: 1 1 auto; }
 .cuoti-help-search [search-icon] { flex: none; }
+
+/* edit lock */
+.cuoti-edit-lock { gap: 6px; }
+.cuoti-edit-lock::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--cuoti-amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-amber) 16%, transparent); }
+.cuoti-edit-lock[data-active="true"]::before { background: var(--cuoti-green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-green) 18%, transparent); }
+html[data-edit-lock="locked"] [data-intake-save],
+html[data-edit-lock="locked"] [data-new-student-save],
+html[data-edit-lock="locked"] [data-review-step],
+html[data-edit-lock="locked"] [data-edit-card],
+html[data-edit-lock="locked"] [data-compose-save],
+html[data-edit-lock="locked"] [data-submit-results],
+html[data-edit-lock="locked"] [data-ai-save],
+html[data-edit-lock="locked"] [data-ai-clear] { opacity: .52; }

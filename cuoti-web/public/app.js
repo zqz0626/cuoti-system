@@ -4,6 +4,7 @@ const lightboxRoot = document.getElementById('lightbox-root')
 const sidebar = document.querySelector('.cuoti-sidebar')
 const viewTitle = document.getElementById('view-title')
 const helpButton = document.getElementById('help-button')
+const editLockButton = document.getElementById('edit-lock')
 const themeButton = document.getElementById('theme-toggle')
 const themeLabel = document.getElementById('theme-label')
 const themeIcon = document.getElementById('theme-icon')
@@ -56,6 +57,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
+  editUnlocked: false,
   query: '',
   studentFilter: 'all',
   studentPage: 1,
@@ -136,6 +138,27 @@ const state = {
   aiKey: '',
   selected: '',
 }
+
+function applyEditLock() {
+  const unlocked = Boolean(state.editUnlocked)
+  document.documentElement.dataset.editLock = unlocked ? 'unlocked' : 'locked'
+  editLockButton.textContent = unlocked ? '锁定编辑' : '开启编辑'
+  editLockButton.dataset.active = unlocked ? 'true' : 'false'
+  editLockButton.setAttribute('aria-pressed', unlocked ? 'true' : 'false')
+  editLockButton.setAttribute('aria-label', unlocked ? '当前可编辑，点击锁定' : '当前只读，点击开启编辑')
+}
+
+function requireEdit() {
+  if (state.editUnlocked) return true
+  window.alert('当前是只读模式。请先点击右上角的「开启编辑」，再修改数据。')
+  return false
+}
+
+editLockButton?.addEventListener('click', () => {
+  state.editUnlocked = !state.editUnlocked
+  applyEditLock()
+})
+applyEditLock()
 
 function esc(value) {
   return String(value ?? '')
@@ -776,6 +799,7 @@ function renderErrorsResults() {
 
 async function changeReviewCount(path, delta, button) {
   if (!path || !delta || state.reviewPending === path) return
+  if (!requireEdit()) return
   state.reviewPending = path
   if (button) button.disabled = true
   try {
@@ -1162,6 +1186,7 @@ async function loadHistoryPaper(path) {
 
 async function saveComposePaper() {
   if (!state.paper || state.paperSaving) return
+  if (!requireEdit()) return
   state.paperSaving = true
   state.paperSaveError = ''
   renderComposePaper()
@@ -1297,6 +1322,7 @@ async function exportPaperPdf() {
 async function submitPaperResults() {
   const paper = state.paper
   if (!paper?.savedPath || state.resultSubmitting) return
+  if (!requireEdit()) return
   const results = []
   for (let index = 0; index < paper.items.length; index += 1) {
     const checked = document.querySelector(`input[name="paper-result-${index}"]:checked`)
@@ -1567,6 +1593,7 @@ function aiSettingsPageHtml() {
 
 async function saveAiSettings() {
   if (state.aiSettingsSaving) return
+  if (!requireEdit()) return
   state.aiSettingsSaving = true
   state.aiSettingsError = ''
   state.aiSettingsMessage = ''
@@ -1613,6 +1640,7 @@ async function testAiConnection() {
 }
 
 async function clearAiSettings() {
+  if (!requireEdit()) return
   state.aiSettingsError = ''
   state.aiSettingsMessage = ''
   try {
@@ -1855,6 +1883,7 @@ async function analyzeIntake() {
 
 async function createIntakeStudent() {
   if (state.newStudentSaving) return
+  if (!requireEdit()) return
   if (!state.newStudentName.trim()) {
     state.newStudentError = '先填学生姓名'
     render()
@@ -1897,6 +1926,7 @@ async function createIntakeStudent() {
 
 async function saveIntake() {
   if (state.intakeSaving) return
+  if (!requireEdit()) return
   const question = state.intakeQuestion.trim()
   if (!question && !state.intakeImage) { state.intakeError = '先填原题，或上传一张题目图片'; render(); return }
   if (!state.intakeStudent) { state.intakeError = '先选择学生，或新增一个学生'; render(); return }
@@ -2118,6 +2148,7 @@ async function openCard(path, options = {}) {
 }
 
 function openCardEditor() {
+  if (!requireEdit()) return
   const data = state.currentCard
   if (!data) return
   const meta = data.meta || {}
@@ -2165,6 +2196,7 @@ function openCardEditor() {
 }
 
 async function saveCardEdit(form) {
+  if (!requireEdit()) return
   const button = form.querySelector('button[type="submit"]')
   const errorBox = form.querySelector('[data-card-edit-error]')
   const data = Object.fromEntries(new FormData(form).entries())
