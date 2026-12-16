@@ -2633,3 +2633,13 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 @media (max-width: 900px) {
   .cuoti-ai-settings-workspace { grid-template-columns: 1fr; }
 }
+
+/* per-scenario default standard selector */
+.cuoti-ai-scenario-default { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 9px 11px; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface-2); color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-ai-scenario-default select { flex: 1; min-width: 0; max-width: 240px; height: 30px; padding: 0 8px; border: 1px solid var(--cuoti-border); border-radius: 7px; background: var(--cuoti-surface); color: var(--cuoti-text); font: inherit; font-size: 10px; outline: none; }
+.cuoti-ai-standard-actions .cuoti-ai-current { font-size: 7px; }
+
+/* explicit scenario default picker */
+.cuoti-ai-scenario-default-pick { display: flex; align-items: center; gap: 6px; flex: 1; justify-content: flex-end; }
+.cuoti-ai-scenario-default-pick button { height: 30px; padding: 0 9px; border: 1px solid var(--cuoti-border); border-radius: 7px; background: var(--cuoti-surface); color: var(--cuoti-accent); font: inherit; font-size: 9px; white-space: nowrap; cursor: pointer; }
+.cuoti-ai-scenario-default-pick button:hover { border-color: var(--cuoti-accent); }

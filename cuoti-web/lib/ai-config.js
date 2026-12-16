@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DEFAULT_GLOBAL_STANDARDS, DEFAULT_SCENARIOS, resolvePromptSettings } from './analysis-prompts.js'
+import { DEFAULT_STANDARDS, SCENARIO_DEFAULT_STANDARDS, DEFAULT_SCENARIOS, resolvePromptSettings } from './analysis-prompts.js'
 
 function settingsFile() {
   const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
@@ -231,23 +231,21 @@ export function saveAiPromptSettings(input = {}) {
     writeRawConfig(current)
     return publicAiConfig()
   }
-  const existingGlobal = typeof current.prompts?.globalStandards === 'string' ? current.prompts.globalStandards : ''
-  const globalValue = typeof input.globalStandards === 'string'
-    ? input.globalStandards
-    : (existingGlobal || DEFAULT_GLOBAL_STANDARDS)
   const existingStandards = Array.isArray(current.prompts?.standards) ? current.prompts.standards : []
-  const existingActiveStandardId = typeof current.prompts?.activeStandardId === 'string'
-    ? current.prompts.activeStandardId
-    : 'default'
+  const existingScenarioDefaults = current.prompts?.scenarioDefaults && typeof current.prompts.scenarioDefaults === 'object'
+    ? current.prompts.scenarioDefaults
+    : {}
   const existingTemplates = current.prompts?.templates && typeof current.prompts.templates === 'object'
     ? current.prompts.templates
     : {}
   const prompts = {
-    globalStandards: globalValue !== DEFAULT_GLOBAL_STANDARDS ? globalValue : '',
     standards: existingStandards,
-    activeStandardId: existingActiveStandardId,
+    scenarioDefaults: existingScenarioDefaults,
     scenarios: {},
     templates: existingTemplates,
+  }
+  if (typeof current.prompts?.globalStandards === 'string' && current.prompts.globalStandards) {
+    prompts.globalStandards = current.prompts.globalStandards
   }
   const inputScenarios = input.scenarios && typeof input.scenarios === 'object' ? input.scenarios : {}
   for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
@@ -257,8 +255,8 @@ export function saveAiPromptSettings(input = {}) {
     }
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
-  const hasStandards = prompts.standards.length || prompts.globalStandards || prompts.activeStandardId !== 'default'
-  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !hasTemplates && !hasStandards) {
+  const hasStandards = prompts.standards.length || prompts.globalStandards || Object.keys(existingScenarioDefaults).length
+  if (!Object.keys(prompts.scenarios).length && !hasTemplates && !hasStandards) {
     delete current.prompts
   } else {
     current.prompts = prompts
@@ -272,47 +270,66 @@ export function saveAiPromptStandard(input = {}) {
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   const deleteId = input.delete ? String(input.id || '').trim() : ''
   if (deleteId) {
-    if (deleteId === 'default') throw new Error('默认标准不能删除')
+    if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) throw new Error('内置场景标准不能删除，只能恢复默认')
     current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
       .filter(item => item && item.id !== deleteId)
     if (!current.prompts.standards.length) delete current.prompts.standards
-    if (current.prompts.activeStandardId === deleteId) current.prompts.activeStandardId = 'default'
+    if (current.prompts.scenarioDefaults && typeof current.prompts.scenarioDefaults === 'object') {
+      for (const [scenario, standardId] of Object.entries(current.prompts.scenarioDefaults)) {
+        if (standardId === deleteId) delete current.prompts.scenarioDefaults[scenario]
+      }
+    }
   } else {
     const id = String(input.id || '').trim()
     const name = String(input.name || '').trim()
     const value = String(input.value || '')
     if (!value.trim()) throw new Error('请填写分析标准内容')
-    if (id === 'default') {
-      current.prompts.globalStandards = value !== DEFAULT_GLOBAL_STANDARDS ? value : ''
+    if (id && input.reset) {
+      if (DEFAULT_STANDARDS.some(item => item.id === id)) {
+        current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
+          .filter(item => item && item.id !== id)
+        if (!current.prompts.standards.length) delete current.prompts.standards
+      } else {
+        throw new Error('只有内置场景标准可以恢复默认')
+      }
     } else if (id) {
-      const list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
+      let list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
       const existing = list.find(item => item && item.id === id)
-      if (!existing) throw new Error('找不到这套分析标准')
+      const builtin = DEFAULT_STANDARDS.find(item => item.id === id)
       if (!name) throw new Error('请填写标准名称')
-      existing.name = name
-      existing.value = value
-      current.prompts.standards = list
+      if (builtin && value === builtin.value) {
+        list = list.filter(item => item && item.id !== id)
+      } else if (existing) {
+        existing.name = name
+        existing.value = value
+      } else {
+        list.push({ id, name, value })
+      }
+      if (list.length) current.prompts.standards = list
+      else delete current.prompts.standards
     } else {
       if (!name) throw new Error('请填写标准名称')
       const list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
       list.push({ id: `std_${Date.now().toString(36)}`, name, value })
       current.prompts.standards = list
-      if (input.activate) current.prompts.activeStandardId = list[list.length - 1].id
     }
-    if (id && input.activate) current.prompts.activeStandardId = id
-    if (!current.prompts.activeStandardId) current.prompts.activeStandardId = 'default'
   }
   writeRawConfig(current)
   return publicAiConfig()
 }
 
-export function activateAiPromptStandard(id) {
-  const key = String(id || '').trim()
+export function setScenarioDefaultStandard(input = {}) {
+  const scenario = String(input.scenario || '').trim()
+  const standardId = String(input.standardId || '').trim()
+  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('未知分析场景')
   const current = readRawConfig()
   const settings = resolvePromptSettings(current.prompts || {})
-  if (!key || !settings.standards.some(item => item.id === key)) throw new Error('找不到这套分析标准')
+  if (!standardId || !settings.standards.some(item => item.id === standardId)) throw new Error('找不到这套分析标准')
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
-  current.prompts.activeStandardId = key
+  current.prompts.scenarioDefaults = current.prompts.scenarioDefaults && typeof current.prompts.scenarioDefaults === 'object'
+    ? current.prompts.scenarioDefaults
+    : {}
+  current.prompts.scenarioDefaults[scenario] = standardId
   writeRawConfig(current)
   return publicAiConfig()
 }
@@ -350,7 +367,7 @@ export function deleteAiPromptTemplate(input = {}) {
   if (list.length) current.prompts.templates[scenario] = list
   else delete current.prompts.templates[scenario]
   if (!current.prompts.templates || !Object.keys(current.prompts.templates).length) delete current.prompts.templates
-  if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates) delete current.prompts
+  if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates && !(current.prompts.standards || []).length && !Object.keys(current.prompts.scenarioDefaults || {}).length) delete current.prompts
   writeRawConfig(current)
   return publicAiConfig()
 }

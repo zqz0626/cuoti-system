@@ -1551,7 +1551,7 @@ async function loadAiSettings() {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = JSON.parse(JSON.stringify(body.data.prompts || null))
-    state.aiStandardId = body.data.prompts?.activeStandardId || 'default'
+    state.aiStandardId = body.data.prompts?.scenarioDefaults?.[state.aiPromptTab] || body.data.prompts?.standards?.[0]?.id || ''
     state.aiPromptDirty = false
     applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
   } catch (error) {
@@ -1658,10 +1658,7 @@ function aiPromptPayload() {
   for (const [id, scenario] of Object.entries(state.aiPrompts?.scenarios || {})) {
     scenarios[id] = { prompt: scenario.prompt }
   }
-  return {
-    globalStandards: state.aiPrompts?.globalStandards?.value || '',
-    scenarios,
-  }
+  return { scenarios }
 }
 
 async function deleteAiPromptTemplate(templateId) {
@@ -1715,15 +1712,15 @@ async function saveAiStandardForm(form) {
     const response = await fetch('/api/settings/ai/standards', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, value, activate: true }),
+      body: JSON.stringify({ name, value }),
     })
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiStandardId = body.data.prompts?.activeStandardId || 'default'
+    state.aiStandardId = body.data.prompts?.standards?.at(-1)?.id || body.data.prompts?.standards?.[0]?.id || ''
     state.aiPromptError = ''
-    state.aiPromptMessage = '分析标准已添加并设为当前。'
+    state.aiPromptMessage = '分析标准已添加，可以在右侧设为某个场景的默认标准。'
     modalRoot.innerHTML = ''
     render()
   } catch (error) {
@@ -1764,20 +1761,20 @@ async function saveAiCurrentStandard() {
   render()
 }
 
-async function activateAiPromptStandard(id) {
+async function setAiScenarioDefault(scenario, standardId) {
   try {
-    const response = await fetch('/api/settings/ai/standards/activate', {
+    const response = await fetch('/api/settings/ai/scenario-default', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ scenario, standardId }),
     })
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiStandardId = id
+    state.aiStandardId = standardId
     state.aiPromptError = ''
-    state.aiPromptMessage = '已设为当前使用的分析标准。'
+    state.aiPromptMessage = '本场景默认分析标准已更新。'
   } catch (error) {
     state.aiPromptError = error.message || String(error)
   }
@@ -1798,7 +1795,7 @@ async function deleteAiPromptStandard(id) {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiStandardId = body.data.prompts?.activeStandardId || 'default'
+    state.aiStandardId = body.data.prompts?.standards?.[0]?.id || ''
     state.aiPromptError = ''
     state.aiPromptMessage = '分析标准已删除。'
   } catch (error) {
@@ -1906,7 +1903,7 @@ async function resetAllAiPrompts() {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiStandardId = body.data.prompts?.activeStandardId || 'default'
+    state.aiStandardId = body.data.prompts?.standards?.[0]?.id || ''
     state.aiPromptTab = 'intake'
     state.aiPromptDirty = false
     state.aiPromptMessage = '已恢复全部默认提示词。'
@@ -2207,8 +2204,8 @@ async function openAiRunModal(scenario, context = {}, title = '') {
   const configs = state.aiSettings?.configs || []
   const activeConfig = configs.find(config => config.id === state.aiSettings?.activeConfigId) || configs[0] || null
   const standards = state.aiPrompts?.standards || []
-  const activeStandard = standards.find(standard => standard.id === state.aiPrompts?.activeStandardId)
-    || standards.find(standard => standard.id === 'default')
+  const scenarioDefault = state.aiPrompts?.scenarioDefaults?.[scenario]
+  const activeStandard = standards.find(standard => standard.id === scenarioDefault)
     || standards[0]
     || null
   state.aiRun = {
@@ -2253,11 +2250,12 @@ function aiSettingsPageHtml() {
   const current = prompts.scenarios?.[state.aiPromptTab] || scenarioList[0] || { id: '', label: '', description: '', prompt: '', custom: false }
   const savedTemplates = (current.templates || []).filter(template => !template.isDefault)
   const standards = Array.isArray(prompts.standards) ? prompts.standards : []
+  const scenarioDefaults = prompts.scenarioDefaults || {}
   if (!standards.some(standard => standard.id === state.aiStandardId)) {
-    state.aiStandardId = prompts.activeStandardId || standards[0]?.id || 'default'
+    state.aiStandardId = standards[0]?.id || ''
   }
-  const activeStandardId = prompts.activeStandardId || 'default'
   const selectedStandard = standards.find(standard => standard.id === state.aiStandardId) || standards[0] || null
+  const defaultLabelFor = id => scenarioList.filter(scenario => scenarioDefaults[scenario.id] === id).map(scenario => `${scenario.label}默认`).join('、')
   const settingsPreview = composePromptWithStandard(current?.prompt || '', selectedStandard?.value || '')
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
@@ -2307,15 +2305,15 @@ function aiSettingsPageHtml() {
       <div class="cuoti-ai-settings-workspace">
         <section class="cuoti-ai-settings-col cuoti-ai-standard-col">
           <div class="cuoti-ai-block-head">
-            <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；这里保存多套并设置当前标准。</p></div>
+            <div><h3>分析标准</h3><p>会替换提示词里的 {{standard}} 占位符，像可插拔的技能块；每个场景可在右侧单独设置默认标准。</p></div>
             <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-new-standard>+ 新增标准</button>
           </div>
-          <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.id === activeStandardId ? '<span class="cuoti-ai-current">当前使用</span>' : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.id !== activeStandardId ? `<button type="button" data-ai-standard-activate="${esc(standard.id)}">设为当前</button>` : ''}${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
+          <div class="cuoti-ai-standard-list">${standards.map(standard => `<article class="cuoti-ai-standard-card" data-selected="${standard.id === state.aiStandardId ? 'true' : 'false'}"><div class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${defaultLabelFor(standard.id) ? `<span class="cuoti-ai-current">${esc(defaultLabelFor(standard.id))}</span>` : ''}</div><p>${esc(templatePreview(standard.value, 100))}</p><div class="cuoti-ai-standard-actions"><button type="button" data-ai-standard-select="${esc(standard.id)}">编辑</button>${standard.isDefault ? '' : `<button type="button" class="cuoti-ai-danger" data-ai-delete-standard="${esc(standard.id)}">删除</button>`}</div></article>`).join('')}</div>
           <div class="cuoti-ai-standard-editor">
-            <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard?.id === activeStandardId ? '<span class="cuoti-ai-editing-badge">当前使用</span>' : ''}</div>
+            <div class="cuoti-ai-config-editor-head"><div><b>${selectedStandard ? `编辑：${esc(selectedStandard.name)}` : '分析标准'}</b><span>修改后点“保存标准”才会写入配置；这个标准会插入提示词的 {{standard}} 位置</span></div>${selectedStandard && defaultLabelFor(selectedStandard.id) ? `<span class="cuoti-ai-editing-badge">${esc(defaultLabelFor(selectedStandard.id))}</span>` : ''}</div>
             <label class="cuoti-ai-field cuoti-ai-standard-name"><span>标准名称</span><input data-ai-standard-name value="${esc(selectedStandard?.name || '')}" placeholder="例如：严格标准 / 宽松标准"${!selectedStandard || selectedStandard.isDefault ? ' disabled' : ''}></label>
             <textarea class="cuoti-ai-textarea cuoti-ai-global-text" data-ai-global-standards rows="10" spellcheck="false">${esc(selectedStandard?.value || '')}</textarea>
-            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard && selectedStandard.id !== activeStandardId ? '<button class="cuoti-btn" type="button" data-ai-standard-activate="' + esc(selectedStandard.id) + '">设为当前</button>' : ''}${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}</div>
+            <div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-save-standard>保存标准</button>${selectedStandard?.isDefault ? '<button class="cuoti-btn" type="button" data-ai-reset-global>恢复默认</button>' : ''}${selectedStandard && !selectedStandard.isDefault ? '<button class="cuoti-btn cuoti-ai-danger" type="button" data-ai-delete-standard="' + esc(selectedStandard.id) + '">删除标准</button>' : ''}</div>
           </div>
         </section>
         <section class="cuoti-ai-settings-col cuoti-ai-scenario-col">
@@ -2323,6 +2321,7 @@ function aiSettingsPageHtml() {
             <div class="cuoti-ai-nav-label">场景提示词</div>
             ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span></button>`).join('')}
           </div>
+          <div class="cuoti-ai-scenario-default"><span>本场景默认分析标准</span><div class="cuoti-ai-scenario-default-pick"><select data-ai-scenario-default-pick>${standards.map(standard => `<option value="${esc(standard.id)}"${scenarioDefaults[current.id] === standard.id ? ' selected' : ''}>${esc(standard.name)}</option>`).join('')}</select><button type="button" data-ai-scenario-default-apply>设为默认</button></div></div>
           <div class="cuoti-ai-block-head">
             <div><h3>${esc(current.label || '场景提示词')}</h3><p>${esc(current.description || '')}</p></div>
             <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>
@@ -2414,7 +2413,7 @@ async function clearAiSettings() {
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    state.aiStandardId = body.data.prompts?.activeStandardId || 'default'
+    state.aiStandardId = body.data.prompts?.standards?.[0]?.id || ''
     state.aiPromptDirty = false
     applyAiConfigDraft(body.data.configs || [], body.data.activeConfigId || '')
     state.taxonomy = null
@@ -3400,12 +3399,7 @@ content.addEventListener('input', event => {
   if (event.target.matches('[data-ai-config-name]')) { state.aiConfigName = event.target.value; return }
   if (event.target.matches('[data-ai-global-standards]')) {
     const standard = (state.aiPrompts?.standards || []).find(item => item.id === state.aiStandardId)
-    if (standard) {
-      standard.value = event.target.value
-      if (standard.isDefault) {
-        if (state.aiPrompts.globalStandards) state.aiPrompts.globalStandards.value = event.target.value
-      }
-    }
+    if (standard) standard.value = event.target.value
     markAiPromptsDirty()
     refreshSettingsPromptPreview()
     return
@@ -3651,20 +3645,23 @@ content.addEventListener('click', event => {
   const aiTab = event.target.closest('[data-ai-prompt-tab]')
   if (aiTab) {
     state.aiPromptTab = aiTab.dataset.aiPromptTab
+    state.aiStandardId = state.aiPrompts?.scenarioDefaults?.[state.aiPromptTab] || state.aiStandardId
     render()
     return
   }
   if (event.target.closest('[data-ai-reset-global]')) {
     const standard = (state.aiPrompts?.standards || []).find(item => item.id === state.aiStandardId)
-    if (standard?.isDefault) {
-      standard.value = state.aiPrompts.globalStandards?.default || standard.default
-      if (state.aiPrompts.globalStandards) state.aiPrompts.globalStandards.value = standard.value
-    }
+    if (standard?.isDefault) standard.value = standard.default
     markAiPromptsDirty()
     render()
     return
   }
   if (event.target.closest('[data-ai-new-standard]')) { openAiStandardModal(); return }
+  if (event.target.closest('[data-ai-scenario-default-apply]')) {
+    const picker = document.querySelector('[data-ai-scenario-default-pick]')
+    if (picker) setAiScenarioDefault(state.aiPromptTab, picker.value)
+    return
+  }
   const standardSelect = event.target.closest('[data-ai-standard-select]')
   if (standardSelect) {
     state.aiStandardId = standardSelect.dataset.aiStandardSelect
@@ -3672,8 +3669,6 @@ content.addEventListener('click', event => {
     return
   }
   if (event.target.closest('[data-ai-save-standard]')) { saveAiCurrentStandard(); return }
-  const standardActivate = event.target.closest('[data-ai-standard-activate]')
-  if (standardActivate) { activateAiPromptStandard(standardActivate.dataset.aiStandardActivate); return }
   const standardDelete = event.target.closest('[data-ai-delete-standard]')
   if (standardDelete) { deleteAiPromptStandard(standardDelete.dataset.aiDeleteStandard); return }
   if (event.target.closest('[data-ai-reset-scenario]')) {
