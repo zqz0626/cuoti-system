@@ -1776,19 +1776,6 @@ function intakePageHtml() {
             <div class="cuoti-student-picker-current">当前选择：<b>${esc(student?.name || '未选择')}</b>${student ? ` · ${esc(student.grade)}` : ''}</div>
           </div>
         </div>
-        ${state.newStudentOpen ? `<div class="cuoti-new-student">
-          <div class="cuoti-intake-section-title"><span>+</span><b>新增学生</b><small>创建后自动选中</small></div>
-          <div class="cuoti-intake-grid three">
-            <label class="cuoti-intake-field"><span>姓名</span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="学生姓名"></label>
-            <label class="cuoti-intake-field"><span>年级</span><select data-new-student-grade>${(state.taxonomy?.grades || ['七上','七下','八上','八下','九上','九下']).map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-            <label class="cuoti-intake-field"><span>班级（可选）</span><input data-new-student-class value="${esc(state.newStudentClass)}" placeholder="例如 2 班"></label>
-          </div>
-          <div class="cuoti-intake-grid two">
-            <label class="cuoti-intake-field"><span>分组（可选）</span><input data-new-student-group value="${esc(state.newStudentGroup)}" placeholder="例如 A 组"></label>
-            <div class="cuoti-intake-field"><span>&nbsp;</span><div class="cuoti-intake-actions"><button class="cuoti-btn cuoti-primary" type="button" data-new-student-save${state.newStudentSaving ? ' disabled' : ''}>${state.newStudentSaving ? '创建中…' : '创建并选中'}</button><button class="cuoti-btn" type="button" data-new-student-cancel>取消</button></div></div>
-          </div>
-          ${state.newStudentError ? `<div class="cuoti-error">${esc(state.newStudentError)}</div>` : ''}
-        </div>` : ''}
         <label class="cuoti-intake-field"><span>原题 / 图片 <em>至少填一项</em></span><textarea data-intake-question rows="6" placeholder="把题目粘进来；也可以只上传图片直接保存，需要分析时再点下方按钮">${esc(question)}</textarea></label>
         <div class="cuoti-intake-uploads">
           <label class="cuoti-intake-dropzone">
@@ -1901,12 +1888,19 @@ async function createIntakeStudent() {
   if (state.newStudentSaving) return
   if (!state.newStudentName.trim()) {
     state.newStudentError = '先填学生姓名'
-    render()
+    setNewStudentError(state.newStudentError)
+    modalRoot.querySelector('[data-new-student-name]')?.focus()
     return
   }
+  const form = modalRoot.querySelector('[data-new-student-form]')
+  const button = form?.querySelector('button[type="submit"]')
   state.newStudentSaving = true
   state.newStudentError = ''
-  render()
+  setNewStudentError('')
+  if (button) {
+    button.disabled = true
+    button.textContent = '创建中…'
+  }
   try {
     const response = await fetch('/api/students', {
       method: 'POST',
@@ -1922,7 +1916,7 @@ async function createIntakeStudent() {
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     const student = body.data
-    state.newStudentOpen = false
+    closeNewStudentModal()
     state.newStudentName = ''
     state.newStudentClass = ''
     state.newStudentGroup = ''
@@ -1935,7 +1929,11 @@ async function createIntakeStudent() {
     await loadDashboard()
   } catch (error) {
     state.newStudentError = error.message || String(error)
-    render()
+    setNewStudentError(state.newStudentError)
+    if (button) {
+      button.disabled = false
+      button.textContent = '创建并选中'
+    }
   } finally {
     state.newStudentSaving = false
   }
@@ -2161,6 +2159,38 @@ async function openCard(path, options = {}) {
     if (state.selected !== path) return
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal"><div class="cuoti-error">${esc(error.message || String(error))}</div><button class="cuoti-btn" type="button" data-close-card>关闭</button></div></div>`
   }
+}
+
+function openNewStudentModal() {
+  state.newStudentOpen = true
+  state.newStudentError = ''
+  const grades = state.taxonomy?.grades || ['七上', '七下', '八上', '八下', '九上', '九下']
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-student-create-modal"><form data-new-student-form>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STUDENT</div><div class="cuoti-modal-title">新增学生</div><div class="cuoti-modal-sub">创建后自动选中，可以直接开始录入错题。</div></div><button class="cuoti-close" type="button" data-close-new-student aria-label="关闭">×</button></div>
+    <div class="cuoti-student-create-grid">
+      <label class="cuoti-student-create-field cuoti-student-create-full"><span>姓名 <em>必填</em></span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="例如 王小明" autofocus></label>
+      <label class="cuoti-student-create-field"><span>当前年级 <em>必填</em></span><select data-new-student-grade>${grades.map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+      <label class="cuoti-student-create-field"><span>班级 <small>可选</small></span><input data-new-student-class value="${esc(state.newStudentClass)}" placeholder="例如 2 班"></label>
+      <label class="cuoti-student-create-field cuoti-student-create-full"><span>分组 <small>可选</small></span><input data-new-student-group value="${esc(state.newStudentGroup)}" placeholder="例如 A 组"></label>
+    </div>
+    <p class="cuoti-student-create-note">这里只创建学生档案。学生升学后可以在学生详情里改“当前年级”，历史错题的年级不会变。</p>
+    <div class="cuoti-student-grade-error" data-new-student-error hidden></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-new-student>取消</button><button class="cuoti-btn cuoti-primary" type="submit">创建并选中</button></div>
+  </form></div></div>`
+  requestAnimationFrame(() => modalRoot.querySelector('[data-new-student-name]')?.focus())
+}
+
+function closeNewStudentModal() {
+  state.newStudentOpen = false
+  state.newStudentError = ''
+  modalRoot.innerHTML = ''
+}
+
+function setNewStudentError(message = '') {
+  const box = modalRoot.querySelector('[data-new-student-error]')
+  if (!box) return
+  box.textContent = message
+  box.hidden = !message
 }
 
 function openStudentGradeEditor(name) {
@@ -2517,18 +2547,9 @@ content.addEventListener('click', event => {
     return
   }
   if (event.target.closest('[data-new-student]')) {
-    state.newStudentOpen = true
-    state.newStudentError = ''
-    render()
+    openNewStudentModal()
     return
   }
-  if (event.target.closest('[data-new-student-cancel]')) {
-    state.newStudentOpen = false
-    state.newStudentError = ''
-    render()
-    return
-  }
-  if (event.target.closest('[data-new-student-save]')) { createIntakeStudent(); return }
   if (event.target.closest('[data-ai-settings]')) {
     state.view = 'settings'
     state.aiSettingsError = ''
@@ -2685,11 +2706,18 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
+  if (event.target.closest('[data-close-new-student]')) { closeNewStudentModal(); return }
   if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-new-student-form]')) { closeNewStudentModal(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-student-grade-form]')) { modalRoot.innerHTML = ''; return }
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-new-student-form]')) {
+    event.preventDefault()
+    createIntakeStudent()
+    return
+  }
   if (event.target.matches('[data-student-grade-form]')) {
     event.preventDefault()
     saveStudentGrade(event.target)
@@ -2700,9 +2728,15 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-new-student-name]')) { state.newStudentName = event.target.value; return }
+  if (event.target.matches('[data-new-student-class]')) { state.newStudentClass = event.target.value; return }
+  if (event.target.matches('[data-new-student-group]')) { state.newStudentGroup = event.target.value; return }
   if (event.target.id !== 'card-nav-search') return
   state.cardNavQuery = event.target.value
   refreshCardNav()
+})
+modalRoot.addEventListener('change', event => {
+  if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
 })
 lightboxRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-lightbox]')) closeLightbox()
