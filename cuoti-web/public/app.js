@@ -1695,21 +1695,32 @@ async function deleteAiPromptTemplate(templateId) {
   render()
 }
 
-function openAiStandardModal(scenarioId = state.aiPromptTab) {
+function openAiStandardModal(scenarioId = state.aiPromptTab, fromRun = false) {
   const scenario = state.aiPrompts?.scenarios?.[scenarioId]
   const defaultStandard = (state.aiPrompts?.standards || []).find(standard => standard.isDefault && standard.scenario === scenarioId)
-  const prefillName = defaultStandard ? `${defaultStandard.name} 副本` : ''
+  const standardNames = new Set((state.aiPrompts?.standards || []).filter(standard => (
+    standard.scenario === scenarioId || standard.scenario === 'all'
+  )).map(standard => standard.name))
+  let prefillName = defaultStandard ? `${defaultStandard.name} 副本` : ''
+  let copyIndex = 2
+  while (prefillName && standardNames.has(prefillName)) prefillName = `${defaultStandard.name} 副本 ${copyIndex++}`
   const prefillValue = defaultStandard?.value || ''
-  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-standard-form data-scenario="${esc(scenarioId)}">
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STANDARD</div><div class="cuoti-modal-title">新增分析标准</div><div class="cuoti-modal-sub">${esc(scenario?.label || '场景')} · 已带入默认标准内容，修改后保存为新的自定义标准</div></div><button class="cuoti-close" type="button" data-close-ai-standard aria-label="关闭">×</button></div>
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-standard-form data-scenario="${esc(scenarioId)}" data-from-run="${fromRun ? 'true' : 'false'}">
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STANDARD</div><div class="cuoti-modal-title">新增分析标准</div><div class="cuoti-modal-sub">${esc(scenario?.label || '场景')} · ${fromRun ? '已带入默认标准内容，保存后用于本次分析' : '已带入默认标准内容，修改后保存为新的自定义标准'}</div></div><button class="cuoti-close" type="button" data-close-ai-standard aria-label="关闭">×</button></div>
     <div class="cuoti-ai-template-fields">
       <label class="cuoti-ai-template-field"><span>标准名称 <em>必填</em></span><input data-ai-standard-new-name value="${esc(prefillName)}" placeholder="例如：严格标准 / 快速标准"></label>
       <label class="cuoti-ai-template-field"><span>标准内容 <em>必填</em></span><textarea data-ai-standard-new-value rows="14" spellcheck="false" placeholder="写分类标准、证据要求、年级限制、禁止事项等。">${esc(prefillValue)}</textarea></label>
     </div>
     <div class="cuoti-student-grade-error" data-ai-standard-error hidden></div>
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-standard>取消</button><button class="cuoti-btn cuoti-primary" type="submit">保存自定义标准</button></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-standard>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${fromRun ? '保存并使用' : '保存自定义标准'}</button></div>
   </form></div></div>`
   requestAnimationFrame(() => modalRoot.querySelector('[data-ai-standard-new-name]')?.focus())
+}
+
+function closeAiStandardModal() {
+  const fromRun = modalRoot.querySelector('[data-ai-standard-form]')?.dataset.fromRun === 'true'
+  modalRoot.innerHTML = ''
+  if (fromRun && state.aiRun) renderAiRunModal()
 }
 
 async function saveAiStandardForm(form) {
@@ -1736,12 +1747,27 @@ async function saveAiStandardForm(form) {
     state.aiSettings = body.data
     state.aiPrompts = cloneAiPrompts(body.data.prompts)
     const available = (body.data.prompts?.standards || []).filter(item => item.scenario === scenario || item.scenario === 'all')
-    state.aiStandardId = available.at(-1)?.id || body.data.prompts?.scenarioDefaults?.[scenario] || ''
-    state.aiStandardEditing = true
+    const created = available.filter(item => !item.isDefault).at(-1) || null
+    const fromRun = form.dataset.fromRun === 'true' && Boolean(state.aiRun)
+    state.aiStandardId = created?.id || body.data.prompts?.scenarioDefaults?.[scenario] || ''
+    state.aiStandardEditing = !fromRun
     state.aiStandardViewing = false
     state.aiPromptError = ''
     state.aiPromptMessage = '分析标准已添加，可以继续编辑或设为当前场景默认。'
     modalRoot.innerHTML = ''
+    if (fromRun) {
+      const run = state.aiRun
+      run.standards = available
+      if (created) {
+        run.standardId = created.id
+        run.standardView = created.id
+        run.notice = `已新增标准：${created.name}`
+      }
+      run.standardSearch = ''
+      run.error = ''
+      renderAiRunModal()
+      return
+    }
     render()
   } catch (error) {
     errorBox.textContent = error.message || String(error)
@@ -1881,12 +1907,21 @@ async function confirmAiDelete() {
   if (!target) return
   state.aiDeleteTarget = null
   modalRoot.innerHTML = ''
+  if (target.fromRun && target.type === 'standard') return deleteAiRunStandard(target.id)
+  if (target.fromRun && target.type === 'template') return deleteAiRunTemplate(target.id)
   if (target.type === 'standard') return deleteAiPromptStandard(target.id)
   if (target.type === 'template') return deleteAiPromptTemplate(target.id)
   if (target.type === 'outline-default') return deleteAiDefaultOutline()
   if (target.type === 'config') return deleteAiConfig(target.id)
   if (target.type === 'reset-prompts') return resetAllAiPrompts()
   if (target.type === 'clear-configs') return clearAiSettings()
+}
+
+function closeAiDeleteModal() {
+  const target = state.aiDeleteTarget
+  state.aiDeleteTarget = null
+  modalRoot.innerHTML = ''
+  if (target?.fromRun && state.aiRun) renderAiRunModal()
 }
 
 async function saveAiOutlineInline() {
@@ -2003,24 +2038,30 @@ async function saveAiPromptSettings(selectTab = '') {
   }
 }
 
-function openAiTemplateEditor(scenarioId, templateId = '') {
+function openAiTemplateEditor(scenarioId, templateId = '', fromRun = false) {
   const scenario = state.aiPrompts?.scenarios?.[scenarioId]
   if (!scenario) return
   const template = templateId ? scenario.templates?.find(item => item.id === templateId) : null
   const editing = Boolean(template)
   const defaultOutline = scenario.templates?.find(item => item.isDefault)
-  const prefillName = !editing && defaultOutline ? `${defaultOutline.name} 副本` : ''
+  const prefillName = !editing && defaultOutline ? nextOutlineName(scenario.templates, `${defaultOutline.name} 副本`) : ''
   const prefillPrompt = !editing && defaultOutline ? defaultOutline.prompt : ''
-  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-template-form data-scenario="${esc(scenarioId)}" data-id="${esc(template?.id || '')}">
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT OUTLINE' : 'NEW OUTLINE'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词大纲' : '新增提示词大纲'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · ${editing ? '保存后在 AI 弹窗的大纲卡片里可以选择' : '已带入默认大纲内容，修改后保存为新的自定义大纲'}</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-template-modal"><form data-ai-template-form data-scenario="${esc(scenarioId)}" data-id="${esc(template?.id || '')}" data-from-run="${fromRun ? 'true' : 'false'}">
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'EDIT OUTLINE' : 'NEW OUTLINE'}</div><div class="cuoti-modal-title">${editing ? '编辑提示词大纲' : '新增提示词大纲'}</div><div class="cuoti-modal-sub">${esc(scenario.label)} · ${fromRun ? '已带入默认大纲内容，保存后用于本次分析' : (editing ? '保存后在 AI 弹窗的大纲卡片里可以选择' : '已带入默认大纲内容，修改后保存为新的自定义大纲')}</div></div><button class="cuoti-close" type="button" data-close-ai-template aria-label="关闭">×</button></div>
     <div class="cuoti-ai-template-fields">
       <label class="cuoti-ai-template-field"><span>大纲名称 <em>必填</em></span><input data-ai-template-name value="${esc(template?.name || prefillName)}" placeholder="例如：基础巩固 / 期中讲评 / 难题拓展"></label>
       <label class="cuoti-ai-template-field"><span>提示词 <em>必填</em></span><textarea data-ai-template-prompt rows="12" spellcheck="false" placeholder="在这里写这套提示词，可以使用 {{standard}}、{{grade}}、{{question}}、{{data}} 等占位符。">${esc(template?.prompt || prefillPrompt)}</textarea></label>
     </div>
     <div class="cuoti-student-grade-error" data-ai-template-error hidden></div>
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${editing ? '保存修改' : '保存自定义大纲'}</button></div>
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-template>取消</button><button class="cuoti-btn cuoti-primary" type="submit">${fromRun ? '保存并使用' : (editing ? '保存修改' : '保存自定义大纲')}</button></div>
   </form></div></div>`
   requestAnimationFrame(() => modalRoot.querySelector('[data-ai-template-name]')?.focus())
+}
+
+function closeAiTemplateModal() {
+  const fromRun = modalRoot.querySelector('[data-ai-template-form]')?.dataset.fromRun === 'true'
+  modalRoot.innerHTML = ''
+  if (fromRun && state.aiRun) renderAiRunModal()
 }
 
 async function saveAiTemplateForm(form) {
@@ -2051,6 +2092,25 @@ async function saveAiTemplateForm(form) {
     state.aiPromptError = ''
     state.aiPromptMessage = id ? '提示词大纲已更新。' : '提示词大纲已添加。'
     modalRoot.innerHTML = ''
+    if (form.dataset.fromRun === 'true' && state.aiRun) {
+      const run = state.aiRun
+      const scenarioData = state.aiPrompts?.scenarios?.[scenario]
+      const list = scenarioData?.templates || run.templates || []
+      run.templates = list
+      const created = (id ? list.find(item => item.id === id) : list.filter(item => !item.isDefault).at(-1)) || null
+      if (created) {
+        run.templateId = created.id
+        run.prompt = created.prompt
+        run.name = created.name
+        run.notice = id ? `大纲已更新：${created.name}` : `已新增大纲：${created.name}`
+      }
+      run.templateSearch = ''
+      run.templateView = ''
+      run.templateEditId = ''
+      run.error = ''
+      renderAiRunModal()
+      return
+    }
     render()
   } catch (error) {
     errorBox.textContent = error.message || String(error)
@@ -2343,26 +2403,30 @@ function renderAiRunModal() {
   ))
   const viewingStandard = (run.standards || []).find(standard => standard.id === run.standardView) || null
   const viewingTemplate = (run.templates || []).find(template => template.id === run.templateView) || null
+  const standardEditing = (run.standards || []).find(standard => standard.id === run.standardEditId) || null
+  const templateEditing = (run.templates || []).find(template => template.id === run.templateEditId) || null
   const previewOpen = Boolean(run.previewOpen)
   const outlineSaved = isRunOutlineSaved(run)
-  const standardCard = (standard) => `<button type="button" class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span></button>`
-  const outlineCard = (template) => `<button type="button" class="cuoti-ai-standard-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(template.name)}</b>${template.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt, 160))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span></button>`
+  const standardCard = (standard) => `<article class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span>${standard.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-standard="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-standard="${esc(standard.id)}">删除</button></span>`}</article>`
+  const outlineCard = (template) => `<article class="cuoti-ai-standard-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(template.name)}</b>${template.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt, 160))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span>${template.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-template="${esc(template.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-template="${esc(template.id)}">删除</button></span>`}</article>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
     <div class="cuoti-ai-run-head"><div class="cuoti-ai-run-head-copy"><div class="cuoti-ai-run-kicker">AI 分析</div><div class="cuoti-ai-run-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-ai-run-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
       <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
       <div class="cuoti-ai-run-workspace">
         <section class="cuoti-ai-run-pane">
-          <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>点卡片查看；确认后点“使用这个标准”</span></div><span>${run.standards?.length || 0} 套</span></div>
+          <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>点卡片查看；确认后点“使用这个标准”</span></div><div class="cuoti-ai-run-pane-tools"><span>${run.standards?.length || 0} 套</span><button class="cuoti-btn" type="button" data-ai-run-new-standard>+ 新增标准</button></div></div>
           ${run.standards?.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-run-standard-search value="${esc(run.standardSearch || '')}" placeholder="搜索标准名称 / 内容" aria-label="搜索分析标准"></div>` : ''}
           <div class="cuoti-ai-run-pool">${visibleStandards.map(standardCard).join('')}${!visibleStandards.length ? `<div class="cuoti-ai-standard-empty">${run.standards?.length ? '没有匹配的分析标准' : '标准池为空，请到“AI 设置”添加标准'}</div>` : ''}</div>
-          ${viewingStandard ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingStandard.name)}</b><span>完整内容；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-standard="${esc(viewingStandard.id)}"${viewingStandard.id === run.standardId ? ' disabled' : ''}>${viewingStandard.id === run.standardId ? '已选中' : '使用这个标准'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="standard">关闭</button></div></div><pre>${esc(viewingStandard.value || '')}</pre></div>` : ''}
+          ${!standardEditing && viewingStandard ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingStandard.name)}</b><span>完整内容；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-standard="${esc(viewingStandard.id)}"${viewingStandard.id === run.standardId ? ' disabled' : ''}>${viewingStandard.id === run.standardId ? '已选中' : '使用这个标准'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="standard">关闭</button></div></div><pre>${esc(viewingStandard.value || '')}</pre></div>` : ''}
+          ${standardEditing ? `<div class="cuoti-ai-standard-editor cuoti-ai-run-inline-editor"><div class="cuoti-ai-config-editor-head"><div><b>编辑：${esc(standardEditing.name)}</b><span>修改后点“保存标准”；只修改这个自定义标准</span></div></div><label class="cuoti-ai-field"><span>标准名称</span><input data-ai-run-standard-name value="${esc(run.standardEditName || '')}" placeholder="标准名称"></label><textarea class="cuoti-ai-textarea" data-ai-run-standard-value rows="9" spellcheck="false">${esc(run.standardEditValue || '')}</textarea><div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-run-save-standard>保存标准</button><button class="cuoti-btn" type="button" data-ai-run-close-standard-edit>关闭编辑</button></div></div>` : ''}
         </section>
         <section class="cuoti-ai-run-pane">
-          <div class="cuoti-ai-run-pane-head"><div><b>提示词大纲</b><span>点卡片查看；确认后点“使用这个大纲”</span></div><span>${run.templates.length} 个</span></div>
+          <div class="cuoti-ai-run-pane-head"><div><b>提示词大纲</b><span>点卡片查看；确认后点“使用这个大纲”</span></div><div class="cuoti-ai-run-pane-tools"><span>${run.templates.length} 个</span><button class="cuoti-btn" type="button" data-ai-run-new-outline>+ 新增大纲</button></div></div>
           ${run.templates.length > 2 ? `<div class="cuoti-ai-standard-search"><input type="search" data-ai-run-template-search value="${esc(run.templateSearch || '')}" placeholder="搜索大纲名称 / 内容" aria-label="搜索提示词大纲"></div>` : ''}
           <div class="cuoti-ai-run-pool">${visibleTemplates.map(outlineCard).join('')}${!visibleTemplates.length ? '<div class="cuoti-ai-standard-empty">没有匹配的提示词大纲</div>' : ''}</div>
-          ${viewingTemplate ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingTemplate.name)}</b><span>完整大纲；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-template="${esc(viewingTemplate.id)}"${viewingTemplate.id === run.templateId ? ' disabled' : ''}>${viewingTemplate.id === run.templateId ? '已选中' : '使用这个大纲'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="template">关闭</button></div></div><pre>${esc(viewingTemplate.prompt || '')}</pre></div>` : ''}
+          ${!templateEditing && viewingTemplate ? `<div class="cuoti-ai-run-viewer"><div class="cuoti-ai-run-viewer-head"><div><b>查看：${esc(viewingTemplate.name)}</b><span>完整大纲；确认后用于这次分析</span></div><div class="cuoti-ai-run-viewer-actions"><button class="cuoti-btn" type="button" data-ai-run-use-template="${esc(viewingTemplate.id)}"${viewingTemplate.id === run.templateId ? ' disabled' : ''}>${viewingTemplate.id === run.templateId ? '已选中' : '使用这个大纲'}</button><button class="cuoti-btn" type="button" data-ai-run-view-close="template">关闭</button></div></div><pre>${esc(viewingTemplate.prompt || '')}</pre></div>` : ''}
+          ${templateEditing ? `<div class="cuoti-ai-outline-editor cuoti-ai-run-inline-editor"><div class="cuoti-ai-config-editor-head"><div><b>编辑：${esc(templateEditing.name)}</b><span>修改后点“保存大纲”；只修改这个自定义大纲</span></div></div><label class="cuoti-ai-field"><span>大纲名称</span><input data-ai-run-template-edit-name value="${esc(run.templateEditName || '')}" placeholder="大纲名称"></label><textarea class="cuoti-ai-textarea" data-ai-run-template-edit-prompt rows="9" spellcheck="false">${esc(run.templateEditPrompt || '')}</textarea><div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-run-save-template-edit>保存大纲</button><button class="cuoti-btn" type="button" data-ai-run-close-template-edit>关闭编辑</button></div></div>` : ''}
         </section>
       </div>
       <section class="cuoti-ai-run-prompt-section">
@@ -2442,6 +2506,140 @@ async function saveAiRunOutline() {
   }
 }
 
+async function saveAiRunStandardEdit() {
+  const run = state.aiRun
+  if (!run || !run.standardEditId) return
+  const name = String(run.standardEditName || '').trim()
+  const value = String(run.standardEditValue || '').trim()
+  if (!name || !value) {
+    run.error = '先填写标准名称和内容'
+    renderAiRunModal()
+    return
+  }
+  try {
+    const response = await fetch('/api/settings/ai/standards', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: run.standardEditId, scenario: run.scenario, name, value }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    run.standards = (body.data.prompts?.standards || []).filter(standard => (
+      standard.scenario === run.scenario || standard.scenario === 'all'
+    ))
+    run.standardEditId = ''
+    run.standardView = ''
+    run.notice = '标准已更新。'
+    run.error = ''
+  } catch (error) {
+    run.error = error.message || String(error)
+  }
+  renderAiRunModal()
+}
+
+async function saveAiRunTemplateEdit() {
+  const run = state.aiRun
+  if (!run || !run.templateEditId) return
+  const name = String(run.templateEditName || '').trim()
+  const prompt = String(run.templateEditPrompt || '').trim()
+  if (!name || !prompt) {
+    run.error = '先填写大纲名称和内容'
+    renderAiRunModal()
+    return
+  }
+  try {
+    const response = await fetch('/api/settings/ai/templates', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario: run.scenario, id: run.templateEditId, name, prompt }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    const scenario = state.aiPrompts?.scenarios?.[run.scenario]
+    run.templates = scenario?.templates || run.templates || []
+    if (run.templateId === run.templateEditId) {
+      run.prompt = prompt
+      run.name = name
+    }
+    run.templateEditId = ''
+    run.templateView = ''
+    run.notice = '提示词大纲已更新。'
+    run.error = ''
+  } catch (error) {
+    run.error = error.message || String(error)
+  }
+  renderAiRunModal()
+}
+
+async function deleteAiRunStandard(id) {
+  const run = state.aiRun
+  if (!run) return
+  try {
+    const response = await fetch('/api/settings/ai/standards', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id, delete: true }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    run.standards = (body.data.prompts?.standards || []).filter(standard => (
+      standard.scenario === run.scenario || standard.scenario === 'all'
+    ))
+    if (run.standardId === id) {
+      const fallback = body.data.prompts?.scenarioDefaults?.[run.scenario]
+      run.standardId = run.standards.find(standard => standard.id === fallback)?.id || run.standards[0]?.id || ''
+    }
+    if (run.standardEditId === id) run.standardEditId = ''
+    run.standardView = ''
+    run.notice = '标准已删除。'
+    run.error = ''
+  } catch (error) {
+    run.error = error.message || String(error)
+  }
+  renderAiRunModal()
+}
+
+async function deleteAiRunTemplate(id) {
+  const run = state.aiRun
+  if (!run) return
+  try {
+    const response = await fetch('/api/settings/ai/templates', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario: run.scenario, id, delete: true }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    const scenario = state.aiPrompts?.scenarios?.[run.scenario]
+    run.templates = scenario?.templates || run.templates || []
+    if (run.templateId === id) {
+      const fallback = run.templates[0] || null
+      if (fallback) {
+        run.templateId = fallback.id
+        run.prompt = fallback.prompt
+        run.name = fallback.isDefault
+          ? nextOutlineName(run.templates, `${run.title || '我的'}大纲`)
+          : fallback.name
+      }
+    }
+    if (run.templateEditId === id) run.templateEditId = ''
+    run.templateView = ''
+    run.notice = '提示词大纲已删除。'
+    run.error = ''
+  } catch (error) {
+    run.error = error.message || String(error)
+  }
+  renderAiRunModal()
+}
+
 async function submitAiRun() {
   const run = state.aiRun
   if (!run || run.running) return
@@ -2515,8 +2713,14 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     standardId: activeStandard?.id || 'default',
     standardSearch: '',
     standardView: '',
+    standardEditId: '',
+    standardEditName: '',
+    standardEditValue: '',
     templateSearch: '',
     templateView: '',
+    templateEditId: '',
+    templateEditName: '',
+    templateEditPrompt: '',
     configId: activeConfig?.id || '',
     configs,
     name: nextOutlineName(templates, `${definition.label || '自定义'}大纲`),
@@ -4323,8 +4527,7 @@ content.addEventListener('click', event => {
 
 modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-ai-delete]')) {
-    state.aiDeleteTarget = null
-    modalRoot.innerHTML = ''
+    closeAiDeleteModal()
     return
   }
   if (event.target.closest('[data-ai-delete-confirm]')) {
@@ -4332,14 +4535,13 @@ modalRoot.addEventListener('click', event => {
     return
   }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-ai-delete-modal')) {
-    state.aiDeleteTarget = null
-    modalRoot.innerHTML = ''
+    closeAiDeleteModal()
     return
   }
   const zoom = event.target.closest('[data-zoom-src]')
   if (zoom) { openLightbox(zoom.dataset.zoomSrc, zoom.dataset.zoomAlt || ''); return }
   const runStandard = event.target.closest('[data-ai-run-standard]')
-  if (runStandard && state.aiRun) {
+  if (runStandard && state.aiRun && !event.target.closest('button')) {
     const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[0]
     const scrollTop = pool?.scrollTop || 0
     state.aiRun.standardView = runStandard.dataset.aiRunStandard
@@ -4349,7 +4551,7 @@ modalRoot.addEventListener('click', event => {
     return
   }
   const runTemplate = event.target.closest('[data-ai-run-template]')
-  if (runTemplate && state.aiRun) {
+  if (runTemplate && state.aiRun && !event.target.closest('button')) {
     const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[1]
     const scrollTop = pool?.scrollTop || 0
     state.aiRun.templateView = runTemplate.dataset.aiRunTemplate
@@ -4386,8 +4588,72 @@ modalRoot.addEventListener('click', event => {
     renderAiRunModal()
     return
   }
+  const editStandard = event.target.closest('[data-ai-run-edit-standard]')
+  if (editStandard && state.aiRun) {
+    const standard = state.aiRun.standards.find(item => item.id === editStandard.dataset.aiRunEditStandard)
+    if (standard && !standard.isDefault) {
+      state.aiRun.standardEditId = standard.id
+      state.aiRun.standardEditName = standard.name
+      state.aiRun.standardEditValue = standard.value
+      state.aiRun.standardView = ''
+      state.aiRun.error = ''
+      renderAiRunModal()
+    }
+    return
+  }
+  if (event.target.closest('[data-ai-run-close-standard-edit]') && state.aiRun) {
+    state.aiRun.standardEditId = ''
+    renderAiRunModal()
+    return
+  }
+  if (event.target.closest('[data-ai-run-save-standard]') && state.aiRun) {
+    saveAiRunStandardEdit()
+    return
+  }
+  const deleteStandard = event.target.closest('[data-ai-run-delete-standard]')
+  if (deleteStandard && state.aiRun) {
+    const standard = state.aiRun.standards.find(item => item.id === deleteStandard.dataset.aiRunDeleteStandard)
+    if (standard && !standard.isDefault) openAiDeleteModal({ type: 'standard', id: standard.id, name: standard.name, builtin: false, fromRun: true })
+    return
+  }
+  const editTemplate = event.target.closest('[data-ai-run-edit-template]')
+  if (editTemplate && state.aiRun) {
+    const template = state.aiRun.templates.find(item => item.id === editTemplate.dataset.aiRunEditTemplate)
+    if (template && !template.isDefault) {
+      state.aiRun.templateEditId = template.id
+      state.aiRun.templateEditName = template.name
+      state.aiRun.templateEditPrompt = template.prompt
+      state.aiRun.templateView = ''
+      state.aiRun.error = ''
+      renderAiRunModal()
+    }
+    return
+  }
+  if (event.target.closest('[data-ai-run-close-template-edit]') && state.aiRun) {
+    state.aiRun.templateEditId = ''
+    renderAiRunModal()
+    return
+  }
+  if (event.target.closest('[data-ai-run-save-template-edit]') && state.aiRun) {
+    saveAiRunTemplateEdit()
+    return
+  }
+  const deleteTemplate = event.target.closest('[data-ai-run-delete-template]')
+  if (deleteTemplate && state.aiRun) {
+    const template = state.aiRun.templates.find(item => item.id === deleteTemplate.dataset.aiRunDeleteTemplate)
+    if (template && !template.isDefault) openAiDeleteModal({ type: 'template', id: template.id, name: template.name, fromRun: true })
+    return
+  }
+  if (event.target.closest('[data-ai-run-new-outline]') && state.aiRun) {
+    openAiTemplateEditor(state.aiRun.scenario, '', true)
+    return
+  }
   if (event.target.closest('[data-ai-run-save-outline]')) {
     saveAiRunOutline()
+    return
+  }
+  if (event.target.closest('[data-ai-run-new-standard]') && state.aiRun) {
+    openAiStandardModal(state.aiRun.scenario, true)
     return
   }
   if (event.target.closest('[data-ai-run-preview-toggle]') && state.aiRun) {
@@ -4423,10 +4689,10 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-card-next]')) { navigateCard(1); return }
   const navItem = event.target.closest('[data-card-nav-item]')
   if (navItem) { openCard(navItem.dataset.cardNavItem, { keepNavQuery: true }); return }
-  if (event.target.closest('[data-close-ai-template]')) { modalRoot.innerHTML = ''; return }
-  if (event.target.closest('[data-close-ai-standard]')) { modalRoot.innerHTML = ''; return }
-  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-template-form]')) { modalRoot.innerHTML = ''; return }
-  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-standard-form]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.closest('[data-close-ai-template]')) { closeAiTemplateModal(); return }
+  if (event.target.closest('[data-close-ai-standard]')) { closeAiStandardModal(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-template-form]')) { closeAiTemplateModal(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-standard-form]')) { closeAiStandardModal(); return }
   if (event.target.closest('[data-close-custom-scenario]')) { closeCustomScenarioModal(); return }
   if (event.target.closest('[data-close-new-student]')) { closeNewStudentModal(); return }
   if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
@@ -4484,6 +4750,22 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-ai-run-standard-name]')) {
+    if (state.aiRun) state.aiRun.standardEditName = event.target.value
+    return
+  }
+  if (event.target.matches('[data-ai-run-standard-value]')) {
+    if (state.aiRun) state.aiRun.standardEditValue = event.target.value
+    return
+  }
+  if (event.target.matches('[data-ai-run-template-edit-name]')) {
+    if (state.aiRun) state.aiRun.templateEditName = event.target.value
+    return
+  }
+  if (event.target.matches('[data-ai-run-template-edit-prompt]')) {
+    if (state.aiRun) state.aiRun.templateEditPrompt = event.target.value
+    return
+  }
   if (event.target.matches('[data-ai-run-standard-search]')) {
     if (state.aiRun) {
       state.aiRun.standardSearch = event.target.value
@@ -4555,6 +4837,8 @@ lightboxRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (lightboxRoot.childElementCount) closeLightbox()
+    else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
+    else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
     else if (state.cardAiCompare) { const path = state.cardAiCompare.path; state.cardAiCompare = null; modalRoot.innerHTML = ''; if (path) openCard(path) }
     else closeCard()

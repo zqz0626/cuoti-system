@@ -2851,3 +2851,8 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 .cuoti-ai-run-viewer-actions { display: flex; align-items: center; gap: 5px; flex: none; }
 .cuoti-ai-run-viewer-actions .cuoti-btn { height: 30px; padding: 0 9px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
 .cuoti-ai-run-viewer pre { margin: 0; padding: 11px 12px; max-height: 210px; overflow: auto; border: 1px solid var(--cuoti-border); border-radius: 9px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: 12.5px/1.7 Consolas, "Microsoft YaHei", monospace; white-space: pre-wrap; word-break: break-word; }
+
+/* add standard inside AI modal */
+.cuoti-ai-run-pane-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+.cuoti-ai-run-pane-tools > span { color: var(--cuoti-muted); font-size: 11px; white-space: nowrap; }
+.cuoti-ai-run-pane-tools .cuoti-btn { height: 30px; padding: 0 9px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
