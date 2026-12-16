@@ -2687,3 +2687,6 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 .cuoti-ai-standard-viewer, .cuoti-ai-outline-viewer { margin-top: 10px; padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface-2); }
 .cuoti-ai-viewer-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .cuoti-ai-standard-viewer pre, .cuoti-ai-outline-viewer pre { margin: 9px 0 0; padding: 11px 12px; max-height: 280px; overflow: auto; border: 1px solid var(--cuoti-border); border-radius: 8px; background: var(--cuoti-surface); color: var(--cuoti-text); font: inherit; font-size: 10px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+
+/* keep viewer actions in one row (override editor-head div rule) */
+.cuoti-ai-config-editor-head .cuoti-ai-viewer-actions { display: flex; flex-direction: row; align-items: center; gap: 6px; flex: 0 0 auto; }

@@ -320,7 +320,7 @@ POST /api/settings/ai/scenario-default
 {"scenario":"report","standardId":"std_xxx"}
 ```
 
-删除分析标准（内置标准也可以删除；删除内置标准会用 `deletedDefaults` 记住，之后可用恢复默认找回）：
+删除自定义分析标准（内置默认标准不能删除）：
 
 ```json
 {"id":"std_xxx","delete":true}
@@ -346,17 +346,10 @@ content-type: application/json
 }
 ```
 
-删除模板：
+删除自定义提示词大纲：
 
 ```json
 {"scenario":"report","id":"tpl_xxx","delete":true}
-```
-
-删除当前场景的默认提示词大纲：
-
-```http
-POST /api/settings/ai/outlines/default/delete
-{"scenario":"report"}
 ```
 
 恢复当前场景的默认提示词大纲（自定义大纲保留）：

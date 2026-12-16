@@ -262,7 +262,6 @@ export function saveAiPromptSettings(input = {}) {
     } else if (typeof rawScenario.prompt === 'string') {
       next.prompt = rawScenario.prompt
     }
-    if (rawScenario.defaultOutlineDeleted) next.defaultOutlineDeleted = true
     if (Object.keys(next).length) prompts.scenarios[id] = next
   }
   const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
@@ -281,12 +280,7 @@ export function saveAiPromptStandard(input = {}) {
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   const deleteId = input.delete ? String(input.id || '').trim() : ''
   if (deleteId) {
-    if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) {
-      current.prompts.deletedDefaults = Array.from(new Set([
-        ...(Array.isArray(current.prompts.deletedDefaults) ? current.prompts.deletedDefaults : []),
-        deleteId,
-      ]))
-    }
+    if (DEFAULT_STANDARDS.some(item => item.id === deleteId)) throw new Error('内置默认标准不能删除')
     current.prompts.standards = (Array.isArray(current.prompts.standards) ? current.prompts.standards : [])
       .filter(item => item && item.id !== deleteId)
     if (!current.prompts.standards.length) delete current.prompts.standards
@@ -420,19 +414,7 @@ export function deleteAiPromptTemplate(input = {}) {
 export function deleteDefaultPromptOutline(input = {}) {
   const scenario = String(input.scenario || '').trim()
   if (!DEFAULT_SCENARIOS[scenario]) throw new Error('未知分析场景')
-  const current = readRawConfig()
-  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
-  current.prompts.scenarios = current.prompts.scenarios && typeof current.prompts.scenarios === 'object'
-    ? current.prompts.scenarios
-    : {}
-  const rawScenario = current.prompts.scenarios[scenario] && typeof current.prompts.scenarios[scenario] === 'object'
-    ? current.prompts.scenarios[scenario]
-    : {}
-  rawScenario.defaultOutlineDeleted = true
-  delete rawScenario.prompt
-  current.prompts.scenarios[scenario] = rawScenario
-  writeRawConfig(current)
-  return publicAiConfig()
+  throw new Error('默认提示词大纲不能删除')
 }
 
 export function restoreDefaultPromptOutline(input = {}) {
