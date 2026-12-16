@@ -450,7 +450,21 @@ export async function testAiConfig(configId = '') {
       temperature: 0,
     }),
   })
-  if (!response.ok) throw new Error(`连接失败：HTTP ${response.status}`)
+  if (!response.ok) {
+    let detail = ''
+    try {
+      const errorBody = await response.json()
+      detail = String(
+        errorBody?.error?.message
+        || (typeof errorBody?.error === 'string' ? errorBody.error : '')
+        || errorBody?.message
+        || '',
+      ).trim()
+    } catch {
+      detail = ''
+    }
+    throw new Error(`连接失败：HTTP ${response.status}${detail ? ` · ${detail.slice(0, 240)}` : ''}`)
+  }
   const body = await response.json().catch(() => ({}))
   return {
     ok: true,
