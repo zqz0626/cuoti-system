@@ -154,6 +154,7 @@ const state = {
   aiConfigId: '',
   aiConfigName: '',
   aiConfigHasKey: false,
+  aiConfigCreating: false,
   selected: '',
 }
 
@@ -1575,6 +1576,7 @@ function resetAiConfigDraft() {
 function applyAiConfigDraft(configs, activeId) {
   const list = Array.isArray(configs) ? configs : []
   const item = list.find(config => config.id === activeId) || list[0] || null
+  state.aiConfigCreating = false
   if (!item) {
     resetAiConfigDraft()
     return
@@ -1596,6 +1598,7 @@ async function selectAiConfigDraft(id) {
   state.aiModel = item.model || ''
   state.aiKey = ''
   state.aiConfigHasKey = Boolean(item.hasKey)
+  state.aiConfigCreating = false
   state.aiSettingsError = ''
   state.aiSettingsMessage = ''
   render()
@@ -2007,6 +2010,7 @@ function aiSettingsPageHtml() {
   const prompts = state.aiPrompts || config.prompts
   if (!prompts) return '<div class="cuoti-loading">正在读取提示词设置…</div>'
   const configs = Array.isArray(config.configs) ? config.configs : []
+  const showConfigEditor = configs.length > 0 || state.aiConfigCreating
   const draftIsEnv = state.aiConfigId === 'env'
   const scenarioList = Object.values(prompts.scenarios || {})
   if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
@@ -2032,7 +2036,7 @@ function aiSettingsPageHtml() {
           <div class="cuoti-ai-config-foot"><span>${item.source === 'env' ? '环境变量' : (item.hasKey ? '密钥已保存' : '密钥未保存')}</span><div>${!item.active ? `<button type="button" data-ai-config-activate="${esc(item.id)}">设为当前</button>` : ''}${item.editable ? `<button type="button" data-ai-config-edit="${esc(item.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-config-delete="${esc(item.id)}">删除</button>` : ''}</div></div>
         </article>`).join('') : '<div class="cuoti-ai-config-empty">还没有模型配置。点右上角“+ 新增配置”添加第一套。</div>'}
       </div>
-      <div class="cuoti-ai-config-editor" data-env="${draftIsEnv ? 'true' : 'false'}">
+      ${showConfigEditor ? `<div class="cuoti-ai-config-editor" data-env="${draftIsEnv ? 'true' : 'false'}">
         <div class="cuoti-ai-config-editor-head"><div><b>${draftIsEnv ? '环境变量配置' : (state.aiConfigId ? '编辑配置' : '新增配置')}</b><span>${draftIsEnv ? '由服务器环境变量提供，不能在这里修改' : '密钥只保存在服务端，不会回传到页面'}</span></div>${state.aiConfigId && !draftIsEnv ? `<span class="cuoti-ai-editing-badge">正在编辑</span>` : ''}</div>
         <div class="cuoti-ai-config-grid">
           <label class="cuoti-ai-field"><span>配置名称</span><input data-ai-config-name value="${esc(state.aiConfigName)}" placeholder="例如：上课用 / 便宜模型"${draftIsEnv ? ' disabled' : ''}></label>
@@ -2046,9 +2050,10 @@ function aiSettingsPageHtml() {
         <div class="cuoti-ai-actions">
           <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving || draftIsEnv ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : (state.aiConfigId ? '保存配置' : '保存新配置')}</button>
           <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting || draftIsEnv || !state.aiConfigId ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
+          ${state.aiConfigCreating ? '<button class="cuoti-btn" type="button" data-ai-config-cancel>取消</button>' : ''}
           <button class="cuoti-btn cuoti-ai-clear" type="button" data-ai-clear>清除全部配置</button>
         </div>
-      </div>
+      </div>` : ''}
     </section>
 
     <section class="cuoti-ai-card cuoti-ai-prompts-card">
@@ -3394,6 +3399,14 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-ai-reset-all]')) { resetAllAiPrompts(); return }
   if (event.target.closest('[data-ai-config-new]')) {
     resetAiConfigDraft()
+    state.aiConfigCreating = true
+    state.aiSettingsError = ''
+    state.aiSettingsMessage = ''
+    render()
+    return
+  }
+  if (event.target.closest('[data-ai-config-cancel]')) {
+    applyAiConfigDraft(state.aiSettings?.configs || [], state.aiSettings?.activeConfigId || '')
     state.aiSettingsError = ''
     state.aiSettingsMessage = ''
     render()
