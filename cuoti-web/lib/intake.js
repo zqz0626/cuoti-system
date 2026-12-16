@@ -103,7 +103,7 @@ async function aiAnalysis(payload) {
   if (!config.enabled) return null
   const topics = (TAXONOMY.topics || []).filter(topic => !payload.grade || topic.grade === payload.grade)
   const topicsText = topics.map(topic => `${topic.id}:${topic.name}(${topic.points.join('、')})`).join('；')
-  const built = buildIntakePrompt({ ...payload, topicsText }, promptSettings())
+  const built = buildIntakePrompt({ ...payload, topicsText }, promptSettings(), payload.promptOverride)
   const messageContent = [{ type: 'text', text: built.text }]
   for (const image of built.images) {
     messageContent.push({ type: 'text', text: `【图片：${image.role === 'student_answer' ? '学生错误答案图片' : '题目图片'}】` })

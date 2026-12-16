@@ -10,6 +10,7 @@ const IMAGE_ROLES = {
 }
 
 const JSON_RULE = '只输出一个 JSON 对象，不要 Markdown 代码块，不要前后解释。字段名必须使用下面给定的英文键；无法判断的字段用空字符串或空数组，并在 unclear 里说明。'
+const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report']
 
 export const DEFAULT_GLOBAL_STANDARDS = `你是初中数学错题分析助手，服务对象是教培机构数学老师。
 你的任务不是替老师上课，而是把题目、学生作答和统计数据变成可核验的错因判断和教学建议。
@@ -96,11 +97,11 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
   },
 
   single_question: {
-    label: '单题解析',
-    description: '一道错题：读题、给正确解法、定错因、易错点、总结',
-    requiresImages: ['question'],
+    label: '错题分析',
+    description: '对一道错题给出解析、错因、步骤和易错点',
+    requiresImages: [],
     temperature: 0.2,
-    defaultPrompt: `场景：单题解析。
+    defaultPrompt: `场景：错题分析。
 学生年级：{{grade}}
 学生姓名：{{student}}
 原题文字：{{question}}
@@ -127,31 +128,6 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
   "pitfalls": ["2-4 条可操作提醒"],
   "summary": {"signal":"识别信号","method":"通法","check":"检查点","next":"下次遇到怎么办"},
   "unclear": ["看不清或无法判断的点"],
-  "confidence": "high/medium/low"
-}`,
-  },
-
-  wrong_cause: {
-    label: '错因复核',
-    description: '只判断错因，给出证据和纠正动作',
-    requiresImages: ['question', 'student_answer'],
-    temperature: 0.1,
-    defaultPrompt: `场景：错因复核。
-学生年级：{{grade}}
-原题文字：{{question}}
-学生答案：{{answer}}
-正确答案：{{correctAnswer}}
-图片清单：
-{{images}}
-
-请只判断错因，返回 JSON：
-{
-  "cause": "固定 10 类之一",
-  "step": "错在第几步",
-  "evidence": "来自题目/作答的具体证据",
-  "alternative": "第二可能的错因，没有就空字符串",
-  "correction": "最短纠正动作",
-  "unclear": ["看不清的点"],
   "confidence": "high/medium/low"
 }`,
   },
@@ -189,77 +165,65 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
 }`,
   },
 
-  weekly_report: {
-    label: '学情周报',
-    description: '一周数据 + 错因/专题变化 + 下周建议',
+  report: {
+    label: '生成报告',
+    description: '选择学生近一段时间的错题，生成阶段性学习报告',
     requiresImages: [],
     temperature: 0.3,
-    defaultPrompt: `场景：学情周报。
+    defaultPrompt: `场景：生成学习报告。
 学生：{{student}}
 年级：{{grade}}
-周期：{{start}} 至 {{end}}
-结构化数据：
+统计周期：{{start}} 至 {{end}}
+补充说明：{{note}}
+选中的错题与统计：
 {{data}}
-补充观察：{{note}}
-图片清单：
-{{images}}
 
 要求：
-- 数字必须来自结构化数据，不编造；
-- 区分“本周数据”和“累计画像”；
-- 样本少就写“样本少，先观察”；
-- 建议 2-3 条，能执行。
+- 只根据给出的错题和统计，不编造；
+- 指出这段时间的主要问题、证据和下一步；
+- 样本少就降低置信度；
+- 用老师能直接使用的语气。
 
 返回 JSON：
 {
+  "title": "报告标题",
   "period": {"start":"","end":""},
-  "metrics": {"new_cards":0,"analyzed":0,"pending":0,"review_total":0},
-  "highlights": ["本周值得说的 1-3 点，带数据"],
-  "issues": ["需要老师注意的点，带数据"],
-  "next_week": ["下周具体动作"],
+  "summary": "2-3 句总览",
+  "metrics": [{"label":"错题数","value":"..."}],
+  "findings": [{"title":"主要发现","detail":"...","evidence":["..."]}],
+  "suggestions": ["可执行建议"],
+  "next_steps": ["下一步动作"],
   "unclear": [],
   "confidence": "high/medium/low"
 }`,
   },
-
-  similar_problems: {
-    label: '同类题生成',
-    description: '围绕一个错题生成变式题和答案',
-    requiresImages: ['question'],
-    temperature: 0.5,
-    defaultPrompt: `场景：同类题生成。
-学生年级：{{grade}}
-原题文字：{{question}}
-知识点：{{point}}
-错因：{{cause}}
-需要几道：{{count}}
-图片清单：
-{{images}}
-
-要求：
-- 不改变核心考点，只改变情境/数字/问法；
-- 难度从易到中，至少一道变式；
-- 每题给答案和关键步骤；
-- 不得超纲。
-
-返回 JSON：
-{
-  "point": "",
-  "items": [{"question":"","answer":"","steps":["关键步骤"],"difficulty":"易/中/难","variation":"改了什么"}],
-  "unclear": []
-}`,
-  },
 }
 
-export const DEFAULT_PROMPT_SCENARIO_IDS = Object.keys(DEFAULT_SCENARIOS)
+export const DEFAULT_PROMPT_SCENARIO_IDS = SCENARIO_IDS
+
+function normalizeTemplates(scenarioId, defaultPrompt, rawTemplates) {
+  const list = [{ id: 'default', name: '默认提示词', prompt: defaultPrompt, isDefault: true }]
+  const custom = Array.isArray(rawTemplates?.[scenarioId]) ? rawTemplates[scenarioId] : []
+  const seen = new Set(['default'])
+  for (const item of custom) {
+    if (!item || !String(item.name || '').trim() || !String(item.prompt || '').trim()) continue
+    const id = String(item.id || '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    list.push({ id, name: String(item.name).trim(), prompt: String(item.prompt), isDefault: false })
+  }
+  return list
+}
 
 export function resolvePromptSettings(raw = {}) {
   const rawGlobal = typeof raw.globalStandards === 'string' ? raw.globalStandards : ''
   const globalValue = rawGlobal.trim() ? rawGlobal : DEFAULT_GLOBAL_STANDARDS
   const scenarios = {}
-  for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
+  for (const id of SCENARIO_IDS) {
+    const definition = DEFAULT_SCENARIOS[id]
     const override = raw.scenarios && typeof raw.scenarios[id] === 'object' ? raw.scenarios[id] : {}
     const prompt = typeof override.prompt === 'string' ? override.prompt : definition.defaultPrompt
+    const templates = normalizeTemplates(id, prompt, raw.templates)
     scenarios[id] = {
       id,
       label: definition.label,
@@ -270,27 +234,7 @@ export function resolvePromptSettings(raw = {}) {
       prompt,
       defaultPrompt: definition.defaultPrompt,
       customized: prompt !== definition.defaultPrompt,
-      custom: false,
-    }
-  }
-  const customScenarios = Array.isArray(raw.customScenarios) ? raw.customScenarios : []
-  for (const item of customScenarios) {
-    if (!item || !item.id || !String(item.label || '').trim() || !String(item.prompt || '').trim()) continue
-    const id = String(item.id).trim().replace(/[^a-zA-Z0-9_]/g, '_')
-    if (!id || scenarios[id]) continue
-    const label = String(item.label || '').trim()
-    const prompt = String(item.prompt || '')
-    scenarios[id] = {
-      id,
-      label,
-      description: String(item.description || '自定义分析场景'),
-      requiresImages: Array.isArray(item.requiresImages) ? item.requiresImages.filter(role => IMAGE_ROLES[role]) : [],
-      temperature: Math.max(0, Math.min(1, Number(item.temperature) || 0.2)),
-      imageRoles: IMAGE_ROLES,
-      prompt,
-      defaultPrompt: '',
-      customized: true,
-      custom: true,
+      templates,
     }
   }
   return {
@@ -319,6 +263,10 @@ function systemText(settings) {
   return settings?.globalStandards?.value ?? settings?.globalStandards ?? DEFAULT_GLOBAL_STANDARDS
 }
 
+function effectivePrompt(scenario, promptOverride) {
+  return typeof promptOverride === 'string' && promptOverride.trim() ? promptOverride : scenario.prompt
+}
+
 export function listScenarios(promptSettings) {
   const settings = promptSettings || resolvePromptSettings()
   return Object.values(settings.scenarios || {}).map(scenario => ({
@@ -327,11 +275,10 @@ export function listScenarios(promptSettings) {
     description: scenario.description,
     requiresImages: scenario.requiresImages,
     imageRoles: IMAGE_ROLES,
-    custom: Boolean(scenario.custom),
   }))
 }
 
-export function buildAnalysisMessages(input = {}, promptSettings) {
+export function buildAnalysisMessages(input = {}, promptSettings, promptOverride = '') {
   const settings = promptSettings || resolvePromptSettings()
   const scenario = settings.scenarios?.[input.scenario]
   if (!scenario) throw new Error(`未知分析场景：${input.scenario || '（空）'}`)
@@ -340,7 +287,7 @@ export function buildAnalysisMessages(input = {}, promptSettings) {
   if (missing.length) throw new Error(`缺少图片：${missing.map(role => IMAGE_ROLES[role] || role).join('、')}`)
   if (images.length > 8) throw new Error('一次最多 8 张图片')
   const values = buildValues(input, images)
-  const text = renderPromptTemplate(scenario.prompt, values)
+  const text = renderPromptTemplate(effectivePrompt(scenario, promptOverride), values)
   const content = [{ type: 'text', text }]
   for (const image of images) {
     content.push({ type: 'text', text: `【图片：${IMAGE_ROLES[image.role] || image.role}】` })
@@ -356,7 +303,7 @@ export function buildAnalysisMessages(input = {}, promptSettings) {
   }
 }
 
-export function buildIntakePrompt(input = {}, promptSettings) {
+export function buildIntakePrompt(input = {}, promptSettings, promptOverride = '') {
   const settings = promptSettings || resolvePromptSettings()
   const scenario = settings.scenarios?.intake
   if (!scenario) throw new Error('缺少录入分析场景')
@@ -364,7 +311,7 @@ export function buildIntakePrompt(input = {}, promptSettings) {
     input.image ? { role: 'question', url: input.image } : null,
     input.answerImage ? { role: 'student_answer', url: input.answerImage } : null,
   ].filter(Boolean))
-  const text = renderPromptTemplate(scenario.prompt, buildValues(input, images))
+  const text = renderPromptTemplate(effectivePrompt(scenario, promptOverride), buildValues(input, images))
   return {
     system: systemText(settings),
     text,

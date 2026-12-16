@@ -69,7 +69,7 @@ content-type: application/json
 }
 ```
 
-`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。
+`image` 可选；只发图片、不发 `question` 也可以，但必须配置支持图片输入的模型。可以额外传 `promptOverride` 使用本次现编或从模板选出的提示词，不会保存到配置。
 
 返回：
 
@@ -235,9 +235,9 @@ POST /api/settings/ai/test
 
 只清除连接信息，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
-`GET /api/settings/ai` 还会返回 `prompts`：包含全局分析标准和所有场景提示词（同时带 `defaultPrompt`，用于恢复默认）。密钥仍然不会返回。
+`GET /api/settings/ai` 还会返回 `prompts`：包含全局分析标准和四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。密钥仍然不会返回。
 
-保存提示词（可以同时保存全局标准、场景修改和自定义场景）：
+保存默认提示词和全局标准（只保存四种内置场景）：
 
 ```http
 POST /api/settings/ai/prompts
@@ -248,25 +248,38 @@ content-type: application/json
   "scenarios": {
     "intake": {"prompt": "..."},
     "single_question": {"prompt": "..."},
-    "custom_xxx": {
-      "id": "custom_xxx",
-      "label": "单元讲评",
-      "description": "...",
-      "requiresImages": ["question"],
-      "prompt": "...",
-      "custom": true
-    }
+    "student_profile": {"prompt": "..."},
+    "report": {"prompt": "..."}
   }
 }
 ```
 
-恢复全部默认提示词（也会删除自定义场景）：
+恢复全部默认提示词（也会删除已保存的模板）：
 
 ```json
 {"reset": true}
 ```
 
 场景提示词支持占位符：`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。
+
+保存一个模板（供 AI 弹窗选择；场景只能是四种内置场景之一）：
+
+```http
+POST /api/settings/ai/templates
+content-type: application/json
+
+{
+  "scenario": "report",
+  "name": "期中讲评模板",
+  "prompt": "场景：生成学习报告。..."
+}
+```
+
+删除模板：
+
+```json
+{"scenario":"report","id":"tpl_xxx","delete":true}
+```
 
 ## 分析模型（多模态）
 
@@ -275,7 +288,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持录入分析、单题解析、错因复核、学生画像、学情周报、同类题，以及后台保存的自定义场景。图片用角色区分：
+`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置。图片用角色区分：
 
 ```json
 {"role":"question","url":"data:image/png;base64,..."}

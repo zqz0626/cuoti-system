@@ -113,10 +113,13 @@ export function saveAiPromptSettings(input = {}) {
   }
   const initial = resolvePromptSettings({})
   const globalValue = typeof input.globalStandards === 'string' ? input.globalStandards : initial.globalStandards.value
+  const existingTemplates = current.prompts?.templates && typeof current.prompts.templates === 'object'
+    ? current.prompts.templates
+    : {}
   const prompts = {
     globalStandards: globalValue !== DEFAULT_GLOBAL_STANDARDS ? globalValue : '',
     scenarios: {},
-    customScenarios: [],
+    templates: existingTemplates,
   }
   const inputScenarios = input.scenarios && typeof input.scenarios === 'object' ? input.scenarios : {}
   for (const [id, definition] of Object.entries(DEFAULT_SCENARIOS)) {
@@ -125,34 +128,44 @@ export function saveAiPromptSettings(input = {}) {
       prompts.scenarios[id] = { prompt: value }
     }
   }
-  const customSource = Array.isArray(input.customScenarios)
-    ? input.customScenarios
-    : Object.values(inputScenarios).filter(item => item && item.custom)
-  const seen = new Set(DEFAULT_SCENARIOS ? Object.keys(DEFAULT_SCENARIOS) : [])
-  for (const item of customSource) {
-    if (!item) continue
-    const id = String(item.id || '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
-    const label = String(item.label || '').trim()
-    const prompt = String(item.prompt || '')
-    if (!id || seen.has(id) || !label || !prompt.trim()) continue
-    seen.add(id)
-    prompts.customScenarios.push({
-      id,
-      label,
-      description: String(item.description || '').trim(),
-      requiresImages: Array.isArray(item.requiresImages)
-        ? item.requiresImages.filter(role => ['question', 'student_answer', 'correct_answer', 'score_sheet', 'chart', 'page'].includes(role))
-        : [],
-      temperature: Math.max(0, Math.min(1, Number(item.temperature) || 0.2)),
-      prompt,
-    })
-  }
+  const hasTemplates = Object.values(existingTemplates).some(list => Array.isArray(list) && list.length)
   // Keep only meaningful prompt changes, so loading a default config stays clean.
-  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !prompts.customScenarios.length) {
+  if (!prompts.globalStandards && !Object.keys(prompts.scenarios).length && !hasTemplates) {
     delete current.prompts
   } else {
     current.prompts = prompts
   }
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function saveAiPromptTemplate(input = {}) {
+  const current = readRawConfig()
+  const scenario = String(input.scenario || '').trim()
+  const name = String(input.name || '').trim()
+  const prompt = String(input.prompt || '').trim()
+  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('只能给四种内置场景保存模板')
+  if (!name || !prompt) throw new Error('请填写模板名称和提示词')
+  current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
+  current.prompts.templates = current.prompts.templates && typeof current.prompts.templates === 'object' ? current.prompts.templates : {}
+  const list = Array.isArray(current.prompts.templates[scenario]) ? current.prompts.templates[scenario] : []
+  const id = `tpl_${Date.now().toString(36)}`
+  list.push({ id, name, prompt })
+  current.prompts.templates[scenario] = list
+  writeRawConfig(current)
+  return publicAiConfig()
+}
+
+export function deleteAiPromptTemplate(input = {}) {
+  const current = readRawConfig()
+  const scenario = String(input.scenario || '').trim()
+  const id = String(input.id || '').trim()
+  if (!current.prompts?.templates?.[scenario] || !id) return publicAiConfig()
+  const list = current.prompts.templates[scenario].filter(item => item && item.id !== id)
+  if (list.length) current.prompts.templates[scenario] = list
+  else delete current.prompts.templates[scenario]
+  if (!current.prompts.templates || !Object.keys(current.prompts.templates).length) delete current.prompts.templates
+  if (!current.prompts.globalStandards && !Object.keys(current.prompts.scenarios || {}).length && !current.prompts.templates) delete current.prompts
   writeRawConfig(current)
   return publicAiConfig()
 }

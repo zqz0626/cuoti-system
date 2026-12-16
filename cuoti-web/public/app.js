@@ -130,6 +130,14 @@ const state = {
   intakeSaved: null,
   aiSettings: null,
   aiPrompts: null,
+  aiRun: null,
+  cardAiCompare: null,
+  reportStudent: '',
+  reportRange: '30',
+  reportKey: '',
+  reportSelected: [],
+  reportResult: null,
+  studentAiResults: {},
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -578,7 +586,10 @@ function studentAnalysisHtml(student) {
   const maxWeek = Math.max(1, ...weeks.map(week => week.count))
   const headline = `${student.name} 目前有 ${cards.length} 道错题，主要集中在「${topTopic}」，最常见错因是「${topCause}」。`
 
+  const aiResult = state.studentAiResults?.[student.name]
   return `<div class="cuoti-profile-analysis">
+    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>可选用已保存模板，也可以现编提示词</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
+    ${aiResult ? aiStudentResultHtml(aiResult) : ''}
     <div class="cuoti-analysis-hero">
       <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
       <div class="cuoti-analysis-hero-score"><b>${reviewedPct}%</b><span>复习覆盖</span></div>
@@ -1560,24 +1571,34 @@ function markAiPromptsDirty() {
 function aiPromptPayload() {
   const scenarios = {}
   for (const [id, scenario] of Object.entries(state.aiPrompts?.scenarios || {})) {
-    if (scenario.custom) {
-      scenarios[id] = {
-        id,
-        label: scenario.label,
-        description: scenario.description,
-        requiresImages: scenario.requiresImages || [],
-        temperature: scenario.temperature || 0.2,
-        prompt: scenario.prompt,
-        custom: true,
-      }
-    } else {
-      scenarios[id] = { prompt: scenario.prompt }
-    }
+    scenarios[id] = { prompt: scenario.prompt }
   }
   return {
     globalStandards: state.aiPrompts?.globalStandards?.value || '',
     scenarios,
   }
+}
+
+async function deleteAiPromptTemplate(templateId) {
+  const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  const template = scenario?.templates?.find(item => item.id === templateId)
+  if (!scenario || !template || template.isDefault) return
+  if (!window.confirm(`删除模板「${template.name}」吗？`)) return
+  try {
+    const response = await fetch('/api/settings/ai/templates', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario: state.aiPromptTab, id: templateId, delete: true }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.aiSettings = body.data
+    state.aiPrompts = cloneAiPrompts(body.data.prompts)
+    state.aiPromptMessage = '模板已删除。'
+  } catch (error) {
+    state.aiPromptError = error.message || String(error)
+  }
+  render()
 }
 
 async function saveAiPromptSettings(selectTab = '') {
@@ -1610,7 +1631,7 @@ async function saveAiPromptSettings(selectTab = '') {
 
 async function resetAllAiPrompts() {
   if (state.aiPromptSaving) return
-  if (!window.confirm('会恢复默认分析标准和所有场景提示词，并删除自定义场景。继续吗？')) return
+  if (!window.confirm('会恢复默认分析标准和四种场景提示词，并删除已保存的模板。继续吗？')) return
   state.aiPromptSaving = true
   state.aiPromptError = ''
   state.aiPromptMessage = ''
@@ -1702,6 +1723,199 @@ function deleteAiScenario() {
   saveAiPromptSettings('intake')
 }
 
+function localDateValue(date = new Date()) {
+  return date.toLocaleDateString('sv-SE')
+}
+
+function reportStudentData() {
+  const students = state.data?.students || []
+  let student = students.find(item => item.name === state.reportStudent)
+  if (!student && students.length) {
+    student = students[0]
+    state.reportStudent = student.name
+  }
+  return student || null
+}
+
+function reportCutoff(days) {
+  if (days === 'all') return ''
+  const date = new Date()
+  date.setHours(0, 0, 0, 0)
+  date.setDate(date.getDate() - Math.max(0, Number(days) - 1))
+  return localDateValue(date)
+}
+
+function reportCandidates() {
+  const student = reportStudentData()
+  if (!student) return []
+  const cutoff = reportCutoff(state.reportRange)
+  return (student.cards || [])
+    .filter(card => !cutoff || String(card.date || '') >= cutoff)
+    .slice()
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+}
+
+function reportResultHtml(result) {
+  if (!result) return ''
+  const period = result.period || {}
+  const metrics = Array.isArray(result.metrics) ? result.metrics : []
+  const findings = Array.isArray(result.findings) ? result.findings : []
+  const suggestions = Array.isArray(result.suggestions) ? result.suggestions : []
+  const nextSteps = Array.isArray(result.next_steps) ? result.next_steps : []
+  const unclear = Array.isArray(result.unclear) ? result.unclear : []
+  return `<article class="cuoti-report-result">
+    <div class="cuoti-report-result-head"><div><div class="cuoti-report-kicker">AI REPORT</div><h2>${esc(result.title || '学习报告')}</h2><p>${esc(period.start || '')}${period.start || period.end ? ' 至 ' : ''}${esc(period.end || '')}</p></div><span class="cuoti-ai-confidence">置信度 ${esc(result.confidence || 'medium')}</span></div>
+    ${result.summary ? `<p class="cuoti-report-summary">${esc(result.summary)}</p>` : ''}
+    ${metrics.length ? `<div class="cuoti-report-metrics">${metrics.map(item => `<div><b>${esc(item.value ?? '')}</b><span>${esc(item.label || '')}</span></div>`).join('')}</div>` : ''}
+    ${findings.length ? `<section class="cuoti-report-section"><h3>主要发现</h3>${findings.map(item => `<div class="cuoti-report-finding"><b>${esc(item.title || '')}</b><p>${esc(item.detail || '')}</p>${Array.isArray(item.evidence) && item.evidence.length ? `<ul>${item.evidence.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</section>` : ''}
+    ${suggestions.length ? `<section class="cuoti-report-section"><h3>建议</h3><ul>${suggestions.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
+    ${nextSteps.length ? `<section class="cuoti-report-section"><h3>下一步</h3><ol>${nextSteps.map(item => `<li>${esc(item)}</li>`).join('')}</ol></section>` : ''}
+    ${unclear.length ? `<section class="cuoti-report-section cuoti-report-unclear"><h3>不确定的点</h3><ul>${unclear.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
+  </article>`
+}
+
+function reportPageHtml() {
+  const student = reportStudentData()
+  if (!student) return '<div class="cuoti-empty-mini">还没有学生，先去“录入”新增学生。</div>'
+  const key = `${student.name}|${state.reportRange}`
+  if (state.reportKey !== key) {
+    state.reportKey = key
+    state.reportSelected = reportCandidates().map(card => card.relPath)
+    state.reportResult = null
+  }
+  const candidates = reportCandidates()
+  const selected = new Set(state.reportSelected)
+  const selectedCount = candidates.filter(card => selected.has(card.relPath)).length
+  const rangeLabel = state.reportRange === 'all' ? '全部时间' : `最近 ${state.reportRange} 天`
+  return `<div class="cuoti-report-page">
+    <header class="cuoti-report-head">
+      <div><div class="cuoti-intake-kicker">STUDENT REPORT</div><h1>生成报告</h1><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
+      <button class="cuoti-btn" type="button" data-ai-settings>AI 设置与模板</button>
+    </header>
+    <div class="cuoti-report-layout">
+      <section class="cuoti-report-pick">
+        <div class="cuoti-report-filters">
+          <label class="cuoti-report-field"><span>学生</span><select data-report-student>${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
+          <label class="cuoti-report-field"><span>时间范围</span><select data-report-range><option value="7"${state.reportRange === '7' ? ' selected' : ''}>最近 7 天</option><option value="14"${state.reportRange === '14' ? ' selected' : ''}>最近 14 天</option><option value="30"${state.reportRange === '30' ? ' selected' : ''}>最近 30 天</option><option value="all"${state.reportRange === 'all' ? ' selected' : ''}>全部时间</option></select></label>
+        </div>
+        <div class="cuoti-report-list-head"><div><b>错题范围</b><span>${esc(student.name)} · ${rangeLabel} · ${candidates.length} 道</span></div><button class="cuoti-btn cuoti-report-all" type="button" data-report-all>${selectedCount === candidates.length && candidates.length ? '取消全选' : '全选'}</button></div>
+        <div class="cuoti-report-card-list">${candidates.length ? candidates.map(card => `<label class="cuoti-report-card-item"><input type="checkbox" data-report-card value="${esc(card.relPath)}"${selected.has(card.relPath) ? ' checked' : ''}><span><b>${esc(card.topic || '未分类')}</b><small>${esc(card.date || '')}${card.point ? ` · ${esc(card.point)}` : ''}${card.cause ? ` · ${esc(card.cause)}` : ''}</small></span></label>`).join('') : '<div class="cuoti-student-picker-empty">这个时间范围内没有错题，换一个时间范围或学生。</div>'}</div>
+        <div class="cuoti-report-generate"><div><b>已选 ${selectedCount} 道</b><span>${selectedCount ? '将用这些错题生成报告' : '先勾选至少一道错题'}</span></div><button class="cuoti-btn cuoti-primary" type="button" data-report-generate${selectedCount ? '' : ' disabled'}>用 AI 生成报告</button></div>
+      </section>
+      <section class="cuoti-report-preview">
+        ${state.reportResult ? reportResultHtml(state.reportResult.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以现编；现编默认不保存。</p></div>`}
+        ${state.reportResult ? `<div class="cuoti-report-result-meta">基于 ${state.reportResult.count} 道错题 · ${esc(state.reportResult.start || '')}${state.reportResult.end ? ` 至 ${esc(state.reportResult.end)}` : ''}<button class="cuoti-btn" type="button" data-ai-settings>调整提示词</button></div>` : ''}
+      </section>
+    </div>
+  </div>`
+}
+
+function aiRunTemplateOptions(run) {
+  return `${run.templates.map(template => `<option value="${esc(template.id)}"${template.id === run.templateId ? ' selected' : ''}>${esc(template.name)}</option>`).join('')}<option value="__custom"${run.templateId === '__custom' ? ' selected' : ''}>现编造（默认不保存）</option>`
+}
+
+function renderAiRunModal() {
+  const run = state.aiRun
+  if (!run) return
+  const placeholders = ['student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI · ${esc(run.scenario || '')}</div><div class="cuoti-modal-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-modal-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
+    <div class="cuoti-ai-run-fields">
+      <label class="cuoti-ai-run-field"><span>选择提示词模板</span><select data-ai-run-template>${aiRunTemplateOptions(run)}</select></label>
+      <label class="cuoti-ai-run-field"><span>提示词 <small>选中模板后也可以直接修改；修改不会影响原模板</small></span><textarea data-ai-run-prompt rows="12" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的模板。">${esc(run.prompt || '')}</textarea></label>
+      <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
+      <div class="cuoti-ai-run-save"><label><input type="checkbox" data-ai-run-save-template${run.saveTemplate ? ' checked' : ''}><span>把这次提示词保存为模板</span></label>${run.saveTemplate ? `<input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="模板名称，例如：期中讲评模板">` : ''}</div>
+    </div>
+    ${run.error ? `<div class="cuoti-error">${esc(run.error)}</div>` : ''}
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-run>取消</button><button class="cuoti-btn cuoti-primary" type="submit"${run.running ? ' disabled' : ''}>${run.running ? '分析中…' : '开始分析'}</button></div>
+  </form></div></div>`
+}
+
+async function saveAiRunTemplate(run) {
+  if (!run.saveTemplate) return ''
+  const name = String(run.name || '').trim()
+  if (!name) throw new Error('先填模板名称')
+  const response = await fetch('/api/settings/ai/templates', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ scenario: run.scenario, name, prompt: run.prompt }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  state.aiSettings = body.data
+  state.aiPrompts = cloneAiPrompts(body.data.prompts)
+  return name
+}
+
+async function submitAiRun() {
+  const run = state.aiRun
+  if (!run || run.running) return
+  const prompt = String(run.prompt || '').trim()
+  if (!prompt) {
+    run.error = '先写提示词，或者选择一个模板'
+    renderAiRunModal()
+    return
+  }
+  run.running = true
+  run.error = ''
+  renderAiRunModal()
+  try {
+    if (run.saveTemplate) await saveAiRunTemplate(run)
+    await executeAiRun({ ...run, prompt })
+    if (document.querySelector('[data-ai-run-form]')) closeAiRunModal(false)
+    render()
+  } catch (error) {
+    if (state.aiRun) {
+      state.aiRun.running = false
+      state.aiRun.error = error.message || String(error)
+      renderAiRunModal()
+    }
+  }
+}
+
+function closeAiRunModal(restoreCard = true) {
+  const run = state.aiRun
+  state.aiRun = null
+  modalRoot.innerHTML = ''
+  if (restoreCard && run?.context?.cardPath) openCard(run.context.cardPath)
+}
+
+async function openAiRunModal(scenario, context = {}, title = '') {
+  if (state.aiRun?.running) return
+  if (!state.aiPrompts) await loadAiSettings()
+  const definition = state.aiPrompts?.scenarios?.[scenario]
+  if (!definition) {
+    window.alert('AI 设置还没有加载，请先打开一次“AI 设置与模板”')
+    return
+  }
+  const templates = definition.templates?.length
+    ? definition.templates
+    : [{ id: 'default', name: '默认提示词', prompt: definition.prompt, isDefault: true }]
+  const first = templates[0]
+  state.aiRun = {
+    scenario,
+    context,
+    title: title || definition.label,
+    description: definition.description || '',
+    templates,
+    templateId: first.id,
+    prompt: first.prompt,
+    saveTemplate: false,
+    name: '',
+    running: false,
+    error: '',
+  }
+  renderAiRunModal()
+}
+
+async function executeAiRun(run) {
+  if (run.scenario === 'intake') return runIntakeAi(run)
+  if (run.scenario === 'single_question') return runCardAi(run)
+  if (run.scenario === 'student_profile') return runStudentProfileAi(run)
+  if (run.scenario === 'report') return runReportAi(run)
+  throw new Error(`未知 AI 场景：${run.scenario}`)
+}
+
 function aiSettingsPageHtml() {
   if (state.aiSettingsLoading) return '<div class="cuoti-loading">正在读取 AI 设置…</div>'
   if (state.aiSettingsError && !state.aiSettings) return `<div class="cuoti-error">${esc(state.aiSettingsError)}</div><button class="cuoti-btn" type="button" data-ai-retry>重试</button>`
@@ -1711,11 +1925,12 @@ function aiSettingsPageHtml() {
   const scenarioList = Object.values(prompts.scenarios || {})
   if (!prompts.scenarios?.[state.aiPromptTab] && scenarioList.length) state.aiPromptTab = scenarioList[0].id
   const current = prompts.scenarios?.[state.aiPromptTab] || scenarioList[0] || { id: '', label: '', description: '', prompt: '', custom: false }
+  const savedTemplates = (current.templates || []).filter(template => !template.isDefault)
   const placeholders = ['student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
-      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准、各场景提示词都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
-      <span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span>
+      <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准、四种场景提示词都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
+      <div class="cuoti-ai-head-actions"><span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span><button class="cuoti-btn" type="button" data-ai-back>返回生成报告</button></div>
     </header>
 
     <section class="cuoti-ai-card">
@@ -1746,8 +1961,8 @@ function aiSettingsPageHtml() {
       <div class="cuoti-ai-prompt-layout">
         <aside class="cuoti-ai-prompt-nav">
           <div class="cuoti-ai-nav-label">场景提示词</div>
-          ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span>${scenario.custom ? '<small>自定义</small>' : ''}</button>`).join('')}
-          <button class="cuoti-ai-add-tab" type="button" data-ai-add-scenario>+ 新增场景</button>
+          ${scenarioList.map(scenario => `<button class="cuoti-ai-tab" type="button" data-ai-prompt-tab="${esc(scenario.id)}" data-active="${scenario.id === current.id ? 'true' : 'false'}"><span>${esc(scenario.label)}</span></button>`).join('')}
+          <div class="cuoti-ai-nav-note">模板是在 AI 分析弹窗里选择或现编的；现编内容默认不保存，勾选“保存为模板”才保存。</div>
         </aside>
         <div class="cuoti-ai-editor">
           <section class="cuoti-ai-block">
@@ -1759,11 +1974,12 @@ function aiSettingsPageHtml() {
           </section>
           <section class="cuoti-ai-block">
             <div class="cuoti-ai-block-head">
-              <div><h3>${esc(current.label || '场景提示词')}${current.custom ? ' <small>自定义场景</small>' : ''}</h3><p>${esc(current.description || '')}</p></div>
-              ${current.custom ? '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-delete-scenario>删除场景</button>' : '<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>'}
+              <div><h3>${esc(current.label || '场景提示词')}</h3><p>${esc(current.description || '')}</p></div>
+              <button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-ai-reset-scenario>恢复场景默认</button>
             </div>
-            <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="15" spellcheck="false">${esc(current.prompt || '')}</textarea>
+            <textarea class="cuoti-ai-textarea cuoti-ai-scenario-text" data-ai-scenario-prompt rows="12" spellcheck="false">${esc(current.prompt || '')}</textarea>
             <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。系统会把它们替换成当前题目、图片清单和结构化数据。</div>
+            <div class="cuoti-ai-saved-templates"><b>已保存的模板</b>${savedTemplates.length ? savedTemplates.map(template => `<div class="cuoti-ai-template-row"><span>${esc(template.name)}</span><button type="button" data-ai-delete-template="${esc(template.id)}">删除</button></div>`).join('') : '<span class="cuoti-ai-template-empty">还没有保存的模板。在 AI 分析弹窗里编辑提示词并勾选“保存为模板”即可添加。</span>'}</div>
           </section>
           ${state.aiPromptError ? `<div class="cuoti-error">${esc(state.aiPromptError)}</div>` : ''}
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
@@ -2045,48 +2261,45 @@ function intakePageHtml() {
   </div>`
 }
 
-async function analyzeIntake() {
+function analyzeIntake() {
   if (state.intakeAnalyzing) return
   const question = state.intakeQuestion.trim()
   if (!question && !state.intakeImage) { state.intakeError = '先填原题，或上传一张题目图片'; render(); return }
+  openAiRunModal('intake', { label: state.intakeStudent ? `${state.intakeStudent} · 录入分析` : '录入分析' }, '录入分析')
+}
+
+async function runIntakeAi(run) {
+  const question = state.intakeQuestion.trim()
+  if (!question && !state.intakeImage) throw new Error('先填原题，或上传一张题目图片')
   const student = intakeStudentData()
-  state.intakeAnalyzing = true
-  state.intakeError = ''
-  render()
-  try {
-    const response = await fetch('/api/analyze', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        student: state.intakeStudent,
-        grade: student?.grade || '',
-        question,
-        answer: state.intakeMyAnswer,
-        source: state.intakeSource,
-        image: state.intakeImage,
-        answerImage: state.intakeAnswerImage,
-      }),
-    })
-    if (response.status === 401) { location.href = '/login'; return }
-    const body = await response.json()
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const data = body.data
-    state.intakeAnalyzed = data
-    if (!state.intakeQuestion && data.question) state.intakeQuestion = data.question
-    state.intakeTopicId = data.topic_id || ''
-    state.intakeTopic = data.topic || ''
-    state.intakePoint = data.point || ''
-    state.intakeCause = data.cause || ''
-    state.intakeDifficulty = data.difficulty || '中'
-    state.intakeSteps = Array.isArray(data.steps) ? data.steps : []
-    if (!state.intakeCorrectAnswer) state.intakeCorrectAnswer = data.answer || ''
-    if (!state.intakeAnalysis) state.intakeAnalysis = data.analysis || ''
-  } catch (error) {
-    state.intakeError = error.message || String(error)
-  } finally {
-    state.intakeAnalyzing = false
-    render()
-  }
+  const response = await fetch('/api/analyze', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      student: state.intakeStudent,
+      grade: student?.grade || '',
+      question,
+      answer: state.intakeMyAnswer,
+      source: state.intakeSource,
+      image: state.intakeImage,
+      answerImage: state.intakeAnswerImage,
+      promptOverride: run.prompt,
+    }),
+  })
+  if (response.status === 401) { location.href = '/login'; return }
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  const data = body.data
+  state.intakeAnalyzed = data
+  if (!state.intakeQuestion && data.question) state.intakeQuestion = data.question
+  state.intakeTopicId = data.topic_id || ''
+  state.intakeTopic = data.topic || ''
+  state.intakePoint = data.point || ''
+  state.intakeCause = data.cause || ''
+  state.intakeDifficulty = data.difficulty || '中'
+  state.intakeSteps = Array.isArray(data.steps) ? data.steps : []
+  if (!state.intakeCorrectAnswer) state.intakeCorrectAnswer = data.answer || ''
+  if (!state.intakeAnalysis) state.intakeAnalysis = data.analysis || ''
 }
 
 async function createIntakeStudent() {
@@ -2221,7 +2434,7 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', report: '生成报告', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -2244,7 +2457,7 @@ function render() {
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
   if (!data?.configured) { content.innerHTML = emptyHtml(); return }
-  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'intake' ? intakePageHtml() : state.view === 'compose' ? composePageHtml() : overviewHtml(data)
+  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'intake' ? intakePageHtml() : state.view === 'compose' ? composePageHtml() : state.view === 'report' ? reportPageHtml() : overviewHtml(data)
   const search = document.getElementById('page-search')
   if (search) {
     search.addEventListener('input', event => {
@@ -2334,6 +2547,245 @@ async function loadHelp() {
   }
 }
 
+function extractCardSection(body, heading) {
+  const text = String(body || '')
+  const pattern = new RegExp(`##\\s*${heading}\\s*\\n([\\s\\S]*?)(?=\\n##\\s|$)`)
+  return (text.match(pattern)?.[1] || '').trim()
+}
+
+function cardQuestionText(data) {
+  return extractCardSection(data?.body, '原题') || String(data?.meta?.question || data?.body || '')
+}
+
+function cardAnswerText(data) {
+  const body = String(data?.body || '')
+  const answer = body.match(/\*\*我的答案：\*\*\s*([^\n]+)/)?.[1]?.trim() || ''
+  return answer || String(data?.meta?.my_answer || '')
+}
+
+function cardCorrectAnswerText(data) {
+  const body = String(data?.body || '')
+  const answer = body.match(/\*\*正确答案：\*\*\s*([^\n]+)/)?.[1]?.trim() || ''
+  return answer || String(data?.meta?.correct_answer || '')
+}
+
+function cardImagesForAi(data) {
+  return (data?.images || []).map(image => {
+    const url = String(image.url || image.path || '')
+    if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(url)) return null
+    return { role: /答案|作答/.test(String(image.name || '')) ? 'student_answer' : 'question', url }
+  }).filter(Boolean)
+}
+
+function buildAiCardBody(result) {
+  const parts = []
+  if (result?.cause_evidence) parts.push(`**错因证据：** ${result.cause_evidence}`)
+  const steps = Array.isArray(result?.solution_steps) ? result.solution_steps.filter(step => step && (step.title || step.detail)) : []
+  if (steps.length) parts.push(`### 解题步骤\n\n${steps.map((step, index) => `${index + 1}. **${step.title || ''}** ${step.detail || ''}`).join('\n')}`)
+  const pitfalls = Array.isArray(result?.pitfalls) ? result.pitfalls.filter(Boolean) : []
+  if (pitfalls.length) parts.push(`### 易错点\n\n${pitfalls.map(item => `- ${item}`).join('\n')}`)
+  const summary = result?.summary
+  if (summary && typeof summary === 'object') {
+    const lines = [
+      summary.signal ? `- 识别信号：${summary.signal}` : '',
+      summary.method ? `- 通法：${summary.method}` : '',
+      summary.check ? `- 检查点：${summary.check}` : '',
+      summary.next ? `- 下次遇到：${summary.next}` : '',
+    ].filter(Boolean)
+    if (lines.length) parts.push(`### 总结\n\n${lines.join('\n')}`)
+  } else if (typeof summary === 'string' && summary.trim()) {
+    parts.push(`### 总结\n\n${summary.trim()}`)
+  }
+  return parts.join('\n\n')
+}
+
+function renderCardAiCompare() {
+  const compare = state.cardAiCompare
+  if (!compare) return
+  const rows = Object.entries(compare.fields).map(([field, value]) => `<div class="cuoti-compare-row" data-compare-row="${field}">
+    <div class="cuoti-compare-label">${esc(value.label)}</div>
+    <div class="cuoti-compare-side cuoti-compare-current"><span>当前</span><p>${esc(value.current || '—')}</p></div>
+    <div class="cuoti-compare-side cuoti-compare-ai"><span>AI 建议</span><p>${esc(value.ai || '—')}</p></div>
+    <div class="cuoti-compare-final"><span>最终采用 <small>可直接改</small></span><input data-compare-value="${field}" value="${esc(value.current || value.ai || '')}"><div class="cuoti-compare-actions"><button type="button" data-compare-use="ai" data-field="${field}">用 AI</button><button type="button" data-compare-use="original" data-field="${field}">用原值</button></div></div>
+  </div>`).join('')
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-compare-modal"><form data-card-ai-compare-form>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI DIFF</div><div class="cuoti-modal-title">AI 分析对比</div><div class="cuoti-modal-sub">逐项选择要采用的内容，像处理代码冲突一样；最终值可以再手动改。</div></div><button class="cuoti-close" type="button" data-close-ai-compare aria-label="关闭">×</button></div>
+    <div class="cuoti-compare-table">${rows}</div>
+    <section class="cuoti-compare-body"><h3>AI 解析补充</h3><p>改动不会覆盖原题卡；勾选追加后，会加在当前正文末尾。</p><textarea data-compare-body rows="10" spellcheck="false">${esc(compare.body || '')}</textarea><label class="cuoti-compare-append"><input type="checkbox" data-compare-append-body><span>把这段追加到题卡正文</span></label></section>
+    ${compare.error ? `<div class="cuoti-error">${esc(compare.error)}</div>` : ''}
+    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-compare>取消</button><button class="cuoti-btn cuoti-primary" type="submit">应用选中修改</button></div>
+  </form></div></div>`
+}
+
+function openCardAiCompare(result, data) {
+  const meta = data.meta || {}
+  state.cardAiCompare = {
+    path: data.relPath || state.currentCard?.relPath || state.selected,
+    data,
+    result,
+    bodyOriginal: String(data.body || ''),
+    fields: {
+      topic: { label: '专题', current: meta.topic || '', ai: result.topic || '' },
+      point: { label: '知识点', current: meta.point || '', ai: result.point || '' },
+      cause: { label: '错因', current: meta.cause || '', ai: result.cause || '' },
+      difficulty: { label: '难度', current: meta.difficulty || '', ai: result.difficulty || '' },
+    },
+    body: buildAiCardBody(result),
+    error: '',
+  }
+  renderCardAiCompare()
+}
+
+async function applyCardAiCompare(form) {
+  const compare = state.cardAiCompare
+  if (!compare) return
+  const payload = { path: compare.path }
+  for (const field of Object.keys(compare.fields)) {
+    payload[field] = String(form.querySelector(`[data-compare-value="${field}"]`)?.value || '').trim()
+  }
+  if (form.querySelector('[data-compare-append-body]')?.checked) {
+    const addition = String(form.querySelector('[data-compare-body]')?.value || '').trim()
+    if (addition) payload.body = `${compare.bodyOriginal.trimEnd()}\n\n${addition}`
+  }
+  compare.error = ''
+  const button = form.querySelector('button[type="submit"]')
+  if (button) button.disabled = true
+  try {
+    const response = await fetch('/api/card', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.cardAiCompare = null
+    modalRoot.innerHTML = ''
+    await loadDashboard()
+    await openCard(compare.path)
+  } catch (error) {
+    compare.error = error.message || String(error)
+    if (button) button.disabled = false
+    renderCardAiCompare()
+  }
+}
+
+function aiStudentResultHtml(result) {
+  if (!result) return ''
+  const list = (items, ordered = false) => {
+    if (!Array.isArray(items) || !items.length) return ''
+    return ordered ? `<ol>${items.map(item => `<li>${esc(typeof item === 'object' ? JSON.stringify(item) : item)}</li>`).join('')}</ol>` : `<ul>${items.map(item => `<li>${esc(typeof item === 'object' ? JSON.stringify(item) : item)}</li>`).join('')}</ul>`
+  }
+  const evidence = Array.isArray(result.evidence)
+    ? result.evidence.map(item => `<li>${esc(item.point || '')}${item.data ? `（${esc(item.data)}）` : ''}</li>`).join('')
+    : ''
+  return `<section class="cuoti-ai-result-card cuoti-student-ai-result"><div class="cuoti-ai-result-head"><div><span>AI 画像</span><h3>${esc(result.summary || '学生画像建议')}</h3></div><span class="cuoti-ai-confidence">置信度 ${esc(result.confidence || 'medium')}</span></div>
+    ${evidence ? `<h4>证据</h4><ul>${evidence}</ul>` : ''}
+    ${result.strengths?.length ? `<h4>有证据的强项</h4>${list(result.strengths)}` : ''}
+    ${result.weaknesses?.length ? `<h4>需要关注</h4>${list(result.weaknesses)}` : ''}
+    ${result.priority?.length ? `<h4>优先补什么</h4>${list(result.priority, true)}` : ''}
+    ${result.next_actions?.length ? `<h4>下一步动作</h4>${list(result.next_actions)}` : ''}
+    ${result.unclear?.length ? `<h4>不确定的点</h4>${list(result.unclear)}` : ''}
+  </section>`
+}
+
+async function runCardAi(run) {
+  const data = state.currentCard
+  if (!data) throw new Error('没有打开题卡')
+  const meta = data.meta || {}
+  const response = await fetch('/api/analysis', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      scenario: 'single_question',
+      student: meta.student || '',
+      grade: meta.grade || '',
+      question: cardQuestionText(data),
+      answer: cardAnswerText(data),
+      correctAnswer: cardCorrectAnswerText(data),
+      images: cardImagesForAi(data),
+      data: { meta, body: data.body || '' },
+      promptOverride: run.prompt,
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  closeAiRunModal(false)
+  openCardAiCompare(body.data, data)
+}
+
+async function runStudentProfileAi(run) {
+  const student = state.data?.students.find(item => item.name === run.context.studentName)
+  if (!student) throw new Error('找不到这个学生')
+  const cards = student.cards || []
+  const response = await fetch('/api/analysis', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      scenario: 'student_profile',
+      student: student.name,
+      grade: student.grade || '',
+      data: {
+        student: student.name,
+        grade: student.grade || '',
+        count: student.count,
+        unanalyzed: student.unanalyzed,
+        reviewTotal: student.reviewTotal,
+        topics: student.topics,
+        cards: cards.map(card => ({
+          date: card.date, grade: card.grade, topic: card.topic, point: card.point,
+          cause: card.cause, difficulty: card.difficulty, status: card.status,
+          reviewCount: card.reviewCount, tags: card.tags || [],
+        })),
+      },
+      images: [],
+      promptOverride: run.prompt,
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  state.studentAiResults = { ...(state.studentAiResults || {}), [student.name]: body.data }
+}
+
+async function runReportAi(run) {
+  const context = run.context || {}
+  const response = await fetch('/api/analysis', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      scenario: 'report',
+      student: context.studentName || '',
+      grade: context.grade || '',
+      start: context.start || '',
+      end: context.end || '',
+      data: {
+        student: context.studentName || '',
+        grade: context.grade || '',
+        period: { start: context.start || '', end: context.end || '' },
+        cards: (context.cards || []).map(card => ({
+          date: card.date, grade: card.grade, topic: card.topic, point: card.point,
+          cause: card.cause, difficulty: card.difficulty, status: card.status,
+          reviewCount: card.reviewCount, tags: card.tags || [],
+        })),
+        totals: {
+          cards: (context.cards || []).length,
+          reviewed: (context.cards || []).filter(card => (card.reviewCount || 0) > 0).length,
+        },
+      },
+      images: [],
+      promptOverride: run.prompt,
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  state.reportResult = {
+    result: body.data,
+    count: (context.cards || []).length,
+    start: context.start || '',
+    end: context.end || '',
+    studentName: context.studentName || '',
+  }
+}
+
 async function openCard(path, options = {}) {
   if (!options.keepNavQuery) state.cardNavQuery = ''
   state.selected = path
@@ -2350,7 +2802,7 @@ async function openCard(path, options = {}) {
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
       ${cardNavHtml(path)}
       <div class="cuoti-card-content">
-        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title">${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
+        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title">${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-card-analyze>AI 分析</button><button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
         ${cardMetaTable(meta)}
         ${mediaHtml(data.images, '题图 / 图片', data.body)}
         <div class="cuoti-md">${markdown(data.body, data.dir)}</div>
@@ -2626,6 +3078,29 @@ content.addEventListener('input', event => {
 })
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-report-student]')) {
+    state.reportStudent = event.target.value
+    state.reportKey = ''
+    state.reportResult = null
+    render()
+    return
+  }
+  if (event.target.matches('[data-report-range]')) {
+    state.reportRange = event.target.value
+    state.reportKey = ''
+    state.reportResult = null
+    render()
+    return
+  }
+  if (event.target.matches('[data-report-card]')) {
+    const path = event.target.value
+    const selected = new Set(state.reportSelected)
+    if (event.target.checked) selected.add(path)
+    else selected.delete(path)
+    state.reportSelected = [...selected]
+    render()
+    return
+  }
   if (event.target.matches('[data-intake-student]')) {
     state.intakeStudent = event.target.value
     state.intakeTopicId = ''
@@ -2732,6 +3207,31 @@ content.addEventListener('click', event => {
     openStudentGradeEditor(gradeButton.dataset.editStudentGrade)
     return
   }
+  const studentAiButton = event.target.closest('[data-ai-student-profile]')
+  if (studentAiButton) {
+    openAiRunModal('student_profile', { studentName: studentAiButton.dataset.aiStudentProfile, label: `${studentAiButton.dataset.aiStudentProfile} · 学生画像` }, '学生画像 AI 分析')
+    return
+  }
+  if (event.target.closest('[data-report-all]')) {
+    const candidates = reportCandidates()
+    const selected = new Set(state.reportSelected)
+    const allSelected = candidates.length && candidates.every(card => selected.has(card.relPath))
+    state.reportSelected = allSelected ? [] : candidates.map(card => card.relPath)
+    render()
+    return
+  }
+  if (event.target.closest('[data-report-generate]')) {
+    const student = reportStudentData()
+    const candidates = reportCandidates()
+    const selected = new Set(state.reportSelected)
+    const cards = candidates.filter(card => selected.has(card.relPath))
+    if (!student || !cards.length) return
+    const start = state.reportRange === 'all' ? String(cards[cards.length - 1]?.date || '') : reportCutoff(state.reportRange)
+    const end = localDateValue()
+    const rangeLabel = state.reportRange === 'all' ? '全部时间' : `最近 ${state.reportRange} 天`
+    openAiRunModal('report', { label: `${student.name} · ${rangeLabel}`, studentName: student.name, grade: student.grade, cards, start, end }, '生成报告')
+    return
+  }
   if (event.target.closest('[data-review-toggle]')) {
     event.preventDefault()
     event.stopPropagation()
@@ -2787,8 +3287,8 @@ content.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-save-prompts]')) { saveAiPromptSettings(); return }
   if (event.target.closest('[data-ai-reset-all]')) { resetAllAiPrompts(); return }
-  if (event.target.closest('[data-ai-add-scenario]')) { openCustomScenarioModal(); return }
-  if (event.target.closest('[data-ai-delete-scenario]')) { deleteAiScenario(); return }
+  const deleteTemplate = event.target.closest('[data-ai-delete-template]')
+  if (deleteTemplate) { deleteAiPromptTemplate(deleteTemplate.dataset.aiDeleteTemplate); return }
   if (event.target.closest('[data-ai-settings]')) {
     state.view = 'settings'
     state.aiSettingsError = ''
@@ -2796,7 +3296,7 @@ content.addEventListener('click', event => {
     render()
     return
   }
-  if (event.target.closest('[data-ai-back]')) { state.view = 'intake'; render(); return }
+  if (event.target.closest('[data-ai-back]')) { state.view = 'report'; render(); return }
   if (event.target.closest('[data-ai-retry]')) { loadAiSettings(); return }
   if (event.target.closest('[data-ai-save]')) { saveAiSettings(); return }
   if (event.target.closest('[data-ai-test]')) { testAiConnection(); return }
@@ -2939,6 +3439,28 @@ content.addEventListener('click', event => {
 modalRoot.addEventListener('click', event => {
   const zoom = event.target.closest('[data-zoom-src]')
   if (zoom) { openLightbox(zoom.dataset.zoomSrc, zoom.dataset.zoomAlt || ''); return }
+  if (event.target.closest('[data-ai-card-analyze]')) {
+    const card = state.currentCard
+    const meta = card?.meta || {}
+    if (card) openAiRunModal('single_question', { cardPath: card.relPath, label: `${meta.topic || card.relPath} · ${meta.date || ''}` }, '错题 AI 分析')
+    return
+  }
+  if (event.target.closest('[data-close-ai-run]')) { closeAiRunModal(); return }
+  if (event.target.closest('[data-close-ai-compare]')) {
+    const path = state.cardAiCompare?.path
+    state.cardAiCompare = null
+    modalRoot.innerHTML = ''
+    if (path) openCard(path)
+    return
+  }
+  const compareUse = event.target.closest('[data-compare-use]')
+  if (compareUse && state.cardAiCompare) {
+    const field = compareUse.dataset.field
+    const value = state.cardAiCompare.fields?.[field]
+    const input = modalRoot.querySelector(`[data-compare-value="${field}"]`)
+    if (value && input) input.value = compareUse.dataset.compareUse === 'ai' ? value.ai : value.current
+    return
+  }
   if (event.target.closest('[data-edit-card]')) { openCardEditor(); return }
   if (event.target.closest('[data-edit-cancel]')) { openCard(state.currentCard?.relPath || state.selected); return }
   if (event.target.closest('[data-card-prev]')) { navigateCard(-1); return }
@@ -2948,12 +3470,30 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-custom-scenario]')) { closeCustomScenarioModal(); return }
   if (event.target.closest('[data-close-new-student]')) { closeNewStudentModal(); return }
   if (event.target.closest('[data-close-student-grade]')) { modalRoot.innerHTML = ''; return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-ai-run-form]')) { closeAiRunModal(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-card-ai-compare-form]')) {
+    const path = state.cardAiCompare?.path
+    state.cardAiCompare = null
+    modalRoot.innerHTML = ''
+    if (path) openCard(path)
+    return
+  }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-custom-scenario-form]')) { closeCustomScenarioModal(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-new-student-form]')) { closeNewStudentModal(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('[data-student-grade-form]')) { modalRoot.innerHTML = ''; return }
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-ai-run-form]')) {
+    event.preventDefault()
+    submitAiRun()
+    return
+  }
+  if (event.target.matches('[data-card-ai-compare-form]')) {
+    event.preventDefault()
+    applyCardAiCompare(event.target)
+    return
+  }
   if (event.target.matches('[data-custom-scenario-form]')) {
     event.preventDefault()
     createCustomScenario(event.target)
@@ -2974,6 +3514,14 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-ai-run-prompt]')) {
+    if (state.aiRun) state.aiRun.prompt = event.target.value
+    return
+  }
+  if (event.target.matches('[data-ai-run-template-name]')) {
+    if (state.aiRun) state.aiRun.name = event.target.value
+    return
+  }
   if (event.target.matches('[data-new-student-name]')) { state.newStudentName = event.target.value; return }
   if (event.target.matches('[data-new-student-class]')) { state.newStudentClass = event.target.value; return }
   if (event.target.matches('[data-new-student-group]')) { state.newStudentGroup = event.target.value; return }
@@ -2982,6 +3530,19 @@ modalRoot.addEventListener('input', event => {
   refreshCardNav()
 })
 modalRoot.addEventListener('change', event => {
+  if (event.target.matches('[data-ai-run-template]')) {
+    const run = state.aiRun
+    if (!run) return
+    run.templateId = event.target.value
+    run.prompt = event.target.value === '__custom' ? '' : (run.templates.find(template => template.id === event.target.value)?.prompt || '')
+    renderAiRunModal()
+    return
+  }
+  if (event.target.matches('[data-ai-run-save-template]')) {
+    if (state.aiRun) state.aiRun.saveTemplate = event.target.checked
+    renderAiRunModal()
+    return
+  }
   if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
 })
 lightboxRoot.addEventListener('click', event => {
@@ -2990,6 +3551,8 @@ lightboxRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (lightboxRoot.childElementCount) closeLightbox()
+    else if (state.aiRun) closeAiRunModal()
+    else if (state.cardAiCompare) { const path = state.cardAiCompare.path; state.cardAiCompare = null; modalRoot.innerHTML = ''; if (path) openCard(path) }
     else closeCard()
     return
   }
