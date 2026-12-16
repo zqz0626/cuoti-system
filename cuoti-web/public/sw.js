@@ -1,4 +1,4 @@
-﻿const CACHE = 'cuoti-shell-v11'
+const CACHE = 'cuoti-shell-v10'
 const SHELL = [
   '/',
   '/app.js',
@@ -34,4 +34,3 @@ self.addEventListener('fetch', event => {
       .catch(() => caches.match(event.request).then(cached => cached || caches.match('/'))),
   )
 })
-
