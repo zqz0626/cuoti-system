@@ -306,6 +306,7 @@ export function saveAiPromptStandard(input = {}) {
       let list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
       const existing = list.find(item => item && item.id === id)
       const builtin = DEFAULT_STANDARDS.find(item => item.id === id)
+      const customScenario = DEFAULT_SCENARIOS[input.scenario] ? String(input.scenario) : (existing?.scenario || 'all')
       if (!name) throw new Error('请填写标准名称')
       if (builtin) {
         current.prompts.deletedDefaults = (Array.isArray(current.prompts.deletedDefaults) ? current.prompts.deletedDefaults : [])
@@ -317,15 +318,21 @@ export function saveAiPromptStandard(input = {}) {
       } else if (existing) {
         existing.name = name
         existing.value = value
+        if (existing.scenario !== 'all') existing.scenario = customScenario
       } else {
-        list.push({ id, name, value })
+        list.push({ id, scenario: builtin ? builtin.scenario : customScenario, name, value })
       }
       if (list.length) current.prompts.standards = list
       else delete current.prompts.standards
     } else {
       if (!name) throw new Error('请填写标准名称')
       const list = Array.isArray(current.prompts.standards) ? current.prompts.standards : []
-      list.push({ id: `std_${Date.now().toString(36)}`, name, value })
+      list.push({
+        id: `std_${Date.now().toString(36)}`,
+        scenario: DEFAULT_SCENARIOS[input.scenario] ? String(input.scenario) : 'all',
+        name,
+        value,
+      })
       current.prompts.standards = list
     }
   }
@@ -351,7 +358,9 @@ export function setScenarioDefaultStandard(input = {}) {
   if (!DEFAULT_SCENARIOS[scenario]) throw new Error('未知分析场景')
   const current = readRawConfig()
   const settings = resolvePromptSettings(current.prompts || {})
-  if (!standardId || !settings.standards.some(item => item.id === standardId)) throw new Error('找不到这套分析标准')
+  if (!standardId || !settings.standards.some(item => (
+    item.id === standardId && (item.scenario === scenario || item.scenario === 'all')
+  ))) throw new Error('找不到这个场景可用的分析标准')
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   current.prompts.scenarioDefaults = current.prompts.scenarioDefaults && typeof current.prompts.scenarioDefaults === 'object'
     ? current.prompts.scenarioDefaults

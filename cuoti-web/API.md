@@ -267,7 +267,7 @@ content-type: application/json
 
 只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
-`GET /api/settings/ai` 还会返回 `prompts`：包含四套内置分析标准（录入分析、错题分析、学生画像、生成报告）、`scenarioDefaults`（每个场景的默认标准）、四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。密钥仍然不会返回。
+`GET /api/settings/ai` 还会返回 `prompts`：包含四套内置分析标准（录入分析、错题分析、学生画像、生成报告）、`scenarioDefaults`（每个场景的默认标准）、四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
 
 保存四种场景的默认提示词：
 
@@ -293,7 +293,7 @@ content-type: application/json
 
 场景提示词支持占位符：`{{standard}}`、`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。`{{standard}}` 会被替换成选中的分析标准（类似提示词里的技能块）；如果模板没有这个占位符，分析标准会自动加在提示词最前面。
 
-保存一套分析标准（`id` 省略表示新建自定义标准；内置标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`）：
+保存一套分析标准（`id` 省略表示在当前场景新建自定义标准；内置标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`）：
 
 ```http
 POST /api/settings/ai/standards
@@ -301,6 +301,7 @@ content-type: application/json
 
 {
   "id": "std_question",
+  "scenario": "single_question",
   "name": "严格标准",
   "value": "分类标准、证据要求、年级限制……"
 }

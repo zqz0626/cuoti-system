@@ -16,6 +16,7 @@ const SYSTEM_ANCHOR = '你是一名严谨的初中数学教学分析助手。请
 export const DEFAULT_STANDARDS = [
   {
     id: 'std_intake',
+    scenario: 'intake',
     name: '录入分析标准',
     value: `你是初中数学错题录入分析助手。目标是把题目、学生作答和图片整理成可核验的分类草稿。
 
@@ -32,6 +33,7 @@ export const DEFAULT_STANDARDS = [
   },
   {
     id: 'std_question',
+    scenario: 'single_question',
     name: '错题分析标准',
     value: `你是初中数学错题分析教师助手。目标是定位错因、给出可核验的解析和可执行的复习提示。
 
@@ -48,6 +50,7 @@ export const DEFAULT_STANDARDS = [
   },
   {
     id: 'std_profile',
+    scenario: 'student_profile',
     name: '学生画像标准',
     value: `你是初中数学学情分析教师助手。目标是根据学生已有错题数据，给出有证据、可执行的画像。
 
@@ -63,6 +66,7 @@ export const DEFAULT_STANDARDS = [
   },
   {
     id: 'std_report',
+    scenario: 'report',
     name: '生成报告标准',
     value: `你是初中数学学情报告教师助手。目标是把选定周期内选中的错题整理成清晰、可核验的学习报告。
 
@@ -290,6 +294,7 @@ export function resolvePromptSettings(raw = {}) {
     const value = override && String(override.value || '').trim() ? String(override.value) : definition.value
     return {
       id: definition.id,
+      scenario: definition.scenario,
       name: String(override?.name || '').trim() || definition.name,
       value,
       default: definition.value,
@@ -305,6 +310,7 @@ export function resolvePromptSettings(raw = {}) {
     seenStandards.add(id)
     standards.push({
       id,
+      scenario: SCENARIO_IDS.includes(item.scenario) ? item.scenario : 'all',
       name: String(item.name).trim(),
       value: String(item.value),
       default: '',
@@ -315,6 +321,7 @@ export function resolvePromptSettings(raw = {}) {
   if (typeof raw.globalStandards === 'string' && raw.globalStandards.trim() && !seenStandards.has('legacy_default')) {
     standards.push({
       id: 'legacy_default',
+      scenario: 'all',
       name: '旧默认标准',
       value: raw.globalStandards,
       default: '',
@@ -326,9 +333,12 @@ export function resolvePromptSettings(raw = {}) {
   for (const scenarioId of SCENARIO_IDS) {
     const candidate = raw.scenarioDefaults?.[scenarioId]
     const builtinDefault = SCENARIO_DEFAULT_STANDARDS[scenarioId]
-    scenarioDefaults[scenarioId] = standards.some(item => item.id === candidate)
+    const available = item => item && (item.scenario === scenarioId || item.scenario === 'all')
+    scenarioDefaults[scenarioId] = standards.some(item => item.id === candidate && available(item))
       ? candidate
-      : (standards.some(item => item.id === builtinDefault) ? builtinDefault : standards[0]?.id || '')
+      : (standards.some(item => item.id === builtinDefault && available(item))
+          ? builtinDefault
+          : standards.find(available)?.id || '')
   }
   const scenarios = {}
   for (const id of SCENARIO_IDS) {
@@ -367,7 +377,10 @@ function normalizeImages(images) {
 function selectedStandardText(settings, standardId = '', scenarioId = '') {
   const list = Array.isArray(settings?.standards) ? settings.standards : []
   const targetId = standardId || settings?.scenarioDefaults?.[scenarioId] || list[0]?.id
-  const picked = list.find(item => item.id === targetId) || list[0]
+  const available = item => item && (!scenarioId || item.scenario === scenarioId || item.scenario === 'all')
+  const picked = list.find(item => item.id === targetId && available(item))
+    || list.find(available)
+    || list[0]
   return picked?.value ?? ''
 }
 
