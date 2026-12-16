@@ -1790,7 +1790,6 @@ function reportPageHtml() {
   return `<div class="cuoti-report-page">
     <header class="cuoti-report-head">
       <div><div class="cuoti-intake-kicker">STUDENT REPORT</div><h1>生成报告</h1><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
-      <button class="cuoti-btn" type="button" data-ai-settings>AI 设置与模板</button>
     </header>
     <div class="cuoti-report-layout">
       <section class="cuoti-report-pick">
@@ -1804,7 +1803,7 @@ function reportPageHtml() {
       </section>
       <section class="cuoti-report-preview">
         ${state.reportResult ? reportResultHtml(state.reportResult.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以现编；现编默认不保存。</p></div>`}
-        ${state.reportResult ? `<div class="cuoti-report-result-meta">基于 ${state.reportResult.count} 道错题 · ${esc(state.reportResult.start || '')}${state.reportResult.end ? ` 至 ${esc(state.reportResult.end)}` : ''}<button class="cuoti-btn" type="button" data-ai-settings>调整提示词</button></div>` : ''}
+        ${state.reportResult ? `<div class="cuoti-report-result-meta">基于 ${state.reportResult.count} 道错题 · ${esc(state.reportResult.start || '')}${state.reportResult.end ? ` 至 ${esc(state.reportResult.end)}` : ''}</div>` : ''}
       </section>
     </div>
   </div>`
@@ -1885,7 +1884,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
   if (!state.aiPrompts) await loadAiSettings()
   const definition = state.aiPrompts?.scenarios?.[scenario]
   if (!definition) {
-    window.alert('AI 设置还没有加载，请先打开一次“AI 设置与模板”')
+    window.alert('AI 设置还没有加载，请先打开左侧“AI 设置”')
     return
   }
   const templates = definition.templates?.length
@@ -3289,13 +3288,6 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-ai-reset-all]')) { resetAllAiPrompts(); return }
   const deleteTemplate = event.target.closest('[data-ai-delete-template]')
   if (deleteTemplate) { deleteAiPromptTemplate(deleteTemplate.dataset.aiDeleteTemplate); return }
-  if (event.target.closest('[data-ai-settings]')) {
-    state.view = 'settings'
-    state.aiSettingsError = ''
-    state.aiSettingsMessage = ''
-    render()
-    return
-  }
   if (event.target.closest('[data-ai-back]')) { state.view = 'report'; render(); return }
   if (event.target.closest('[data-ai-retry]')) { loadAiSettings(); return }
   if (event.target.closest('[data-ai-save]')) { saveAiSettings(); return }
