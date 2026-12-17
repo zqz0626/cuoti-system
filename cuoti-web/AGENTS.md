@@ -266,6 +266,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 11. 题库表格的“状态”列只有 **待分析 / 已分析**，并且和复习次数共用 `state.reviewEdit` 防误改开关：默认显示只读 pill，点面板右上角、“点一行看题卡”左侧的“开启改动”后才显示 `<select data-card-status>`。改状态走 `PATCH /api/card`，成功后本地更新卡片状态并同步错题的 `unanalyzed` 统计，避免重新打开题卡再编辑。文件模式不渲染该选择器；旧 `拓展` 状态由 `normalizeLegacyCardStatuses()` 归并为 `已分析`。
 12. 页面名称已经显示在顶栏 `view-title`（如“生成报告”“AI 设置”），内容区不要再重复同样的 `<h1>` 或英文 kicker；内容区只保留用途说明和操作区。
 13. 学习报告：右侧报告用“总览 / 关键指标 / 主要发现 / 建议与下一步 / 不确定的点”卡片布局，指标卡不能再用窄列挤压长文本；报告内容（含指标、发现及证据）必须可通过“编辑报告”修改；报告要能保存 / 更新到报告库并在左侧按当前学生重新打开，且能导出 PDF。保存报告仅 Mongo 支持，编辑和 PDF 导出不受影响。
+14. 题库支持年级筛选 chips，以及类型 `bankType`、状态 `bankStatus`、专题 `bankTopic`、知识点 `bankPoint`、错因 `bankCause`、标签 `errorTag` 筛选；所有条件与搜索取交集并重置分页。筛选项来自 `bankCards()` 的当前字段（未分类/未填写也作为选项），状态仅“待分析 / 已分析”；已选值失效时 `normalizeBankFilters()` 自动归回 `all`。
 
 ## 8. 修改后的验证清单
 

@@ -70,6 +70,10 @@ const state = {
   errorFilter: 'all',
   errorTag: 'all',
   bankType: 'all',
+  bankStatus: 'all',
+  bankTopic: 'all',
+  bankPoint: 'all',
+  bankCause: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
   composeStudent: 'all',
@@ -801,8 +805,10 @@ function errorFilters() {
 }
 
 function errorCards() {
+  const all = bankCards()
+  normalizeBankFilters(all)
   const q = state.query.trim().toLowerCase()
-  let list = bankCards()
+  let list = all
   if (state.errorFilter.startsWith('grade:')) {
     const grade = state.errorFilter.slice('grade:'.length)
     list = list.filter(card => gradeGroup(card.grade || card.studentGrade) === grade)
@@ -813,10 +819,58 @@ function errorCards() {
   if (state.bankType !== 'all') {
     list = list.filter(card => (card.type === 'similar' ? 'similar' : 'wrong') === state.bankType)
   }
+  if (state.bankStatus !== 'all') {
+    list = list.filter(card => bankFilterValue(card, 'status') === state.bankStatus)
+  }
+  if (state.bankTopic !== 'all') {
+    list = list.filter(card => bankFilterValue(card, 'topic') === state.bankTopic)
+  }
+  if (state.bankPoint !== 'all') {
+    list = list.filter(card => bankFilterValue(card, 'point') === state.bankPoint)
+  }
+  if (state.bankCause !== 'all') {
+    list = list.filter(card => bankFilterValue(card, 'cause') === state.bankCause)
+  }
   if (q) {
     list = list.filter(card => bankSearchText(card).includes(q))
   }
   return list
+}
+
+function bankFilterValue(card, field) {
+  if (field === 'status') return card.status === '已分析' ? '已分析' : '待分析'
+  if (field === 'topic') return String(card.topic || '未分类')
+  if (field === 'point') return String(card.point || '未填写')
+  if (field === 'cause') return String(card.cause || '未填写')
+  return ''
+}
+
+function bankFilterOptions(cards, field) {
+  if (field === 'status') return ['待分析', '已分析']
+  const values = [...new Set(cards.map(card => bankFilterValue(card, field)).filter(Boolean))]
+  return values.sort((left, right) => {
+    const leftMissing = left.startsWith('未') ? 1 : 0
+    const rightMissing = right.startsWith('未') ? 1 : 0
+    return leftMissing - rightMissing || left.localeCompare(right, 'zh-CN')
+  })
+}
+
+function normalizeBankFilters(cards) {
+  const checks = [
+    ['bankStatus', 'status'],
+    ['bankTopic', 'topic'],
+    ['bankPoint', 'point'],
+    ['bankCause', 'cause'],
+  ]
+  for (const [stateKey, field] of checks) {
+    if (state[stateKey] !== 'all' && !bankFilterOptions(cards, field).includes(state[stateKey])) state[stateKey] = 'all'
+  }
+  if (state.bankType !== 'all' && !['wrong', 'similar'].includes(state.bankType)) state.bankType = 'all'
+  if (state.errorTag !== 'all' && !errorTagOptions(cards).includes(state.errorTag)) state.errorTag = 'all'
+}
+
+function hasActiveBankFilters() {
+  return Boolean(state.query.trim()) || state.errorFilter !== 'all' || state.bankType !== 'all' || state.bankStatus !== 'all' || state.bankTopic !== 'all' || state.bankPoint !== 'all' || state.bankCause !== 'all' || state.errorTag !== 'all'
 }
 
 function errorSummaryText(list, all) {
@@ -840,16 +894,25 @@ function errorPageState() {
   }
 }
 
+function bankFilterOptionsHtml(options, current, allLabel) {
+  return `<option value="all">${esc(allLabel)}</option>${options.map(item => `<option value="${esc(item)}"${item === current ? ' selected' : ''}>${esc(item)}</option>`).join('')}`
+}
+
 function errorsPageHtml() {
   const all = bankCards()
   const filters = errorFilters()
   const statePage = errorPageState()
+  const statusOptions = bankFilterOptions(all, 'status')
+  const topicOptions = bankFilterOptions(all, 'topic')
+  const pointOptions = bankFilterOptions(all, 'point')
+  const causeOptions = bankFilterOptions(all, 'cause')
+  const emptyText = hasActiveBankFilters() ? '没有符合筛选条件的题目' : '题库还是空的'
   return `<div class="cuoti-errors-page">
     <div class="cuoti-error-toolbar">
       <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
-      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
+      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">状态<select data-bank-status>${bankFilterOptionsHtml(statusOptions, state.bankStatus, '全部状态')}</select></label><label class="cuoti-error-tag-filter">专题<select data-bank-topic>${bankFilterOptionsHtml(topicOptions, state.bankTopic, '全部专题')}</select></label><label class="cuoti-error-tag-filter">知识点<select data-bank-point>${bankFilterOptionsHtml(pointOptions, state.bankPoint, '全部知识点')}</select></label><label class="cuoti-error-tag-filter">错因<select data-bank-cause>${bankFilterOptionsHtml(causeOptions, state.bankCause, '全部错因')}</select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
     </div>
-    <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: '题库还是空的' })}</div>
+    <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: emptyText })}</div>
     <div class="cuoti-errors-pager" id="errors-pager">${pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')}</div>
   </div>`
 }
@@ -857,7 +920,7 @@ function errorsPageHtml() {
 function renderErrorsResults() {
   const statePage = errorPageState()
   const box = document.getElementById('errors-content')
-  if (box) box.innerHTML = recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: '题库还是空的' })
+  if (box) box.innerHTML = recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: hasActiveBankFilters() ? '没有符合筛选条件的题目' : '题库还是空的' })
   const pager = document.getElementById('errors-pager')
   if (pager) pager.innerHTML = pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')
   const count = document.querySelector('.cuoti-error-count')
@@ -4184,6 +4247,20 @@ function render() {
       render()
     })
   })
+  for (const [attribute, stateKey] of [
+    ['[data-bank-status]', 'bankStatus'],
+    ['[data-bank-topic]', 'bankTopic'],
+    ['[data-bank-point]', 'bankPoint'],
+    ['[data-bank-cause]', 'bankCause'],
+  ]) {
+    content.querySelectorAll(attribute).forEach(select => {
+      select.addEventListener('change', () => {
+        state[stateKey] = select.value
+        state.errorPage = 1
+        render()
+      })
+    })
+  }
 }
 
 async function loadDashboard() {
