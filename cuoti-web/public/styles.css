@@ -2856,3 +2856,85 @@ html[data-theme="dark"] .cuoti-side-link[data-active="true"] { color: var(--cuot
 .cuoti-ai-run-pane-tools { display: flex; align-items: center; gap: 8px; flex: none; }
 .cuoti-ai-run-pane-tools > span { color: var(--cuoti-muted); font-size: 11px; white-space: nowrap; }
 .cuoti-ai-run-pane-tools .cuoti-btn { height: 30px; padding: 0 9px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
+
+/* UI polish: custom select controls, search inputs and transitions */
+:root {
+  --cuoti-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa9bd' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  --cuoti-search-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa9bd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.2-3.2'/%3E%3C/svg%3E");
+}
+html[data-theme="light"] {
+  --cuoti-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23706b62' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  --cuoti-search-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23706b62' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.2-3.2'/%3E%3C/svg%3E");
+}
+select {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  padding-right: 34px !important;
+  background-image: var(--cuoti-select-chevron) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 12px !important;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+select:hover { border-color: var(--cuoti-border-strong); }
+select:focus {
+  border-color: var(--cuoti-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 10%, transparent);
+  outline: none;
+}
+select option { background: var(--cuoti-surface); color: var(--cuoti-text); }
+input[type="search"] {
+  padding-left: 36px !important;
+  background-image: var(--cuoti-search-svg) !important;
+  background-repeat: no-repeat !important;
+  background-position: left 12px center !important;
+  background-size: 13px !important;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+input[type="search"]:focus {
+  border-color: var(--cuoti-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 9%, transparent);
+  outline: none;
+}
+button, input, select, textarea { transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease, color .16s ease; }
+.cuoti-ai-run-field select {
+  height: 46px;
+  padding: 0 40px 0 15px !important;
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--cuoti-surface-2) 78%, var(--cuoti-surface));
+  font-size: 14px;
+  font-weight: 600;
+}
+.cuoti-ai-run-field > span { font-size: 12px; }
+.cuoti-ai-scenario-default select {
+  height: 38px;
+  padding: 0 34px 0 12px !important;
+  border-radius: 10px;
+  background-color: var(--cuoti-surface);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cuoti-ai-scenario-default { padding: 11px 13px; }
+.cuoti-ai-standard-search input { padding-left: 36px !important; }
+.cuoti-ai-run-outline-save input { padding-left: 12px; }
+
+/* UI polish: compact selects and refined AI select fields */
+.cuoti-page-size select { padding: 0 24px 0 8px !important; background-position: right 7px center !important; background-size: 10px !important; }
+.cuoti-error-tag-filter select { padding-right: 30px !important; background-position: right 9px center !important; }
+.cuoti-ai-run-field select {
+  border-color: color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--cuoti-accent) 6%, transparent);
+}
+.cuoti-ai-scenario-default select { border-color: color-mix(in srgb, var(--cuoti-accent) 20%, var(--cuoti-border)); }
+.cuoti-ai-standard-search input { background-color: var(--cuoti-surface); }
+
+/* UI polish: subtle custom scrollbars */
+#content::-webkit-scrollbar, .cuoti-modal::-webkit-scrollbar, .cuoti-ai-run-pool::-webkit-scrollbar, .cuoti-ai-standard-list::-webkit-scrollbar { width: 10px; height: 10px; }
+#content::-webkit-scrollbar-track, .cuoti-modal::-webkit-scrollbar-track, .cuoti-ai-run-pool::-webkit-scrollbar-track, .cuoti-ai-standard-list::-webkit-scrollbar-track { background: transparent; }
+#content::-webkit-scrollbar-thumb, .cuoti-modal::-webkit-scrollbar-thumb, .cuoti-ai-run-pool::-webkit-scrollbar-thumb, .cuoti-ai-standard-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cuoti-muted) 42%, transparent);
+  background-clip: padding-box;
+}
+#content::-webkit-scrollbar-thumb:hover, .cuoti-modal::-webkit-scrollbar-thumb:hover, .cuoti-ai-run-pool::-webkit-scrollbar-thumb:hover, .cuoti-ai-standard-list::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--cuoti-muted) 62%, transparent); }
