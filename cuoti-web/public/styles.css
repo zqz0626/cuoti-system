@@ -93,7 +93,6 @@ button, input { font: inherit; }
 .cuoti-topbar-search .cuoti-search { width: 100%; min-width: 0; }
 .cuoti-topbar-search .cuoti-search input { height: 32px; }
 .cuoti-head-actions { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; margin-left: auto; }
-.cuoti-page-summary { flex: none; margin-top: 14px; color: var(--cuoti-muted); font-size: 12px; text-align: right; }
 .cuoti-error-toolbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .cuoti-error-count { color: var(--cuoti-muted); font-size: 12px; }
 .cuoti-errors-page { width: 100%; max-height: calc(100vh - 170px); flex: none; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }

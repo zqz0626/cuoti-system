@@ -801,11 +801,7 @@ function studentLayoutHtml() {
 }
 
 function studentsHtml() {
-  const data = state.data
-  const total = data.students.reduce((sum, student) => sum + student.count, 0)
-  const pending = data.students.reduce((sum, student) => sum + student.unanalyzed, 0)
-  return `<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>
-  <div class="cuoti-page-summary">${data.students.length} 位学生 · ${total} 道错题${pending ? ` · ${pending} 道待分析` : ''} · 累计复习 ${fmt(data.totals.reviewTotal || 0)} 次</div>`
+  return `<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>`
 }
 
 function errorFilters() {

@@ -270,6 +270,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 15. 标签长度：每个标签最多 **7 个字（按 Unicode 码点，`Array.from` 截断）**，去重、最多 20 项。后端统一走 `lib/tags.js` 的 `normalizeTags()`（`mongoSaveCard`、`mongoUpdateCard`、`normalizeSimilarItem`、文件模式 `saveIntakeCard`），前端用 `normalizeTagList()`；录入和题卡编辑的标签输入框要提示“每个最多 7 个字”。题库表格仅在 `options.showType` 时显示“标签”列（chips），总览的最近错题表不加该列。
 16. 题库日期排序：`state.bankSort` 只有 `desc`（默认）/ `asc`，`bankCards()` 按 `date` 应用方向并保留学生、专题的稳定次级排序。题库表头“日期”右侧的 `<button data-bank-sort>` ↑/↓ 切换排序并重置 `errorPage`；总览最近错题表不显示排序按钮。
 17. 二级导航：侧栏“组卷”组只包含“开始组卷 / 组卷历史”两个子项，“报告”组只包含“生成报告 / 报告历史”两个子项；组头是不可点击的分组标题。组卷开始页不再有“历史”按钮和行内历史面板；报告生成页不再内嵌报告库列表。`loadHistoryPaper()` 成功后切回 `compose`；`loadSavedReport()` 成功后切回 `report`。
+18. 学生页不显示底部汇总（原 `.cuoti-page-summary`：“N 位学生 · N 道错题 · N 道待分析 · 累计复习 N 次”）；`studentsHtml()` 只渲染学生列表和详情布局。
 
 ## 8. 修改后的验证清单
 
