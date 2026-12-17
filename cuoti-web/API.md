@@ -461,6 +461,41 @@ GET /api/documents?student=王小明&content=1
 
 周报和画像直接从 Mongo 计算，不依赖 `report.py` 或文件索引。`documents` 包含学生档案、画像、学情数据和静态说明副本。
 
+## 学习报告库
+
+```http
+GET /api/reports/saved
+POST /api/reports/saved
+```
+
+`GET /api/reports/saved` 返回 `documents` 集合中 `type: "学习报告"` 的文档，按更新时间倒序；文档包含 `student`、`title`、`range`、`count`、`cardIds`、`period`、`data`、`createdAt`、`updatedAt`。
+
+保存新报告（`id` 省略时自动创建）：
+
+```json
+{
+  "student": "王小明",
+  "range": "30",
+  "count": 3,
+  "cardIds": ["题卡 path"],
+  "start": "2026-10-14",
+  "end": "2026-12-17",
+  "result": {
+    "title": "王小明 学习报告",
+    "period": {"start": "2026-10-14", "end": "2026-12-17"},
+    "summary": "阶段总览",
+    "confidence": "medium",
+    "metrics": [{"label": "错题数", "value": "3 张"}],
+    "findings": [{"title": "主要发现", "detail": "说明", "evidence": ["证据"]}],
+    "suggestions": ["建议"],
+    "next_steps": ["下一步"],
+    "unclear": []
+  }
+}
+```
+
+更新已保存报告时在请求体带 `id`，会更新同一份文档（保留 `createdAt`，刷新 `updatedAt`）。报告库需要 MongoDB，文件模式返回 409。
+
 ## 其他已有接口
 
 ```text

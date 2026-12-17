@@ -685,6 +685,50 @@ export async function mongoDocuments(options = {}) {
   return db.collection('documents').find(query, options.content ? {} : { content: 0 }).sort({ updatedAt: -1 }).toArray()
 }
 
+export async function mongoListReports() {
+  if (!state.ready) return []
+  return db.collection('documents').find({ type: '学习报告' }).sort({ updatedAt: -1 }).toArray()
+}
+
+export async function mongoSaveReport(payload = {}) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const student = String(payload.student || '').trim()
+  if (!student) throw new Error('缺少报告所属学生')
+  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
+  if (!payload.result || typeof payload.result !== 'object' || Array.isArray(payload.result)) throw new Error('缺少报告内容')
+  const now = new Date().toISOString()
+  const requestedId = String(payload.id || '').trim()
+  let id = requestedId || `report_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  let createdAt = now
+  if (requestedId) {
+    const existing = await db.collection('documents').findOne({ _id: requestedId, type: '学习报告' })
+    if (!existing) throw new Error('找不到要更新的报告')
+    createdAt = existing.createdAt || now
+  }
+  const result = payload.result
+  const resultPeriod = result.period && typeof result.period === 'object' ? result.period : {}
+  const doc = {
+    _id: id,
+    type: '学习报告',
+    kind: 'learning_report',
+    student,
+    title: String(result.title || payload.title || '学习报告').trim() || '学习报告',
+    range: String(payload.range || '30'),
+    count: Math.max(0, Number(payload.count) || 0),
+    cardIds: Array.isArray(payload.cardIds) ? [...new Set(payload.cardIds.map(item => String(item || '').trim()).filter(Boolean))] : [],
+    period: {
+      start: String(payload.start ?? resultPeriod.start ?? ''),
+      end: String(payload.end ?? resultPeriod.end ?? ''),
+    },
+    data: result,
+    path: `${student}/学习报告/${id}`,
+    createdAt,
+    updatedAt: now,
+  }
+  await db.collection('documents').updateOne({ _id: id }, { $set: doc }, { upsert: true })
+  return doc
+}
+
 export async function mongoSavePaper(payload) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const items = (Array.isArray(payload.items) ? payload.items : []).filter(item => item && item.id).map(item => ({

@@ -162,6 +162,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
 - 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
 - 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）、`POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库；可带可选顶层 `student`，没有 `sourcePath`/`relatedWrongIds` 时也可手动直接录入）、`POST /api/similar/analyze`（对同类型题调用 `similar_analysis` 普通题目分析，只返回题目/思路/答案，不总结错因；带 `path` 时分析已有卡，不带 `path` 时可传 `question/image/...` 草稿供录入页填充）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
+- 学习报告：`POST /api/reports/saved` 和 `GET /api/reports/saved` 使用 `documents` 集合中 `type:'学习报告'` 的文档保存、列出报告（`mongoSaveReport` / `mongoListReports`）；前端状态在 `state.reportResult`（含 `savedReportId`、`dirty`、`cardIds`、`range`）和 `state.savedReports`。报告结果、报告库、编辑弹窗、PDF 导出相关函数在 `reportResultHtml()`、`reportSavedListHtml()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`。
 
 ### 5.4 分析请求链路
 
@@ -264,6 +265,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 10. 录入页支持直接录入同类型题：不选学生、不关联错题也可以保存；同类型题不显示/不提交错因和“我的答案”，第二张上传图作为解答图片；同类型题录入分析使用普通题目分析场景。
 11. 题库表格的“状态”列只有 **待分析 / 已分析**，并且和复习次数共用 `state.reviewEdit` 防误改开关：默认显示只读 pill，点“开启改动”后才显示 `<select data-card-status>`。改状态走 `PATCH /api/card`，成功后本地更新卡片状态并同步错题的 `unanalyzed` 统计，避免重新打开题卡再编辑。文件模式不渲染该选择器；旧 `拓展` 状态由 `normalizeLegacyCardStatuses()` 归并为 `已分析`。
 12. 页面名称已经显示在顶栏 `view-title`（如“生成报告”“AI 设置”），内容区不要再重复同样的 `<h1>` 或英文 kicker；内容区只保留用途说明和操作区。
+13. 学习报告：右侧报告用“总览 / 关键指标 / 主要发现 / 建议与下一步 / 不确定的点”卡片布局，指标卡不能再用窄列挤压长文本；报告内容（含指标、发现及证据）必须可通过“编辑报告”修改；报告要能保存 / 更新到报告库并在左侧按当前学生重新打开，且能导出 PDF。保存报告仅 Mongo 支持，编辑和 PDF 导出不受影响。
 
 ## 8. 修改后的验证清单
 
@@ -330,6 +332,7 @@ GET /api/analysis/scenarios
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
 - 帮助中心：`helpHtml()`、`helpData()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`；
 - 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
+- 学习报告：`reportResultHtml()`、`loadSavedReports()`、`reportSavedListHtml()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`；后端 `mongoSaveReport()`、`mongoListReports()`，路由 `/api/reports/saved`；
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
 - AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；

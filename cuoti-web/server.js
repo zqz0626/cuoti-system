@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 
@@ -501,6 +501,23 @@ const server = http.createServer(async (req, res) => {
           },
         },
       })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/reports/saved') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '报告库需要 MongoDB' })
+        return
+      }
+      json(res, 200, { ok: true, data: await mongoListReports() })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/reports/saved') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '保存报告到报告库需要 MongoDB' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await mongoSaveReport(payload) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {

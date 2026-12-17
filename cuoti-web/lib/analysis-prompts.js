@@ -285,6 +285,7 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
 - 指出这段时间的主要问题、证据和下一步；
 - 样本少就降低置信度；
 - 用老师能直接使用的语气。
+- metrics 最多 6 项，label 用简短名称，value 尽量用简短的“数字 + 单位”；长解释和知识点列表放到 summary 或 findings，不要塞进 metrics。
 
 返回 JSON：
 {

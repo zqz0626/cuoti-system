@@ -154,6 +154,13 @@ const state = {
   reportKey: '',
   reportSelected: [],
   reportResult: null,
+  savedReports: null,
+  savedReportsLoading: false,
+  savedReportsError: '',
+  reportSaving: false,
+  reportExporting: false,
+  reportMessage: '',
+  reportError: '',
   studentAiResults: {},
   aiPromptTab: 'intake',
   aiPromptDirty: false,
@@ -2614,6 +2621,17 @@ function reportCandidates() {
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
 }
 
+function reportConfidenceKey(value) {
+  const raw = String(value || '').trim().toLowerCase()
+  if (raw === 'high' || raw === '高') return 'high'
+  if (raw === 'low' || raw === '低') return 'low'
+  return 'medium'
+}
+
+function reportConfidenceLabel(value) {
+  return { high: '高', medium: '中', low: '低' }[reportConfidenceKey(value)]
+}
+
 function reportResultHtml(result) {
   if (!result) return ''
   const period = result.period || {}
@@ -2623,14 +2641,97 @@ function reportResultHtml(result) {
   const nextSteps = Array.isArray(result.next_steps) ? result.next_steps : []
   const unclear = Array.isArray(result.unclear) ? result.unclear : []
   return `<article class="cuoti-report-result">
-    <div class="cuoti-report-result-head"><div><div class="cuoti-report-kicker">AI REPORT</div><h2>${esc(result.title || '学习报告')}</h2><p>${esc(period.start || '')}${period.start || period.end ? ' 至 ' : ''}${esc(period.end || '')}</p></div><span class="cuoti-ai-confidence">置信度 ${esc(result.confidence || 'medium')}</span></div>
-    ${result.summary ? `<p class="cuoti-report-summary">${esc(result.summary)}</p>` : ''}
-    ${metrics.length ? `<div class="cuoti-report-metrics">${metrics.map(item => `<div><b>${esc(item.value ?? '')}</b><span>${esc(item.label || '')}</span></div>`).join('')}</div>` : ''}
-    ${findings.length ? `<section class="cuoti-report-section"><h3>主要发现</h3>${findings.map(item => `<div class="cuoti-report-finding"><b>${esc(item.title || '')}</b><p>${esc(item.detail || '')}</p>${Array.isArray(item.evidence) && item.evidence.length ? `<ul>${item.evidence.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</section>` : ''}
-    ${suggestions.length ? `<section class="cuoti-report-section"><h3>建议</h3><ul>${suggestions.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
-    ${nextSteps.length ? `<section class="cuoti-report-section"><h3>下一步</h3><ol>${nextSteps.map(item => `<li>${esc(item)}</li>`).join('')}</ol></section>` : ''}
-    ${unclear.length ? `<section class="cuoti-report-section cuoti-report-unclear"><h3>不确定的点</h3><ul>${unclear.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
+    <header class="cuoti-report-doc-head">
+      <div class="cuoti-report-doc-heading"><h2>${esc(result.title || '学习报告')}</h2><p class="cuoti-report-period">${esc(period.start || '')}${period.start || period.end ? ' 至 ' : ''}${esc(period.end || '')}</p></div>
+      <span class="cuoti-report-confidence" data-level="${esc(reportConfidenceKey(result.confidence))}">置信度 ${esc(reportConfidenceLabel(result.confidence))}</span>
+    </header>
+    ${result.summary ? `<section class="cuoti-report-overview"><div class="cuoti-report-overview-label">阶段总览</div><p>${esc(result.summary)}</p></section>` : ''}
+    ${metrics.length ? `<section class="cuoti-report-block"><div class="cuoti-report-block-head"><h3>关键指标</h3><span>${metrics.length} 项</span></div><div class="cuoti-report-metric-grid">${metrics.map(item => {
+      const metric = item && typeof item === 'object' ? item : { label: '', value: item }
+      const value = String(metric.value ?? '')
+      const label = String(metric.label || '')
+      return `<div class="cuoti-report-metric${value.length > 16 || label.length > 16 ? ' is-dense' : ''}"><span class="cuoti-report-metric-label">${esc(label)}</span><b class="cuoti-report-metric-value">${esc(value)}</b></div>`
+    }).join('')}</div></section>` : ''}
+    ${findings.length ? `<section class="cuoti-report-block"><div class="cuoti-report-block-head"><h3>主要发现</h3><span>${findings.length} 个</span></div><div class="cuoti-report-findings-list">${findings.map((item, index) => {
+      const finding = item && typeof item === 'object' ? item : { title: item, detail: '', evidence: [] }
+      return `<article class="cuoti-report-finding-card"><div class="cuoti-report-finding-no">${String(index + 1).padStart(2, '0')}</div><div class="cuoti-report-finding-body"><h4>${esc(finding.title || '')}</h4>${finding.detail ? `<p>${esc(finding.detail)}</p>` : ''}${Array.isArray(finding.evidence) && finding.evidence.length ? `<ul class="cuoti-report-evidence">${finding.evidence.map(line => `<li>${esc(line)}</li>`).join('')}</ul>` : ''}</div></article>`
+    }).join('')}</div></section>` : ''}
+    ${(suggestions.length || nextSteps.length) ? `<div class="cuoti-report-advice-grid">
+      ${suggestions.length ? `<section class="cuoti-report-advice"><h3>建议</h3><ul>${suggestions.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
+      ${nextSteps.length ? `<section class="cuoti-report-advice"><h3>下一步</h3><ol>${nextSteps.map(item => `<li>${esc(item)}</li>`).join('')}</ol></section>` : ''}
+    </div>` : ''}
+    ${unclear.length ? `<section class="cuoti-report-unclear-card"><h3>不确定的点</h3><ul>${unclear.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
   </article>`
+}
+
+async function loadSavedReports(force = false) {
+  if (state.savedReportsLoading || (!force && state.savedReports !== null)) return
+  state.savedReportsLoading = true
+  state.savedReportsError = ''
+  if (state.view === 'report') render()
+  try {
+    const response = await fetch('/api/reports/saved', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.savedReports = Array.isArray(body.data) ? body.data : []
+  } catch (error) {
+    state.savedReportsError = error.message || String(error)
+  } finally {
+    state.savedReportsLoading = false
+    if (state.view === 'report') render()
+  }
+}
+
+function reportSavedTime(value) {
+  const date = new Date(value || '')
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+function reportSavedListHtml(student) {
+  const reports = (state.savedReports || []).filter(item => item.student === student.name)
+  if (state.savedReportsLoading && state.savedReports === null) {
+    return `<section class="cuoti-report-saved"><div class="cuoti-report-saved-head"><div><b>报告库</b><span>当前学生的已保存报告</span></div></div><div class="cuoti-report-saved-empty">正在读取报告库…</div></section>`
+  }
+  if (state.savedReportsError) {
+    return `<section class="cuoti-report-saved"><div class="cuoti-report-saved-head"><div><b>报告库</b><span>当前学生的已保存报告</span></div></div><div class="cuoti-report-saved-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div></section>`
+  }
+  return `<section class="cuoti-report-saved">
+    <div class="cuoti-report-saved-head"><div><b>报告库</b><span>当前学生的已保存报告</span></div><span class="cuoti-report-saved-count">${reports.length} 份</span></div>
+    ${reports.length === 0
+      ? '<div class="cuoti-report-saved-empty">还没有保存过报告。生成后可点“保存到报告库”，以后从这里重新打开。</div>'
+      : `<div class="cuoti-report-saved-list">${reports.map(item => {
+        const period = item.period || {}
+        const rangeText = period.start || period.end ? `${period.start || ''}${period.start || period.end ? ' 至 ' : ''}${period.end || ''}` : ''
+        const active = state.reportResult?.savedReportId === item._id
+        return `<button type="button" class="cuoti-report-saved-item" data-report-load="${esc(item._id)}" data-active="${active ? 'true' : 'false'}"><span class="cuoti-report-saved-title">${esc(item.title || '学习报告')}</span><span class="cuoti-report-saved-meta">${esc(rangeText || `${item.count || 0} 道错题`)}${item.updatedAt ? ` · ${esc(reportSavedTime(item.updatedAt))}` : ''}</span></button>`
+      }).join('')}</div>`}
+  </section>`
+}
+
+function loadSavedReport(id) {
+  const report = (state.savedReports || []).find(item => item._id === id)
+  if (!report || !(state.data?.students || []).some(item => item.name === report.student)) return
+  state.reportStudent = report.student
+  state.reportRange = ['7', '14', '30', 'all'].includes(String(report.range)) ? String(report.range) : '30'
+  state.reportKey = `${state.reportStudent}|${state.reportRange}`
+  state.reportSelected = Array.isArray(report.cardIds) ? [...report.cardIds] : []
+  state.reportResult = {
+    result: report.data || {},
+    count: Math.max(0, Number(report.count) || 0),
+    start: report.period?.start || report.data?.period?.start || '',
+    end: report.period?.end || report.data?.period?.end || '',
+    studentName: report.student,
+    range: state.reportRange,
+    cardIds: Array.isArray(report.cardIds) ? [...report.cardIds] : [],
+    savedReportId: report._id,
+    savedAt: report.updatedAt || '',
+    dirty: false,
+  }
+  state.reportMessage = ''
+  state.reportError = ''
+  render()
 }
 
 function reportPageHtml() {
@@ -2646,6 +2747,8 @@ function reportPageHtml() {
   const selected = new Set(state.reportSelected)
   const selectedCount = candidates.filter(card => selected.has(card.relPath)).length
   const rangeLabel = state.reportRange === 'all' ? '全部时间' : `最近 ${state.reportRange} 天`
+  const canSaveReport = Array.isArray(state.data?.similarQuestions)
+  const currentReport = state.reportResult
   return `<div class="cuoti-report-page">
     <header class="cuoti-report-head">
       <div><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
@@ -2659,13 +2762,279 @@ function reportPageHtml() {
         <div class="cuoti-report-list-head"><div><b>错题范围</b><span>${esc(student.name)} · ${rangeLabel} · ${candidates.length} 道</span></div><button class="cuoti-btn cuoti-report-all" type="button" data-report-all>${selectedCount === candidates.length && candidates.length ? '取消全选' : '全选'}</button></div>
         <div class="cuoti-report-card-list">${candidates.length ? candidates.map(card => `<label class="cuoti-report-card-item"><input type="checkbox" data-report-card value="${esc(card.relPath)}"${selected.has(card.relPath) ? ' checked' : ''}><span><b>${esc(card.topic || '未分类')}</b><small>${esc(card.date || '')}${card.point ? ` · ${esc(card.point)}` : ''}${card.cause ? ` · ${esc(card.cause)}` : ''}</small></span></label>`).join('') : '<div class="cuoti-student-picker-empty">这个时间范围内没有错题，换一个时间范围或学生。</div>'}</div>
         <div class="cuoti-report-generate"><div><b>已选 ${selectedCount} 道</b><span>${selectedCount ? '将用这些错题生成报告' : '先勾选至少一道错题'}</span></div><button class="cuoti-btn cuoti-primary" type="button" data-report-generate${selectedCount ? '' : ' disabled'}>用 AI 生成报告</button></div>
+        ${reportSavedListHtml(student)}
       </section>
       <section class="cuoti-report-preview">
-        ${state.reportResult ? reportResultHtml(state.reportResult.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以直接修改提示词。</p></div>`}
-        ${state.reportResult ? `<div class="cuoti-report-result-meta">基于 ${state.reportResult.count} 道错题 · ${esc(state.reportResult.start || '')}${state.reportResult.end ? ` 至 ${esc(state.reportResult.end)}` : ''}</div>` : ''}
+        ${currentReport ? `<div class="cuoti-report-result-toolbar">
+          <div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${currentReport.dirty ? '报告已修改，尚未保存' : currentReport.savedReportId ? `已保存${currentReport.savedAt ? ` · ${esc(reportSavedTime(currentReport.savedAt))}` : ''}` : '尚未保存到报告库'}</div>
+          <div class="cuoti-report-toolbar-actions">
+            <button class="cuoti-btn" type="button" data-report-edit>编辑报告</button>
+            <button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存或更新到报告库' : '报告库需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '更新到报告库' : '保存到报告库'}</button>
+            <button class="cuoti-btn" type="button" data-report-export${state.reportExporting ? ' disabled' : ''}>${state.reportExporting ? '导出中…' : '导出 PDF'}</button>
+          </div>
+        </div>` : ''}
+        ${state.reportError ? `<div class="cuoti-error cuoti-report-action-message">${esc(state.reportError)}</div>` : ''}
+        ${state.reportMessage ? `<div class="cuoti-report-action-success">${esc(state.reportMessage)}</div>` : ''}
+        ${currentReport ? reportResultHtml(currentReport.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以直接修改提示词。</p></div>`}
+        ${currentReport ? `<div class="cuoti-report-result-meta">基于 ${currentReport.count} 道错题 · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}</div>` : ''}
       </section>
     </div>
   </div>`
+}
+
+function reportEditorMetricRow(item = {}) {
+  const metric = item && typeof item === 'object' ? item : { label: '', value: item }
+  return `<div class="cuoti-report-edit-row" data-report-metric-row>
+    <input data-report-metric-label value="${esc(metric.label || '')}" placeholder="指标名称" aria-label="指标名称">
+    <textarea data-report-metric-value rows="2" placeholder="指标值" aria-label="指标值">${esc(metric.value ?? '')}</textarea>
+    <button class="cuoti-btn" type="button" data-report-metric-remove>移除</button>
+  </div>`
+}
+
+function reportEditorFindingRow(item = {}) {
+  const finding = item && typeof item === 'object' ? item : { title: item, detail: '', evidence: [] }
+  const evidence = Array.isArray(finding.evidence) ? finding.evidence.join('\n') : String(finding.evidence || '')
+  return `<div class="cuoti-report-finding-edit" data-report-finding-row>
+    <div class="cuoti-report-finding-edit-head"><span>主要发现</span><button class="cuoti-btn" type="button" data-report-finding-remove>移除</button></div>
+    <label class="cuoti-report-edit-field"><span>标题</span><input data-report-finding-title value="${esc(finding.title || '')}" placeholder="发现标题"></label>
+    <label class="cuoti-report-edit-field"><span>说明</span><textarea data-report-finding-detail rows="3" placeholder="具体说明">${esc(finding.detail || '')}</textarea></label>
+    <label class="cuoti-report-edit-field"><span>证据（每行一条）</span><textarea data-report-finding-evidence rows="3" placeholder="支撑这个发现的证据">${esc(evidence)}</textarea></label>
+  </div>`
+}
+
+function openReportEditor() {
+  const current = state.reportResult
+  if (!current?.result) return
+  const result = current.result
+  const period = result.period || {}
+  const confidence = reportConfidenceKey(result.confidence)
+  const metrics = Array.isArray(result.metrics) ? result.metrics : []
+  const findings = Array.isArray(result.findings) ? result.findings : []
+  const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-report-edit-modal"><form class="cuoti-report-edit-form" data-report-edit-form>
+    <header class="cuoti-report-edit-head">
+      <div><div class="cuoti-modal-kicker">EDIT REPORT</div><div class="cuoti-modal-title">编辑报告</div><div class="cuoti-modal-sub">标题、总览、指标、发现、建议和下一步都可以修改；应用后记得保存到报告库。</div></div>
+      <button class="cuoti-close" type="button" data-close-report-edit aria-label="关闭">×</button>
+    </header>
+    <div class="cuoti-report-edit-body">
+      <div class="cuoti-report-edit-grid cuoti-report-edit-grid-2">
+        <label class="cuoti-report-edit-field"><span>报告标题</span><input name="reportTitle" value="${esc(result.title || '')}" placeholder="学习报告标题"></label>
+        <label class="cuoti-report-edit-field"><span>置信度</span><select name="reportConfidence">${[['high', '高'], ['medium', '中'], ['low', '低']].map(([value, label]) => `<option value="${value}"${value === confidence ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      </div>
+      <div class="cuoti-report-edit-grid cuoti-report-edit-grid-2">
+        <label class="cuoti-report-edit-field"><span>开始日期</span><input name="reportPeriodStart" value="${esc(period.start || '')}" placeholder="例如 2026-10-14"></label>
+        <label class="cuoti-report-edit-field"><span>结束日期</span><input name="reportPeriodEnd" value="${esc(period.end || '')}" placeholder="例如 2026-12-17"></label>
+      </div>
+      <label class="cuoti-report-edit-field"><span>阶段总览</span><textarea name="reportSummary" rows="5" placeholder="这段时间的整体情况">${esc(result.summary || '')}</textarea></label>
+      <section class="cuoti-report-edit-section">
+        <div class="cuoti-report-edit-section-head"><div><b>关键指标</b><small>每项由名称和值组成；内容长也会自动换行</small></div><button class="cuoti-btn" type="button" data-report-metric-add>+ 添加指标</button></div>
+        <div class="cuoti-report-edit-list" data-report-metrics-editor>${metrics.length ? metrics.map(reportEditorMetricRow).join('') : reportEditorMetricRow()}</div>
+      </section>
+      <section class="cuoti-report-edit-section">
+        <div class="cuoti-report-edit-section-head"><div><b>主要发现</b><small>可以补充或修改证据</small></div><button class="cuoti-btn" type="button" data-report-finding-add>+ 添加发现</button></div>
+        <div class="cuoti-report-edit-list" data-report-findings-editor>${findings.map(reportEditorFindingRow).join('')}</div>
+      </section>
+      <label class="cuoti-report-edit-field"><span>建议（每行一条）</span><textarea name="reportSuggestions" rows="5" placeholder="给老师 / 学生的可执行建议">${esc(lines(result.suggestions))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>下一步（每行一条）</span><textarea name="reportNextSteps" rows="5" placeholder="接下来要做什么">${esc(lines(result.next_steps))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>不确定的点（每行一条）</span><textarea name="reportUnclear" rows="4" placeholder="样本不足或无法判断的地方">${esc(lines(result.unclear))}</textarea></label>
+    </div>
+    <footer class="cuoti-report-edit-footer"><button class="cuoti-btn" type="button" data-close-report-edit>取消</button><button class="cuoti-btn cuoti-primary" type="submit">应用修改</button></footer>
+  </form></div></div>`
+}
+
+function closeReportEditor() {
+  modalRoot.innerHTML = ''
+}
+
+function saveReportEditForm(form) {
+  const current = state.reportResult
+  if (!current?.result) return
+  const base = current.result
+  const text = selector => String(form.querySelector(selector)?.value ?? '').trim()
+  const lines = selector => text(selector).split(/\r?\n/).map(item => item.trim()).filter(Boolean)
+  const metrics = [...form.querySelectorAll('[data-report-metric-row]')].map(row => ({
+    label: String(row.querySelector('[data-report-metric-label]')?.value || '').trim(),
+    value: String(row.querySelector('[data-report-metric-value]')?.value || '').trim(),
+  })).filter(item => item.label || item.value)
+  const findings = [...form.querySelectorAll('[data-report-finding-row]')].map(row => ({
+    title: String(row.querySelector('[data-report-finding-title]')?.value || '').trim(),
+    detail: String(row.querySelector('[data-report-finding-detail]')?.value || '').trim(),
+    evidence: String(row.querySelector('[data-report-finding-evidence]')?.value || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean),
+  })).filter(item => item.title || item.detail || item.evidence.length)
+  const nextResult = {
+    ...base,
+    title: text('[name="reportTitle"]') || base.title || '学习报告',
+    confidence: form.querySelector('[name="reportConfidence"]')?.value || 'medium',
+    period: { ...(base.period || {}), start: text('[name="reportPeriodStart"]'), end: text('[name="reportPeriodEnd"]') },
+    summary: text('[name="reportSummary"]'),
+    metrics,
+    findings,
+    suggestions: lines('[name="reportSuggestions"]'),
+    next_steps: lines('[name="reportNextSteps"]'),
+    unclear: lines('[name="reportUnclear"]'),
+  }
+  state.reportResult = {
+    ...current,
+    result: nextResult,
+    start: nextResult.period.start,
+    end: nextResult.period.end,
+    dirty: true,
+  }
+  state.reportMessage = ''
+  state.reportError = ''
+  modalRoot.innerHTML = ''
+  render()
+}
+
+async function saveReportToLibrary() {
+  const current = state.reportResult
+  if (!current || state.reportSaving) return
+  if (!Array.isArray(state.data?.similarQuestions)) {
+    state.reportError = '报告库需要 MongoDB'
+    render()
+    return
+  }
+  state.reportSaving = true
+  state.reportError = ''
+  state.reportMessage = ''
+  render()
+  try {
+    const response = await fetch('/api/reports/saved', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: current.savedReportId || undefined,
+        student: current.studentName || state.reportStudent || '',
+        range: current.range || state.reportRange,
+        count: current.count || 0,
+        start: current.start || current.result?.period?.start || '',
+        end: current.end || current.result?.period?.end || '',
+        cardIds: current.cardIds || [],
+        result: current.result,
+      }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const saved = body.data
+    state.savedReports = [saved, ...(state.savedReports || []).filter(item => item._id !== saved._id)]
+      .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+    state.reportResult = {
+      ...current,
+      result: saved.data || current.result,
+      savedReportId: saved._id,
+      savedAt: saved.updatedAt || '',
+      dirty: false,
+    }
+    state.reportMessage = '已保存到报告库'
+  } catch (error) {
+    state.reportError = error.message || String(error)
+  } finally {
+    state.reportSaving = false
+    render()
+  }
+}
+
+async function reportExportHtml() {
+  const current = state.reportResult
+  if (!current?.result) throw new Error('还没有可导出的报告')
+  const css = await fetch('/styles.css', { cache: 'no-store' }).then(response => response.text())
+  const result = current.result
+  const period = result.period || {}
+  const meta = [
+    current.studentName || state.reportStudent,
+    current.count ? `基于 ${current.count} 道错题` : '',
+    period.start || current.start,
+    period.end || current.end,
+  ].filter(Boolean).join(' · ')
+  const title = String(result.title || '学习报告')
+  return `<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <base href="${location.origin}/">
+  <title>${esc(title)}</title>
+  <style>${css}</style>
+  <style>
+    html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+    body { margin: 0; padding: 30px 34px; color: #202733; }
+    .cuoti-report-pdf { max-width: 920px; margin: 0 auto; }
+    .cuoti-report-pdf-meta { margin-bottom: 16px; color: #706b62; font-size: 12px; line-height: 1.6; }
+    .cuoti-report-result { color: #202733; }
+    .cuoti-report-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .cuoti-report-block, .cuoti-report-finding-card, .cuoti-report-advice, .cuoti-report-overview, .cuoti-report-unclear-card { break-inside: avoid; }
+  </style>
+</head>
+<body><main class="cuoti-report-pdf"><div class="cuoti-report-pdf-meta">${esc(meta)}</div>${reportResultHtml(result)}</main></body>
+</html>`
+}
+
+async function exportReportPdf() {
+  const current = state.reportResult
+  if (!current || state.reportExporting) return
+  const baseTitle = String(current.result?.title || '学习报告').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) || '学习报告'
+  const name = `${baseTitle}.pdf`
+  let handle = null
+  if (!window.CuotiAndroid && typeof window.showSaveFilePicker === 'function') {
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'PDF 文件', accept: { 'application/pdf': ['.pdf'] } }],
+      })
+    } catch (error) {
+      if (error?.name === 'AbortError') return
+      state.reportError = error.message || String(error)
+      render()
+      return
+    }
+  }
+  state.reportExporting = true
+  state.reportError = ''
+  state.reportMessage = ''
+  render()
+  try {
+    const html = await reportExportHtml()
+    const response = await fetch('/api/export/pdf', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ html, filename: name }),
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}))
+      throw new Error(body.error || `HTTP ${response.status}`)
+    }
+    const blob = await response.blob()
+    if (window.CuotiAndroid && typeof window.CuotiAndroid.saveFile === 'function') {
+      const base64 = await blobToBase64(blob)
+      if (base64.length > 500000 && typeof window.CuotiAndroid.startFile === 'function') {
+        window.CuotiAndroid.startFile(name)
+        for (let offset = 0; offset < base64.length; offset += 240000) {
+          window.CuotiAndroid.appendFile(base64.slice(offset, offset + 240000))
+        }
+        window.CuotiAndroid.finishFile()
+      } else {
+        window.CuotiAndroid.saveFile(base64, name)
+      }
+    } else if (handle) {
+      const writable = await handle.createWritable()
+      await writable.write(blob)
+      await writable.close()
+    } else {
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    }
+    state.reportMessage = 'PDF 已导出'
+  } catch (error) {
+    state.reportError = error.message || String(error)
+  } finally {
+    state.reportExporting = false
+    render()
+  }
 }
 
 function templatePreview(prompt, length = 96) {
@@ -3753,6 +4122,7 @@ function render() {
     content.innerHTML = aiSettingsPageHtml()
     return
   }
+  if (state.view === 'report' && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
   if (state.view === 'intake' && !state.taxonomy && !state.taxonomyLoading && !state.taxonomyError) loadTaxonomy()
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
@@ -4096,7 +4466,14 @@ async function runReportAi(run) {
     start: context.start || '',
     end: context.end || '',
     studentName: context.studentName || '',
+    range: state.reportRange,
+    cardIds: (context.cards || []).map(card => card.relPath).filter(Boolean),
+    savedReportId: '',
+    savedAt: '',
+    dirty: false,
   }
+  state.reportMessage = ''
+  state.reportError = ''
 }
 
 async function runSimilarAi(run) {
@@ -4566,6 +4943,7 @@ refreshButton.addEventListener('click', async () => {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
       if (state.view === 'help') await loadHelp()
+      if (state.view === 'report') await loadSavedReports(true)
       failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError))
     }
   } catch {
@@ -4731,6 +5109,8 @@ content.addEventListener('change', event => {
     state.reportStudent = event.target.value
     state.reportKey = ''
     state.reportResult = null
+    state.reportMessage = ''
+    state.reportError = ''
     render()
     return
   }
@@ -4738,6 +5118,8 @@ content.addEventListener('change', event => {
     state.reportRange = event.target.value
     state.reportKey = ''
     state.reportResult = null
+    state.reportMessage = ''
+    state.reportError = ''
     render()
     return
   }
@@ -4881,6 +5263,12 @@ content.addEventListener('click', event => {
     openAiRunModal('report', { label: `${student.name} · ${rangeLabel}`, studentName: student.name, grade: student.grade, cards, start, end }, '生成报告')
     return
   }
+  if (event.target.closest('[data-report-edit]')) { openReportEditor(); return }
+  if (event.target.closest('[data-report-save]')) { saveReportToLibrary(); return }
+  if (event.target.closest('[data-report-export]')) { exportReportPdf(); return }
+  if (event.target.closest('[data-report-saved-retry]')) { loadSavedReports(true); return }
+  const savedReportButton = event.target.closest('[data-report-load]')
+  if (savedReportButton) { loadSavedReport(savedReportButton.dataset.reportLoad); return }
   if (event.target.closest('[data-review-toggle]')) {
     event.preventDefault()
     event.stopPropagation()
@@ -5256,6 +5644,25 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-close-report-edit]')) { closeReportEditor(); return }
+  if (event.target.closest('[data-report-metric-add]')) {
+    modalRoot.querySelector('[data-report-metrics-editor]')?.insertAdjacentHTML('beforeend', reportEditorMetricRow())
+    return
+  }
+  if (event.target.closest('[data-report-metric-remove]')) {
+    const row = event.target.closest('[data-report-metric-row]')
+    if (row) row.remove()
+    return
+  }
+  if (event.target.closest('[data-report-finding-add]')) {
+    modalRoot.querySelector('[data-report-findings-editor]')?.insertAdjacentHTML('beforeend', reportEditorFindingRow())
+    return
+  }
+  if (event.target.closest('[data-report-finding-remove]')) {
+    const row = event.target.closest('[data-report-finding-row]')
+    if (row) row.remove()
+    return
+  }
   if (event.target.closest('[data-close-similar-preview]')) { closeSimilarPreview(); return }
   if (event.target.closest('[data-similar-save]')) { saveSimilarPreview(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-preview-modal:not(.cuoti-similar-analysis-modal)')) { closeSimilarPreview(); return }
@@ -5486,6 +5893,11 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-report-edit-form]')) {
+    event.preventDefault()
+    saveReportEditForm(event.target)
+    return
+  }
   if (event.target.matches('[data-ai-standard-form]')) {
     event.preventDefault()
     saveAiStandardForm(event.target)
@@ -5599,6 +6011,7 @@ window.addEventListener('keydown', event => {
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
+    else if (modalRoot.querySelector('[data-report-edit-form]')) closeReportEditor()
     else if (state.similarAnalysisPreview) closeSimilarAnalysisPreview()
     else if (state.similarPreview) closeSimilarPreview()
     else if (state.cardAiCompare) { const path = state.cardAiCompare.path; state.cardAiCompare = null; modalRoot.innerHTML = ''; if (path) openCard(path) }
