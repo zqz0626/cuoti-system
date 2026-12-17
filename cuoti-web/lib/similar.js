@@ -80,6 +80,7 @@ export function buildSimilarBody(record) {
   if (record.answer) parts.push(`## 答案\n\n${record.answer}`)
   if (record.similarity) parts.push(`## 相似点\n\n- ${record.similarity}`)
   if (record.source) parts.push(`## 来源\n\n${record.source}`)
+  if (record.notes) parts.push(`## 补充备注\n\n${record.notes}`)
   return parts.join('\n\n')
 }
 
@@ -147,6 +148,7 @@ export function normalizeSimilarItem(raw, context = {}) {
     cause: text(raw.cause) || source.cause || source.meta?.cause || '待分析',
     source: sourceText,
     tags: [...new Set(list(raw.tags).map(text).filter(Boolean))].slice(0, 20),
+    notes: text(raw.notes),
     images: uniqueImages([...questionImages, ...solutionImages]).map((image, index) => ({ ...image, name: image.name || `图片 ${index + 1}` })),
     relatedWrongIds: [...new Set([...list(raw.relatedWrongIds).map(text).filter(Boolean), context.sourceId].filter(Boolean))],
   }

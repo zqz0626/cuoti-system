@@ -514,6 +514,7 @@ export async function mongoUpdateCard(payload) {
         analysis: fields.analysis !== undefined ? fields.analysis : (card.analysis || ''),
         similarity: card.similarity || '',
         source: card.source || card.meta?.source || '',
+        notes: card.notes || '',
       })
     }
   }
@@ -765,7 +766,7 @@ export async function mongoGetCardDoc(path) {
   return db.collection('cards').findOne({ $or: [{ _id: id }, { relPath: id }] })
 }
 
-export async function mongoSaveSimilarItems(items, sourcePath = '') {
+export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   if (!Array.isArray(items) || !items.length) throw new Error('请先选择要写入题库的同类型题')
   const source = sourcePath
@@ -773,6 +774,13 @@ export async function mongoSaveSimilarItems(items, sourcePath = '') {
     : null
   if (sourcePath && !source) throw new Error('找不到原错题')
   if (source && isSimilarCard(source)) throw new Error('只能从错题寻找同类型题')
+  const studentName = String(options.student || '').trim()
+  let studentDoc = null
+  if (studentName) {
+    studentDoc = await db.collection('students').findOne({ name: studentName })
+    if (!studentDoc) throw new Error(`学生「${studentName}」不存在，先新增学生`)
+  }
+  const grade = studentDoc?.grade || String(options.grade || '').trim() || source?.grade || source?.meta?.grade || ''
 
   const allIds = new Set()
   for (const item of items) {
@@ -818,7 +826,8 @@ export async function mongoSaveSimilarItems(items, sourcePath = '') {
     const id = `similar_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`
     const doc = buildSimilarDocument(id, record, {
       source: source || {},
-      grade: source?.grade || source?.meta?.grade || '',
+      grade,
+      ...(options.student !== undefined ? { student: studentName } : {}),
     })
     await db.collection('cards').insertOne(doc)
     state.cards += 1

@@ -161,7 +161,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 未保存草稿（新增配置）：传 `baseUrl`、`model`、`apiKey`；前端“测试连接”必须可用，不能因为还没有 `configId` 就禁用。
   - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
 - 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
-- 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）、`POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库）和 `POST /api/similar/analyze`（对同类型题调用 `similar_analysis` 普通题目分析，只返回题目/思路/答案，不总结错因）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
+- 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）、`POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库；可带可选顶层 `student`，没有 `sourcePath`/`relatedWrongIds` 时也可手动直接录入）、`POST /api/similar/analyze`（对同类型题调用 `similar_analysis` 普通题目分析，只返回题目/思路/答案，不总结错因；带 `path` 时分析已有卡，不带 `path` 时可传 `question/image/...` 草稿供录入页填充）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
 
 ### 5.4 分析请求链路
 
@@ -228,6 +228,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 预览组合逻辑在前端 `composePromptWithStandard()`；后端真正发送时在 `analysis-prompts.js` 做完整替换，改逻辑要同时看两处。
 - 刷新按钮（`#refresh`）不是整页 `location.reload()`：它重载当前视图依赖的数据（AI 设置→重载设置+看板；录入→看板+taxonomy；帮助→看板+帮助文档），按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
 - 题库（原侧栏“错题”）：视图 id 仍是 `recent`，但 UI 标题/侧栏叫“题库”；列表 `bankCards()` 合并错题与 `state.data.similarQuestions`，有“类型”列和 `data-bank-type` 筛选。错题题卡提供“AI 找同类型题”；同类型题题卡展示“关联错题”并可在编辑器里多选关联错题。界面新增功能以 `Array.isArray(state.data.similarQuestions)` 判断 Mongo 同类型题可用性。
+- 录入（`state.intakeKind` 为 `wrong | similar`）：顶部切换“错题 / 同类型题”；同类型题学生可为空（通用），`relatedWrongIds` 可为空，走 `/api/similar/save` 直接保存，题目/解答图片用 `question/solution` 角色。录入页的“分析并填入”对同类型题调用 `similar_analysis` 草稿分析（`/api/similar/analyze` 不带 path）；错题仍走原录入分析。
 - 顶栏 `#page-search-slot` 由 `render()` 按视图插入；卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
 
 ### 6.3 样式
@@ -260,6 +261,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 7. AI 设置页与弹窗的说明文案、按钮文案和空状态尽量一致；中文界面不要混入开发调试文案。
 8. 帮助中心：搜索框固定在页面顶部（页面内不再显示“帮助中心”大标题）；左侧目录随右侧正文滚动实时高亮（scrollspy），目录自身保持当前项可见；搜索必须支持中文输入法（composition 期间不能整页重绘）、相关词/多关键词和相关度排序，结果可点击打开完整章节并高亮命中内容。
 9. 侧栏“题库”同时管理错题与同类型题；同类型题可以不指定学生，并支持与错题多对多关联。`AI 找同类型题` 必须先预览再写入；AI 返回的题目/解答图片必须保存并在题卡中分组显示。
+10. 录入页支持直接录入同类型题：不选学生、不关联错题也可以保存；同类型题不显示/不提交错因和“我的答案”，第二张上传图作为解答图片；同类型题录入分析使用普通题目分析场景。
 
 ## 8. 修改后的验证清单
 

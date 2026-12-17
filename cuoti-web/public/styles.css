@@ -3300,3 +3300,32 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, text
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--cuoti-accent); }
 select option { background-color: var(--cuoti-surface); color: var(--cuoti-text); }
+
+/* Intake: choose between wrong question and similar question */
+.cuoti-intake-kind-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  flex-wrap: wrap; margin-bottom: 18px;
+}
+.cuoti-intake-kind-switch {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+  border: 1px solid var(--cuoti-field-border); border-radius: 12px; background: var(--cuoti-field-bg);
+}
+.cuoti-intake-kind-switch button {
+  min-height: 36px; padding: 0 22px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--cuoti-muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.cuoti-intake-kind-switch button:hover { color: var(--cuoti-text); background: color-mix(in srgb, var(--cuoti-accent) 8%, transparent); }
+.cuoti-intake-kind-switch button[data-active="true"] {
+  background: var(--cuoti-accent); color: var(--cuoti-primary-text);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--cuoti-accent) 22%, transparent);
+}
+.cuoti-intake-kind-note { color: var(--cuoti-muted); font-size: 12px; line-height: 1.65; }
+.cuoti-student-pick-generic .cuoti-pick-avatar {
+  border: 1px dashed var(--cuoti-border-strong); background: var(--cuoti-field-bg); color: var(--cuoti-muted);
+}
+@media (max-width: 700px) {
+  .cuoti-intake-kind-row { align-items: stretch; }
+  .cuoti-intake-kind-switch { width: 100%; }
+  .cuoti-intake-kind-switch button { flex: 1; padding: 0 12px; }
+}

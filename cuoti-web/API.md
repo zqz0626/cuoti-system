@@ -412,12 +412,14 @@ POST /api/similar/save
 content-type: application/json
 
 {
+  "student": "可选，同类型题可以不指定学生",
+  "grade": "可选，不填时如果指定学生会使用该学生年级",
   "sourcePath": "王小明/2026-11-28/周报_2026-11-28.md",
   "items": [ { "question": "题目", "analysis": "解析", "answer": "答案", "images": [], "relatedWrongIds": [] } ]
 }
 ```
 
-服务端会再次规范化字段、校验图片与关联错题；同内容的同类型题（按题干/题目首图的指纹）不会重复创建，而是合并 `relatedWrongIds`。返回 `{ok:true,data:{items,created,merged}}`，其中 `items[].relPath` 是题库中的题卡路径。
+`sourcePath` 可以是空字符串或省略；`relatedWrongIds` 可以为空数组，即直接录入一道不关联错题的同类型题。顶部 `student` 可选，传空字符串时不指定学生；传入已存在的学生姓名时会校验并使用该学生的年级。服务端会再次规范化字段、校验图片与关联错题；同内容的同类型题（按题干/题目首图的指纹）不会重复创建，而是合并 `relatedWrongIds`。返回 `{ok:true,data:{items,created,merged}}`，其中 `items[].relPath` 是题库中的题卡路径。
 
 **修改关联错题**（仅同类型题可改）：
 
@@ -444,7 +446,7 @@ content-type: application/json
 }
 ```
 
-按 `similar_analysis` 场景读取同类型题的题干、当前答案、知识点、题目图片，像普通数学题一样返回解题思路、步骤和答案。响应中的 `data.analysis` 只有 `question`、`answer`、`analysis`、`unclear`，不包含错因、学生评价、人格标签等诊断字段。需要保存时用 `PATCH /api/card` 传 `path` 以及 `question` / `answer` / `analysis`；服务端会自动重建正文并保留同类型题原有的相似点、来源和关联错题。
+按 `similar_analysis` 场景读取同类型题的题干、当前答案、知识点、题目图片，像普通数学题一样返回解题思路、步骤和答案。响应中的 `data.analysis` 只有 `question`、`answer`、`analysis`、`unclear`，不包含错因、学生评价、人格标签等诊断字段。除了 `path`，也可以不传 `path` 而直接传未保存的 `question`、`image`、`answer`、`grade`、`topic`、`point` 等草稿字段，用于录入页“分析并填入”。需要保存时用 `PATCH /api/card` 传 `path` 以及 `question` / `answer` / `analysis`；服务端会自动重建正文并保留同类型题原有的相似点、来源和关联错题。
 
 ## 周报 / 画像 / 文档
 

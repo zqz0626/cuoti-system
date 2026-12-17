@@ -397,7 +397,13 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: await mongoSaveSimilarItems(payload.items, payload.sourcePath || '') })
+      json(res, 200, {
+        ok: true,
+        data: await mongoSaveSimilarItems(payload.items, payload.sourcePath || '', {
+          student: payload.student,
+          grade: payload.grade,
+        }),
+      })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/similar/analyze') {
@@ -407,18 +413,39 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       const path = String(payload.path || '').trim()
-      if (!path) {
-        json(res, 400, { ok: false, error: '缺少同类型题 path' })
-        return
-      }
-      const source = await mongoGetCardDoc(path)
-      if (!source) {
-        json(res, 404, { ok: false, error: '找不到这道同类型题' })
-        return
-      }
-      if (source.type !== 'similar') {
-        json(res, 400, { ok: false, error: '这张卡不是同类型题' })
-        return
+      let source = null
+      if (path) {
+        source = await mongoGetCardDoc(path)
+        if (!source) {
+          json(res, 404, { ok: false, error: '找不到这道同类型题' })
+          return
+        }
+        if (source.type !== 'similar') {
+          json(res, 400, { ok: false, error: '这张卡不是同类型题' })
+          return
+        }
+      } else {
+        const draftQuestion = String(payload.question || '').trim()
+        const draftImage = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
+        if (!draftQuestion && !draftImage) {
+          json(res, 400, { ok: false, error: '缺少同类型题题目文字或图片' })
+          return
+        }
+        source = {
+          _id: 'draft',
+          relPath: '',
+          type: 'similar',
+          question: draftQuestion,
+          answer: String(payload.answer || payload.correctAnswer || '').trim(),
+          grade: String(payload.grade || '').trim(),
+          topic: String(payload.topic || '').trim(),
+          topicId: String(payload.topicId || payload.topic_id || '').trim(),
+          point: String(payload.point || '').trim(),
+          source: String(payload.source || '手动录入'),
+          tags: Array.isArray(payload.tags) ? payload.tags : [],
+          images: draftImage ? [{ name: '题目图片 1', path: draftImage, role: 'question' }] : [],
+          meta: { source: String(payload.source || '手动录入'), grade: String(payload.grade || '').trim() },
+        }
       }
       const question = String(source.question || '').trim() || markdownSection(source.body, ['原题', '题目'])
       const answer = String(source.answer || '').trim() || markdownSection(source.body, ['答案', '正确答案'])
@@ -464,8 +491,8 @@ const server = http.createServer(async (req, res) => {
           analysis,
           model: result.model || '',
           source: {
-            id: String(source._id),
-            relPath: source.relPath || String(source._id),
+            id: path ? String(source._id) : '',
+            relPath: path ? (source.relPath || String(source._id)) : '',
             student: source.student || '',
             date: source.date || '',
             topic: source.topic || '',
