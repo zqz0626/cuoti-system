@@ -68,6 +68,11 @@ export async function initMongo() {
     } catch (error) {
       console.error(`同类题数据迁移失败：${error.message || error}`)
     }
+    try {
+      await normalizeLegacyCardStatuses()
+    } catch (error) {
+      console.error(`题卡状态迁移失败：${error.message || error}`)
+    }
     return true
   } catch (error) {
     state.error = error.message || String(error)
@@ -129,6 +134,7 @@ export async function syncFromFiles() {
     { upsert: true },
   )
   await migrateEmbeddedSimilars()
+  await normalizeLegacyCardStatuses()
   state.cards = await db.collection('cards').estimatedDocumentCount()
   state.lastSync = new Date().toISOString()
   return { cards: state.cards, students: dashboard.students?.length || 0 }
@@ -497,7 +503,7 @@ export async function mongoUpdateCard(payload) {
   if (fields.topic !== undefined && !fields.topic) fields.topic = '未分类'
   if (fields.cause !== undefined && !fields.cause) fields.cause = '待分析'
   if (fields.difficulty !== undefined && !['易', '中', '难'].includes(fields.difficulty)) fields.difficulty = '中'
-  if (fields.status !== undefined && !fields.status) fields.status = '待分析'
+  if (fields.status !== undefined) fields.status = ['已分析', '拓展'].includes(fields.status) ? '已分析' : '待分析'
   if (payload.body !== undefined) fields.body = String(payload.body || '')
   let similarCoreChanged = false
   if (isSimilarCard(card)) {
@@ -905,6 +911,20 @@ export async function migrateEmbeddedSimilars() {
   }
   if (migrated) state.cards = await db.collection('cards').estimatedDocumentCount()
   return { migrated }
+}
+
+async function normalizeLegacyCardStatuses() {
+  if (!state.ready || !db) return { normalized: 0 }
+  const docs = await db.collection('cards').find({ status: { $nin: ['待分析', '已分析'] } }).toArray()
+  let normalized = 0
+  for (const card of docs) {
+    const next = card.status === '已分析' || card.status === '拓展' ? '已分析' : '待分析'
+    const patch = { status: next, updatedAt: new Date() }
+    if (card.meta && typeof card.meta === 'object') patch['meta.status'] = next
+    await db.collection('cards').updateOne({ _id: card._id }, { $set: patch })
+    normalized += 1
+  }
+  return { normalized }
 }
 
 export async function readMongoCard(relPath) {

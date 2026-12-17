@@ -333,11 +333,10 @@ function barsHtml(title, hint, items, color) {
 function cardRow(card, options = {}) {
   const reviewCount = Math.max(0, Number(card.reviewCount) || 0)
   const isSimilar = card.type === 'similar' || card.kind === 'similar'
-  const canEditStatus = Boolean(options.showType) && Array.isArray(state.data?.similarQuestions)
-  const status = card.status || '待分析'
-  const statusChoices = ['待分析', '已分析', '拓展']
-  if (!statusChoices.includes(status)) statusChoices.push(status)
-  const statusTone = status === '已分析' ? 'done' : status === '拓展' ? 'extension' : status === '待分析' ? 'pending' : 'other'
+  const canEditStatus = Boolean(options.showType) && Array.isArray(state.data?.similarQuestions) && state.reviewEdit
+  const status = card.status === '已分析' ? '已分析' : '待分析'
+  const statusChoices = ['待分析', '已分析']
+  const statusTone = status === '已分析' ? 'done' : 'pending'
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td>${options.showType ? `<td><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span></td>` : ''}<td>${esc(isSimilar ? (card.student || '通用') : card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
     <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
@@ -354,7 +353,7 @@ function recentHtml(cards, limit, title = '最近错题', options = {}) {
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3><span>点一行看题卡</span></div>
     ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle>${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
+      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle title="同时开启复习次数和状态改动" aria-label="同时开启复习次数和状态改动">${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
       <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
   </div>`
@@ -4424,7 +4423,7 @@ function openCardEditor() {
   const meta = data.meta || {}
   const causes = state.taxonomy?.causes || ['计算失误', '审题偏差', '概念不清', '步骤不规范', '公式定理记错', '思路不会', '分类讨论遗漏', '数形结合不足', '知识迁移不足', '时间不够']
   const difficulty = state.taxonomy?.difficulty || ['易', '中', '难']
-  const statuses = ['待分析', '已分析', '拓展']
+  const statuses = ['待分析', '已分析']
   const tags = Array.isArray(data.tags) ? data.tags.join('，') : String(data.tags || '')
   const isSimilar = data.type === 'similar'
   const relatedWrongIds = new Set(Array.isArray(data.relatedWrongIds) ? data.relatedWrongIds.map(String) : [])

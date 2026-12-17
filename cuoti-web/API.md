@@ -53,6 +53,8 @@ content-type: application/json
 
 只需要传 `path`，其余字段按需更新；直接写 MongoDB。
 
+题卡 `status` 只保留两种：`待分析` 和 `已分析`；旧数据中的 `拓展` 会在服务启动迁移时归并为 `已分析`。通过 `PATCH /api/card` 更新状态不要求同时传其他字段。
+
 ## 分析草稿
 
 ```http
