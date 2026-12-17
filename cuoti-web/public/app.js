@@ -239,6 +239,20 @@ function mediaHtml(images, label = '题图 / 图片', body = '') {
   }).join('')}</div></div>`
 }
 
+function normalizeTagList(value) {
+  const raw = Array.isArray(value) ? value : String(value ?? '').split(/[,，\s]+/)
+  const seen = new Set()
+  const tags = []
+  for (const item of raw) {
+    const tag = Array.from(String(item ?? '').trim()).slice(0, 7).join('')
+    if (!tag || seen.has(tag)) continue
+    seen.add(tag)
+    tags.push(tag)
+    if (tags.length >= 20) break
+  }
+  return tags
+}
+
 function inline(text, baseDir = '') {
   return esc(text)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -348,9 +362,10 @@ function cardRow(card, options = {}) {
   const status = card.status === '已分析' ? '已分析' : '待分析'
   const statusChoices = ['待分析', '已分析']
   const statusTone = status === '已分析' ? 'done' : 'pending'
+  const tags = normalizeTagList(card.tags)
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td>${options.showType ? `<td><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span></td>` : ''}<td>${esc(isSimilar ? (card.student || '通用') : card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
-    <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
+    <td>${esc(card.cause)}</td>${options.showType ? `<td class="cuoti-tags-td">${tags.length ? `<span class="cuoti-row-tags">${tags.map(tag => `<span class="cuoti-tag-chip">${esc(tag)}</span>`).join('')}</span>` : '<span class="cuoti-tags-empty">—</span>'}</td>` : ''}<td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
     <td class="cuoti-review-td">${state.reviewEdit ? `<span class="cuoti-review-control">
       <button type="button" class="cuoti-review-step" data-review-step="-1" data-review-path="${esc(card.relPath)}" ${reviewCount <= 0 ? 'disabled' : ''} aria-label="复习次数减一">−</button>
       <span class="cuoti-review-value">${fmt(reviewCount)} 次</span>
@@ -367,7 +382,7 @@ function recentHtml(cards, limit, title = '最近错题', options = {}) {
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3>${headActions}</div>
     ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
+      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th>${options.showType ? '<th>标签</th>' : ''}<th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
       <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
   </div>`
@@ -737,7 +752,7 @@ function cardMetaTable(meta) {
       <tr><th>错因</th><td>${cell(cause)}</td><th>难度</th><td>${cell(meta.difficulty)}</td></tr>
       <tr><th>复习</th><td>${fmt(Number(meta.review_count) || 0)} 次</td><th>状态</th><td>${cell(meta.status)}</td></tr>
       <tr><th>日期</th><td>${cell(meta.date)}</td><th>来源</th><td>${cell(meta.source)}</td></tr>
-      <tr><th>标签</th><td colspan="3">${(Array.isArray(meta.tags) ? meta.tags : String(meta.tags || '').split(/[,，\s]+/).filter(Boolean)).map(tag => `<span class="cuoti-pill">${esc(tag)}</span>`).join(' ') || '—'}</td></tr>
+    <tr><th>标签</th><td colspan="3">${normalizeTagList(meta.tags).map(tag => `<span class="cuoti-pill">${esc(tag)}</span>`).join(' ') || '—'}</td></tr>
     </tbody>
   </table>`
 }
@@ -3885,7 +3900,7 @@ function intakePageHtml() {
             <label class="cuoti-intake-field"><span>难度</span><select data-intake-difficulty>${difficulties.map(item => `<option value="${esc(item)}"${item === state.intakeDifficulty ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
           </div>
           <div class="cuoti-intake-grid two">
-            <label class="cuoti-intake-field"><span>标签</span><input data-intake-tags value="${esc(state.intakeTags)}" placeholder="逗号分隔，例如：期中,易错"></label>
+            <label class="cuoti-intake-field"><span>标签 <em>每个最多 7 个字</em></span><input data-intake-tags value="${esc(state.intakeTags)}" placeholder="逗号分隔，例如：期中,易错" title="每个标签最多 7 个字"></label>
             <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
           </div>
           <label class="cuoti-intake-field"><span>解题思路</span><textarea data-intake-analysis rows="2" placeholder="分析后可以改，不写也能保存">${esc(state.intakeAnalysis)}</textarea></label>
@@ -3942,7 +3957,7 @@ async function runSimilarIntakeAi(run) {
       topicId: customTopic ? '' : state.intakeTopicId,
       point: state.intakePoint,
       source: state.intakeSource || '手动录入',
-      tags: state.intakeTags.split(/[,，\s]+/).map(tag => tag.trim()).filter(Boolean),
+      tags: normalizeTagList(state.intakeTags),
       promptOverride: run.prompt,
       configId: run.configId || '',
       standardId: run.standardId || '',
@@ -4083,7 +4098,7 @@ async function saveIntake() {
             point: state.intakePoint,
             difficulty: state.intakeDifficulty,
             source: state.intakeSource || '手动录入',
-            tags: state.intakeTags.split(/[,，\s]+/).map(tag => tag.trim()).filter(Boolean),
+            tags: normalizeTagList(state.intakeTags),
             notes: state.intakeNotes,
             images,
             relatedWrongIds: [],
@@ -4121,7 +4136,7 @@ async function saveIntake() {
         difficulty: state.intakeDifficulty,
         analysis: state.intakeAnalysis,
         steps: state.intakeSteps,
-        tags: state.intakeTags.split(/[,，\s]+/).map(tag => tag.trim()).filter(Boolean),
+        tags: normalizeTagList(state.intakeTags),
         notes: state.intakeNotes,
         status: state.intakeAnalyzed ? '已分析' : '待分析',
       }),
@@ -4400,6 +4415,7 @@ async function applyCardAiCompare(form) {
   for (const field of Object.keys(compare.fields)) {
     payload[field] = String(form.querySelector(`[data-compare-value="${field}"]`)?.value || '').trim()
   }
+  if (payload.tags !== undefined) payload.tags = normalizeTagList(payload.tags)
   if (form.querySelector('[data-compare-append-body]')?.checked) {
     const addition = String(form.querySelector('[data-compare-body]')?.value || '').trim()
     if (addition) payload.body = `${compare.bodyOriginal.trimEnd()}\n\n${addition}`
@@ -4881,7 +4897,7 @@ function openCardEditor() {
   const causes = state.taxonomy?.causes || ['计算失误', '审题偏差', '概念不清', '步骤不规范', '公式定理记错', '思路不会', '分类讨论遗漏', '数形结合不足', '知识迁移不足', '时间不够']
   const difficulty = state.taxonomy?.difficulty || ['易', '中', '难']
   const statuses = ['待分析', '已分析']
-  const tags = Array.isArray(data.tags) ? data.tags.join('，') : String(data.tags || '')
+  const tags = normalizeTagList(data.tags).join('，')
   const isSimilar = data.type === 'similar'
   const relatedWrongIds = new Set(Array.isArray(data.relatedWrongIds) ? data.relatedWrongIds.map(String) : [])
   const wrongChoices = allCards().slice().sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
@@ -4909,7 +4925,7 @@ function openCardEditor() {
               <label class="cuoti-edit-field"><span>难度</span><select name="difficulty">${difficulty.map(item => `<option value="${esc(item)}"${item === (meta.difficulty || '中') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
               <label class="cuoti-edit-field"><span>状态</span><select name="status">${statuses.map(item => `<option value="${esc(item)}"${item === (meta.status || '待分析') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
             </div>
-            <label class="cuoti-edit-field"><span>标签</span><input name="tags" value="${esc(tags)}" placeholder="逗号分隔，例如：期中，易错"><small>可用逗号或空格分隔</small></label>
+            <label class="cuoti-edit-field"><span>标签</span><input name="tags" value="${esc(tags)}" placeholder="逗号分隔，例如：期中，易错" title="每个标签最多 7 个字"><small>每个标签最多 7 个字，可用逗号或空格分隔</small></label>
             ${isSimilar ? `<label class="cuoti-edit-field cuoti-edit-relations"><span>关联错题 <small>可多选；不关联也可以保存</small></span><select name="relatedWrongIds" multiple size="8">${wrongChoices.map(card => `<option value="${esc(card.relPath)}"${relatedWrongIds.has(String(card.relPath)) ? ' selected' : ''}>${esc(card.date || '')} · ${esc(card.studentName || card.student || '')} · ${esc(card.topic || '未分类')}${card.point ? ` · ${esc(card.point)}` : ''}</option>`).join('')}</select><small>按住 Ctrl / ⌘ 可多选。一道同类型题可以关联多道错题。</small></label>` : ''}
             <div class="cuoti-edit-tip">保存后直接更新 Mongo；原题、答案和解析都在右侧正文里。</div>
           </aside>
@@ -4931,6 +4947,7 @@ async function saveCardEdit(form) {
   const formData = new FormData(form)
   const data = Object.fromEntries(formData.entries())
   if (form.querySelector('select[name="relatedWrongIds"]')) data.relatedWrongIds = formData.getAll('relatedWrongIds')
+  if (data.tags !== undefined) data.tags = normalizeTagList(data.tags)
   button.disabled = true
   button.textContent = '保存中…'
   errorBox.hidden = true
@@ -5183,6 +5200,12 @@ content.addEventListener('scroll', event => {
 content.addEventListener('change', event => {
   if (event.target.matches('[data-card-status]')) {
     changeCardStatus(event.target)
+    return
+  }
+  if (event.target.matches('[data-intake-tags]')) {
+    const normalized = normalizeTagList(event.target.value).join('，')
+    if (event.target.value !== normalized) event.target.value = normalized
+    state.intakeTags = normalized
     return
   }
   if (event.target.matches('[data-report-student]')) {
@@ -6075,6 +6098,10 @@ modalRoot.addEventListener('input', event => {
 })
 modalRoot.addEventListener('change', event => {
   if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
+  if (event.target.matches('[data-card-edit-form] input[name="tags"]')) {
+    event.target.value = normalizeTagList(event.target.value).join('，')
+    return
+  }
   if (event.target.matches('[data-similar-preview-item]')) {
     const count = modalRoot.querySelectorAll('[data-similar-preview-item]:checked').length
     const label = modalRoot.querySelector('[data-similar-selected-count]')

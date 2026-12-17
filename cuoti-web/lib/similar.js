@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { normalizeTags } from './tags.js'
 
 const MAX_IMAGES_PER_ROLE = 8
 const MAX_IMAGE_LENGTH = 4 * 1024 * 1024
@@ -147,7 +148,7 @@ export function normalizeSimilarItem(raw, context = {}) {
     point: text(raw.point) || source.point || source.meta?.point || '',
     cause: text(raw.cause) || source.cause || source.meta?.cause || '待分析',
     source: sourceText,
-    tags: [...new Set(list(raw.tags).map(text).filter(Boolean))].slice(0, 20),
+    tags: normalizeTags(raw.tags),
     notes: text(raw.notes),
     images: uniqueImages([...questionImages, ...solutionImages]).map((image, index) => ({ ...image, name: image.name || `图片 ${index + 1}` })),
     relatedWrongIds: [...new Set([...list(raw.relatedWrongIds).map(text).filter(Boolean), context.sourceId].filter(Boolean))],

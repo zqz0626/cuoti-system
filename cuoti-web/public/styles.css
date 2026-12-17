@@ -3533,3 +3533,23 @@ select option { background-color: var(--cuoti-surface); color: var(--cuoti-text)
 /* Bank: move the edit toggle to the panel header, left of "点一行看题卡" */
 .cuoti-bank-head-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .cuoti-bank-head-actions .cuoti-review-toggle { margin-left: 0; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 11px; }
+
+/* Bank table: tag column */
+.cuoti-tags-td { min-width: 96px; max-width: 180px; }
+.cuoti-row-tags { display: flex; flex-wrap: wrap; gap: 4px; max-width: 160px; }
+.cuoti-tag-chip {
+  display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border)); border-radius: 999px;
+  background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface-2));
+  color: var(--cuoti-text); font-size: 11px; line-height: 1; white-space: nowrap;
+}
+.cuoti-tags-empty { color: var(--cuoti-muted); }
+
+/* Bank table: keep compact columns from wrapping after adding tags */
+.cuoti-errors-body .cuoti-table { min-width: 940px; }
+.cuoti-errors-body .cuoti-table th, .cuoti-errors-body .cuoti-table td { padding-left: 9px; padding-right: 9px; }
+.cuoti-errors-body .cuoti-table td:first-child,
+.cuoti-errors-body .cuoti-table td:nth-child(2),
+.cuoti-errors-body .cuoti-table td:nth-child(3),
+.cuoti-errors-body .cuoti-table .cuoti-review-td,
+.cuoti-errors-body .cuoti-table .cuoti-status-td { white-space: nowrap; }

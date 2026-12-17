@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aiConfig, promptSettings } from './ai-config.js'
 import { buildIntakePrompt } from './analysis-prompts.js'
+import { normalizeTags } from './tags.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const TAXONOMY = JSON.parse(fs.readFileSync(path.join(HERE, 'taxonomy.json'), 'utf8'))
@@ -190,10 +191,7 @@ export function saveIntakeCard(root, payload) {
   const topic = String(payload.topic || payload.customTopic || '未分类').trim() || '未分类'
   const point = String(payload.point || '').trim()
   const cause = String(payload.cause || '待分析').trim() || '待分析'
-  const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
-    .map(tag => String(tag || '').trim())
-    .filter(Boolean)
-    .slice(0, 20)
+  const tags = normalizeTags(payload.tags)
   const notes = String(payload.notes || '').trim()
   const base = `${safeName(topic)}_${date}`
   let seq = 1

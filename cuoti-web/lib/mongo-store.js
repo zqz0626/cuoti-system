@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { buildDashboard, readCardDetail } from './data.js'
 import { buildSimilarBody, normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
+import { normalizeTags } from './tags.js'
 
 let client = null
 let db = null
@@ -226,7 +227,7 @@ function buildSimilarDocument(id, record, options = {}) {
   const date = options.date || new Date().toLocaleDateString('sv-SE')
   const grade = options.grade || record.grade || options.source?.grade || options.source?.meta?.grade || ''
   const student = options.student !== undefined ? String(options.student || '') : String(record.student || '')
-  const tags = Array.isArray(record.tags) ? record.tags : []
+  const tags = normalizeTags(record.tags)
   const meta = {
     type: 'similar',
     student,
@@ -433,8 +434,7 @@ export async function mongoSaveCard(payload) {
   const answer = String(payload.correctAnswer || payload.answer || '').trim()
   const analysis = String(payload.analysis || '').trim()
   const notes = String(payload.notes || '').trim()
-  const tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
-    .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
+  const tags = normalizeTags(payload.tags)
   const images = []
   if (image) images.push({ name: '题图', path: image })
   if (answerImage) images.push({ name: '学生错误答案', path: answerImage })
@@ -525,8 +525,7 @@ export async function mongoUpdateCard(payload) {
     }
   }
   if (payload.tags !== undefined) {
-    fields.tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
-      .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
+    fields.tags = normalizeTags(payload.tags)
   }
   if (payload.relatedWrongIds !== undefined && isSimilarCard(card)) {
     const rawIds = Array.isArray(payload.relatedWrongIds)
