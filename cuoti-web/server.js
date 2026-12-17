@@ -505,7 +505,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/reports/saved') {
       if (!mongoEnabled()) {
-        json(res, 409, { ok: false, error: '报告库需要 MongoDB' })
+        json(res, 409, { ok: false, error: '查看报告历史需要 MongoDB' })
         return
       }
       json(res, 200, { ok: true, data: await mongoListReports() })
@@ -513,7 +513,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/reports/saved') {
       if (!mongoEnabled()) {
-        json(res, 409, { ok: false, error: '保存报告到报告库需要 MongoDB' })
+        json(res, 409, { ok: false, error: '保存报告需要 MongoDB' })
         return
       }
       const payload = await readBody(req)

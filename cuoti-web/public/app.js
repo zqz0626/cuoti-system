@@ -1317,7 +1317,7 @@ function composeHistoryPageHtml() {
   const papers = state.paperHistory || []
   if (state.paperHistoryLoading) return '<div class="cuoti-compose-history-page"><div class="cuoti-loading">正在读取组卷历史…</div></div>'
   return `<div class="cuoti-compose-history-page">
-    <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”进入只读试卷页；需要修改时再点“载入编辑”，回到开始组卷继续调整、导出 PDF 或记录本次结果。</p>
+    <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”进入只读试卷页；需要修改、导出 PDF 或记录本次结果时，在试卷页点“编辑试卷”。</p>
     ${state.paperHistoryError ? `<div class="cuoti-error cuoti-history-error">${esc(state.paperHistoryError)} <button class="cuoti-btn" type="button" data-history-retry>重试</button></div>` : ''}
     <section class="cuoti-panel cuoti-history-panel">
       <div class="cuoti-history-head"><div><h2>已保存试卷</h2><span>共 ${papers.length} 份</span></div></div>
@@ -1325,7 +1325,7 @@ function composeHistoryPageHtml() {
         ? '<div class="cuoti-empty-mini">还没有保存过试卷，去左侧“开始组卷”生成一份吧。</div>'
         : `<div class="cuoti-history-list">${papers.map(paper => `<div class="cuoti-history-row">
           <div class="cuoti-history-main"><b>${esc(paper.title || paper.student)}</b><span>${esc(paper.date || '')} · ${paper.items?.length || 0} 道 · ${paper.scope === 'all' ? '跨学生' : esc(paper.student || '')} · ${paper.completedAt ? '已录入' : '未录入'}</span></div>
-          <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn" type="button" data-history-load="${esc(paper.path)}">载入编辑</button><button class="cuoti-btn cuoti-history-delete-btn" type="button" data-history-delete="${esc(paper.path)}" ${state.paperDeletePending === paper.path ? 'disabled' : ''}>${state.paperDeletePending === paper.path ? '删除中…' : '删除'}</button></div>
+          <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn cuoti-history-delete-btn" type="button" data-history-delete="${esc(paper.path)}" ${state.paperDeletePending === paper.path ? 'disabled' : ''}>${state.paperDeletePending === paper.path ? '删除中…' : '删除'}</button></div>
         </div>`).join('')}</div>`}
     </section>
   </div>`
@@ -1480,7 +1480,7 @@ function paperViewerPageHtml() {
     <section class="cuoti-paper-view-head">
       <div class="cuoti-paper-view-title"><b>${esc(paper.title || '错题重组卷')}</b><span>${paper.items.length} 道题 · ${esc(answerLabel)} · 生成于 ${esc(paper.generatedAt)}</span></div>
       <div class="cuoti-paper-view-actions">
-        <button class="cuoti-btn" type="button" data-history-load="${esc(viewer.path || '')}">载入编辑</button>
+        <button class="cuoti-btn" type="button" data-history-load="${esc(viewer.path || '')}">编辑试卷</button>
         <button class="cuoti-btn cuoti-primary" type="button" data-paper-view-export ${viewer.exporting ? 'disabled' : ''}>${viewer.exporting ? '导出中…' : '导出 PDF'}</button>
         <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-paper-delete="${esc(viewer.path || '')}" ${state.paperDeletePending === viewer.path ? 'disabled' : ''}>${state.paperDeletePending === viewer.path ? '删除中…' : '删除试卷'}</button>
       </div>
@@ -2929,7 +2929,7 @@ function reportHistoryPageHtml() {
     <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告进入查看报告页；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。报告查看页顶部同样提供编辑、更新和删除。</p>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
     ${reports.length === 0
-      ? '<div class="cuoti-empty-mini">还没有保存过报告。在“生成报告”里生成后点“保存到报告库”，这里就会出现报告历史。</div>'
+      ? '<div class="cuoti-empty-mini">还没有保存过报告。在“生成报告”里生成后点“保存报告”，这里就会出现报告历史。</div>'
       : `<div class="cuoti-report-history-head"><span>共 ${reports.length} 份报告</span></div><div class="cuoti-report-history-list">${reports.map(item => {
         const period = item.period || {}
         const rangeText = period.start || period.end ? `${period.start || ''}${period.start || period.end ? ' 至 ' : ''}${period.end || ''}` : ''
@@ -3040,11 +3040,13 @@ function reportPageHtml() {
 
 function reportResultToolbarHtml(currentReport) {
   const canSaveReport = Array.isArray(state.data?.similarQuestions)
+  const showSave = !currentReport.savedReportId || currentReport.dirty || state.reportSaving
+  const statusText = currentReport.dirty ? '有未保存的修改' : currentReport.savedReportId ? '' : '尚未保存'
   return `<div class="cuoti-report-result-toolbar">
-    <div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${currentReport.dirty ? '报告已修改，尚未保存' : currentReport.savedReportId ? `已保存${currentReport.savedAt ? ` · ${esc(reportSavedTime(currentReport.savedAt))}` : ''}` : '尚未保存到报告库'}</div>
+    <div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${statusText}</div>
     <div class="cuoti-report-toolbar-actions">
       <button class="cuoti-btn" type="button" data-report-edit>编辑报告</button>
-      <button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存或更新到报告库' : '报告库需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '更新到报告库' : '保存到报告库'}</button>
+      ${showSave ? `<button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存报告' : '保存报告需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '保存修改' : '保存报告'}</button>` : ''}
       <button class="cuoti-btn" type="button" data-report-export${state.reportExporting ? ' disabled' : ''}>${state.reportExporting ? '导出中…' : '导出 PDF'}</button>
       ${state.view === 'reportView' && currentReport.savedReportId ? `<button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(currentReport.savedReportId)}" ${state.reportDeletePending === currentReport.savedReportId ? 'disabled' : ''}>${state.reportDeletePending === currentReport.savedReportId ? '删除中…' : '删除报告'}</button>` : ''}
     </div>
@@ -3095,7 +3097,7 @@ function openReportEditor() {
   const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-report-edit-modal"><form class="cuoti-report-edit-form" data-report-edit-form>
     <header class="cuoti-report-edit-head">
-      <div><div class="cuoti-modal-kicker">EDIT REPORT</div><div class="cuoti-modal-title">编辑报告</div><div class="cuoti-modal-sub">标题、总览、指标、发现、建议和下一步都可以修改；应用后记得保存到报告库。</div></div>
+      <div><div class="cuoti-modal-kicker">EDIT REPORT</div><div class="cuoti-modal-title">编辑报告</div><div class="cuoti-modal-sub">标题、总览、指标、发现、建议和下一步都可以修改；已保存的报告应用后会自动更新，新报告仍需在报告页保存。</div></div>
       <button class="cuoti-close" type="button" data-close-report-edit aria-label="关闭">×</button>
     </header>
     <div class="cuoti-report-edit-body">
@@ -3132,6 +3134,7 @@ function saveReportEditForm(form) {
   const current = state.reportResult
   if (!current?.result) return
   const base = current.result
+  const shouldAutoSave = Boolean(current.savedReportId)
   const text = selector => String(form.querySelector(selector)?.value ?? '').trim()
   const lines = selector => text(selector).split(/\r?\n/).map(item => item.trim()).filter(Boolean)
   const metrics = [...form.querySelectorAll('[data-report-metric-row]')].map(row => ({
@@ -3166,13 +3169,14 @@ function saveReportEditForm(form) {
   state.reportError = ''
   modalRoot.innerHTML = ''
   render()
+  if (shouldAutoSave) saveReportToLibrary('修改已保存')
 }
 
-async function saveReportToLibrary() {
+async function saveReportToLibrary(message = '报告已保存') {
   const current = state.reportResult
   if (!current || state.reportSaving) return
   if (!Array.isArray(state.data?.similarQuestions)) {
-    state.reportError = '报告库需要 MongoDB'
+    state.reportError = '保存报告需要 MongoDB'
     render()
     return
   }
@@ -3207,7 +3211,7 @@ async function saveReportToLibrary() {
       savedAt: saved.updatedAt || '',
       dirty: false,
     }
-    state.reportMessage = '已保存到报告库'
+    state.reportMessage = message
   } catch (error) {
     state.reportError = error.message || String(error)
   } finally {
