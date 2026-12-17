@@ -1499,7 +1499,7 @@ function helpData() {
     const introMatch = [doc.title, doc.intro].join(' ').toLowerCase().includes(query)
     const sections = doc.sections.filter(section => [section.title, section.content].join(' ').toLowerCase().includes(query))
     if (!introMatch && sections.length === 0) return null
-    return { ...doc, sections: introMatch ? doc.sections : sections, introMatch }
+    return { ...doc, sections, introMatch }
   }).filter(Boolean)
 }
 
@@ -1508,12 +1508,16 @@ function helpSectionTitle(title) {
 }
 
 function helpTocHtml(docs) {
-  return docs.flatMap(doc => doc.sections.map(section => `<button type="button" class="cuoti-help-nav-item" data-help-target="${section.id}" data-active="${state.helpActive === section.id ? 'true' : 'false'}">${esc(helpSectionTitle(section.title))}</button>`)).join('')
+  const showDocTitles = docs.length > 1
+  return docs.map(doc => `<div class="cuoti-help-toc-group">
+    ${showDocTitles ? `<div class="cuoti-help-toc-group-label">${esc(doc.title)}</div>` : ''}
+    ${doc.sections.map((section, index) => `<button type="button" class="cuoti-help-nav-item cuoti-help-toc-item" data-help-target="${section.id}" data-active="${state.helpActive === section.id ? 'true' : 'false'}"><span class="cuoti-help-toc-num">${String(index + 1).padStart(2, '0')}</span><span class="cuoti-help-toc-text">${esc(helpSectionTitle(section.title))}</span></button>`).join('')}
+  </div>`).join('')
 }
 
 function helpDocHtml(doc) {
   return `<section class="cuoti-help-doc" id="${doc.id}">
-    ${doc.intro ? `<div class="cuoti-help-intro cuoti-md">${markdown(doc.intro)}</div>` : ''}
+    ${doc.intro && doc.introMatch !== false ? `<div class="cuoti-help-intro cuoti-md">${markdown(doc.intro)}</div>` : ''}
     ${doc.sections.map(section => `<section class="cuoti-help-section" id="${section.id}"><h2>${esc(helpSectionTitle(section.title))}</h2><div class="cuoti-md">${markdown(section.content)}</div></section>`).join('')}
   </section>`
 }
@@ -1523,23 +1527,24 @@ function helpHtml() {
   if (state.help?.error) return `<div class="cuoti-error">${esc(state.help.error)}</div>`
   const docs = helpData()
   const hasQuery = Boolean(state.helpQuery.trim())
+  const sectionCount = docs.reduce((count, doc) => count + doc.sections.length, 0)
+  const matchCount = docs.reduce((count, doc) => count + doc.sections.length + (hasQuery && doc.introMatch ? 1 : 0), 0)
   if (!state.helpActive && docs[0]?.sections[0]) state.helpActive = docs[0].sections[0].id
   return `<div class="cuoti-help-page">
     <div class="cuoti-help-shell">
-      <header class="cuoti-help-head">
-        <div class="cuoti-help-kicker">使用说明</div>
-        <h1>帮助中心</h1>
-        <p>先看“开始使用”，需要时再查后面的具体操作。</p>
+      <header class="cuoti-help-search-bar">
         <label class="cuoti-help-search">
-          <span search-icon aria-hidden="true">⌕</span>
-          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="搜索：录入 / 编辑 / 标签 / 组卷 / 数据">
+          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="搜索：录入 / AI 分析 / 组卷 / 数据备份" aria-label="搜索帮助内容">
         </label>
+        ${!hasQuery ? `<span class="cuoti-help-search-note">共 ${sectionCount} 个主题</span>` : ''}
       </header>
-      ${!hasQuery && docs.length ? `<nav class="cuoti-help-nav">${helpTocHtml(docs)}</nav>` : ''}
-      <main class="cuoti-help-content">
-        ${hasQuery ? `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · ${docs.length} 个文档匹配</div>` : ''}
-        <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
-      </main>
+      <div class="cuoti-help-layout${hasQuery ? ' cuoti-help-layout-search' : ''}">
+        ${!hasQuery && docs.length ? `<nav class="cuoti-help-toc" aria-label="帮助目录"><div class="cuoti-help-toc-label">目录</div>${helpTocHtml(docs)}</nav>` : ''}
+        <main class="cuoti-help-content">
+          ${hasQuery ? `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · 找到 ${matchCount} 个相关主题</div>` : ''}
+          <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
+        </main>
+      </div>
     </div>
   </div>`
 }
