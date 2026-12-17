@@ -1,0 +1,325 @@
+# cuoti-web 开发交接指南（给 AI Agent）
+
+本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，涉及功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
+
+## 1. 先记住这些事实
+
+- **这不是 DSH 插件**，而是独立运行的浏览器应用。不要修改 DSH、DSH Web GUI 或其他项目目录来解决本应用的问题。
+- 仓库根目录是工作区根目录；本应用在 `cuoti-web/`。提交前用 `git status --short` 确认范围，通常只提交 `cuoti-web/`。
+- 技术栈非常克制：
+  - 前端：原生 HTML / CSS / JavaScript，**无构建步骤**；
+  - 后端：Node.js ESM（`type: module`），单文件进程 `server.js` + `lib/*.js`；
+  - 唯一 npm 运行依赖是 `mongodb`；
+  - 不要为了普通页面调整擅自引入 React/Vue、打包器或测试框架。
+- 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
+- 本机日常启动脚本是 `start-cuoti.ps1 -Port 8788`，它会准备 MongoDB、启动 Web 服务并打开浏览器。**8788 是启动脚本的参数，不一定是所有人固定的端口**；操作前先探测实际端口和 `/api/dashboard`。
+- 工作区里还有 `cuoti-dashboard`、`cuoti-system`、`cuoti-android` 等独立项目，除非用户明确要求，否则不要改动它们。
+
+## 2. 启动与调试
+
+在 `cuoti-web/` 目录执行。
+
+### 本机（Windows，带本地 MongoDB）
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-cuoti.ps1 -Port 8788
+```
+
+- 如果 27017 没有 MongoDB，脚本会找 `..\_mongo-build\mongo\bin\mongod.exe` 或 `CUOTI_MONGOD`，数据目录默认 `..\_mongo-build\prod-data`。
+- 之后调用 `start-lan.ps1`：设置 `CUOTI_WEB_HOST=0.0.0.0` 和 `CUOTI_WEB_PORT`，后台启动 `server.js`，并打开浏览器。
+- 已有服务时先判断是否需要重启；后端代码改动后必须重启 Node 进程。
+
+### 前台开发
+
+```powershell
+$env:CUOTI_WEB_PORT = '8788'
+node server.js
+```
+
+或在 Docker / Linux 环境使用 `docker compose`（见 [CLOUD.md](./CLOUD.md)）。
+
+### 调试顺序
+
+1. `GET /api/dashboard`：确认服务、数据和 Mongo/文件模式；
+2. `GET /api/settings/ai`：确认模型配置、场景标准和大纲（**不会返回 API Key**）；
+3. `GET /api/mongo/status`：确认实际存储模式；
+4. 浏览器验证交互；
+5. 修改 `server.js` / `lib/*.js` 后重启服务；只改 `public/*` 时通常刷新即可。
+
+> 不同启动脚本的端口/数据路径可能不同：`start.ps1` / 直接 `node server.js` 默认 8787，`start-cuoti.ps1 -Port 8788` 使用 8788。以当前脚本、环境变量和实际代码为准；改完行为记得同步相关文档。
+
+## 3. 目录与职责
+
+```text
+cuoti-web/
+├─ server.js                  HTTP 服务、鉴权、静态文件、全部路由
+├─ lib/
+│  ├─ data.js                 文件模式：读题卡、看板、帮助文档、题卡图片
+│  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
+│  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
+│  ├─ analysis.js             调用 OpenAI 兼容 /chat/completions
+│  ├─ analysis-prompts.js     四种场景、默认标准/大纲、占位符、消息拼装
+│  ├─ intake.js               分类数据、录入草稿（本地规则）、保存录入
+│  ├─ paper.js                文件模式组卷、结果回写、复习次数
+│  ├─ students.js             文件模式新增学生
+│  ├─ taxonomy.json           专题/知识点/错因/难度等选项
+│  └─ docs/HELP.md            应用内“帮助”的完整说明
+├─ public/
+│  ├─ index.html              页面外壳：侧栏、顶栏、#content、#modal-root
+│  ├─ app.js                  全部前端逻辑、状态、模板、事件委托（约 4800 行）
+│  ├─ styles.css              全部样式（含大量后置覆盖，约 200KB）
+│  ├─ sw.js                   Service Worker，缓存版本在 CACHE 常量
+│  ├─ login.html / manifest.webmanifest / icons/
+└─ scripts/mongo-sync.js      手动同步入口
+```
+
+其他关键文档：
+
+- [API.md](./API.md)：接口请求示例和字段；
+- [lib/docs/HELP.md](./lib/docs/HELP.md)：**应用内帮助**读取的文档；
+- [使用文档.md](./使用文档.md)：给老师看的功能说明；
+- [CLOUD.md](./CLOUD.md)、`Dockerfile`、`docker-compose.yml`：云部署与鉴权。
+
+## 4. 数据存储（改数据相关功能前必读）
+
+### 4.1 本地设置文件
+
+`CUOTI_HOME` 默认是 `~/.cuoti-system`（Windows 即 `%USERPROFILE%\.cuoti-system`）。
+
+| 文件 | 内容 | 注意 |
+|---|---|---|
+| `config.json` | `{ "root": "<错题库目录>" }` | 文件模式下用来找题卡；Mongo 模式下仍可能用于辅助路径 |
+| `mongo.json` | `{ "uri": "mongodb://...", "db": "cuoti" }` | 没有 `MONGODB_URI` 时据此启用 Mongo |
+| `ai-settings.json` | `configs`、`activeConfigId`、`prompts` | **含明文 API Key，绝不能输出到日志、提交到 Git 或返回给前端** |
+
+相关环境变量：`CUOTI_HOME`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_PASSWORD`。
+
+> `.env` **不会**被 `node server.js` 自动读取；`.env` 用于 Docker Compose。直接运行 Node 时请用当前 shell 的环境变量。
+
+PDF 导出需要本机有 Edge/Chrome（可用 `CUOTI_CHROME` 指定，Linux 通常设 `CUOTI_NO_SANDBOX=1`）；云部署请使用带 Chromium 的 `Dockerfile`。
+
+### 4.2 MongoDB 模式（当前主要模式）
+
+- 启用条件：`MONGODB_URI` 或 `~/.cuoti-system/mongo.json` 中有 `uri`。
+- 集合：`students`、`cards`、`papers`、`documents`、`snapshots`。
+- `cards` 主要字段包括 `relPath`、`student`、`grade`、`topicId/topic/point/cause/status/difficulty`、`reviewCount`、`date`、`images`、`meta`、`body`、`similar` 等；题卡图片在 Mongo 模式常以 Data URL 保存。
+- `initMongo()`：首次连接且 `cards` 为空时，默认从文件模式自动导入一次；`CUOTI_MONGO_AUTOSYNC=0` 可关闭。
+- `POST /api/mongo/sync` 会从文件重建；在已有卡片时除非 `?force=1` 会拒绝。**不要拿真实数据尝试 force/重建**。
+- 新增、编辑学生/题卡/组卷/复习次数等写操作优先走 Mongo 实现；部分接口在没有 Mongo 时明确返回 409（如周报、画像、文档、PATCH 题卡）。这是现有设计，不要无意破坏。
+
+### 4.3 文件模式
+
+没有启用 Mongo 时，`lib/data.js` 从 `config.json` 的 `root` 读取 Markdown 题卡（frontmatter + 正文），`lib/paper.js` 等负责文件写入。文件模式功能是完整应用的历史兼容路径，改数据层时尽量保持两边一致；无法同时支持的操作应在服务端返回清晰错误，而不是悄悄写错位置。
+
+### 4.4 测试数据与真实数据
+
+- **用户数据是真数据**。用户已有自己的学生、题卡、模型配置、自定义标准和大纲。不要删除、重置或重命名它们。
+- 手工测试需要新增标准/大纲/配置时，测试后删除自己创建的对象，并核对 `/api/settings/ai` 与 `/api/dashboard` 恢复。
+- 不要运行 `resetAiPrompts`、恢复默认、清空配置、清空题卡等破坏性操作，除非用户明确要求。
+
+## 5. 后端开发规则
+
+### 5.1 路由
+
+- 路由都写在 `server.js` 的 `http.createServer` 大处理函数里，按 `req.method` + `url.pathname` 分支匹配。
+- 典型分支：
+
+```js
+if (req.method === 'POST' && url.pathname === '/api/xxx') {
+  const payload = await readBody(req)
+  json(res, 200, { ok: true, data: await doXxx(payload) })
+  return
+}
+```
+
+- 成功通常 `{ ok: true, data }`，失败 `{ ok: false, error }`；抛出的错误会被最外层 catch 转成 500。
+- `readBody` 上限 12MB，包含图片 Data URL 时要留意大小。
+- 新路由加在静态文件兜底（`GET !startsWith('/api/')`）之前；需要鉴权的 API 必须在鉴权检查之后添加。
+- 改完接口同步更新 [API.md](./API.md)，AI 行为变化同步 [lib/docs/HELP.md](./lib/docs/HELP.md)。
+
+### 5.2 鉴权与安全
+
+- 设置 `CUOTI_PASSWORD` 后，除 `/api/login` 外所有 `/api/*` 都要求已签名会话 Cookie；无密码时本地开发直接可用。
+- Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。登录有按 IP 的频率限制。
+- **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
+- 读文件必须走根目录内路径校验（`resolveInside` / `readAsset`）；只允许题卡图片扩展名。
+- 前端拼接 HTML 时对动态文本使用 `esc()`；不要把用户/模型返回内容直接当 HTML 拼进模板。
+
+### 5.3 AI 配置与提示词（重要契约）
+
+- 持久化在 `ai-settings.json` 的 `prompts` 中；`resolvePromptSettings()` 是读取提示词的唯一解析入口。
+- **四个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
+- **四个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
+- 每个场景有默认标准选择（`scenarioDefaults`）；自定义标准可以是 `scenario` 或 `all`。删除自定义标准时要清理指向它的 `scenarioDefaults`。
+- 自定义大纲新增/编辑/删除走 `/api/settings/ai/templates`；编辑时前端预填默认大纲内容（名称带“副本”）。**最终提示词不再提供单独编辑框，也不再提供“保存为大纲”按钮**；修改提示词应操作右侧大纲或点“+ 新增大纲”。
+- `saveAiPromptSettings` 等旧接口/旧字段中有些属于历史兼容，`resolvePromptSettings` 对内置场景已使用默认提示词，不要再基于旧 `scenarios[id].prompt` 或 `globalStandards` 做新功能。
+- `testAiConfig(configId, draft)` 同时支持：
+  - 已保存配置：`configId`；`apiKey` 留空可沿用已保存密钥；
+  - 未保存草稿（新增配置）：传 `baseUrl`、`model`、`apiKey`；前端“测试连接”必须可用，不能因为还没有 `configId` 就禁用。
+  - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
+- 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
+
+### 5.4 分析请求链路
+
+```text
+前端 AI 弹窗（scenario + standardId + outline/templateId + configId + 题目/图片/数据）
+  → POST /api/analysis
+  → runAnalysis()
+  → aiConfig(configId) + promptSettings()
+  → buildAnalysisMessages()
+       selectedStandardText()：按 standardId 选标准
+       composeUserText()：把标准替换进 {{standard}}；没有该占位符时把标准加在最前面
+       normalizeImages()：图片最多 8 张；场景可要求必需图片角色
+  → fetch(baseUrl + /chat/completions)，超时 120s
+  → 解析模型返回的 JSON
+```
+
+- `lib/analysis.js` 只支持 OpenAI 兼容 `/chat/completions` 的聊天模型；视觉输入依赖模型本身支持 `image_url`。
+- 模型返回必须是 JSON；解析失败会抛错。提示模型只输出 JSON 的规则在 `analysis-prompts.js`。
+- `buildIntakePrompt` 用于保存前的录入草稿；`/api/analyze` 使用本地 `lib/intake.js` 的规则/模型草稿逻辑。
+- 占位符清单（前后端各有一份，改一处要同步）：
+  `standard`、`student`、`grade`、`question`、`answer`、`correctAnswer`、`note`、`point`、`cause`、`source`、`count`、`start`、`end`、`topics`、`data`、`images`。
+  后端 `buildValues()` 填真实值；前端**最终提示词预览**只替换 `{{standard}}`，其余占位符保留原样，用于看结构。
+
+### 5.5 文件与 Mongo 双路径
+
+`server.js` 许多写接口会 `mongoEnabled() ? mongoXxx() : fileXxx()`。新增/修改写操作时：
+
+1. 先确认当前模式；不要只实现一边就当作完成；
+2. 如果功能只能 Mongo 支持，像 `PATCH /api/student` 一样返回明确 409 和说明；
+3. 读取路径注意 `dashboardRoot()`、Mongo dashboard 的快照/聚合以及文件回退的差异；
+4. 改完后检查 `/api/mongo/status`、刷新后的 dashboard 和对应详情。
+
+## 6. 前端开发规则
+
+### 6.1 运行方式
+
+- `public/app.js` 是**单个全局脚本**，顶部定义 `state`、`esc()` 等；没有组件框架。
+- `render()` 按 `state.view` 把整个 `#content.innerHTML` 重绘成模板字符串。
+- 弹窗、卡片查看、AI 分析弹窗在 `#modal-root` 中单独渲染（如 `renderAiRunModal()`、`openAiStandardModal()`、`openCard()`）；不要直接把弹窗塞到 `#content`。
+- 事件使用委托：
+  - `content.addEventListener('click' / 'input' / 'change', ...)`；
+  - `modalRoot.addEventListener('click' / 'submit' / 'input' / 'change', ...)`；
+  - 顶栏刷新、主题、帮助按钮有独立监听。
+  - 模板里用 `data-...` 属性做钩子，通过 `event.target.closest('[data-xxx]')` / `matches(...)` 判断，不要写内联 `onclick`。
+- 状态更新 + `render()` 会丢失 DOM 焦点；文本输入通常只更新 `state`，不要在每次 `input` 后全量 `render()`。搜索框若必须重绘，要像现有代码一样恢复焦点和光标位置。
+- 事件委托很容易放错容器：`content` 里的输入框不会触发 `modalRoot` 上的监听，反之亦然。新增控件时先确认它渲染在哪个 root 下，再决定监听器。
+
+### 6.2 页面与关键状态
+
+- 主视图（`state.view`）：`overview`、`students`、`recent`、`intake`、`compose`、`report`、`settings`、`help`。侧栏导航由 `render()` 设置 `data-active`。
+- 页面加载：`loadDashboard()` → `GET /api/dashboard` → `state.data`。
+- AI 设置：`loadAiSettings()` → `GET /api/settings/ai` → `state.aiSettings` + 可编辑副本 `state.aiPrompts`；不要直接把可编辑副本和服务器对象混用（保存后要用 `cloneAiPrompts` 刷新）。
+- AI 分析弹窗状态在 `state.aiRun`；配置选择、标准/大纲选择、查看、编辑、删除、新增、预览开关都在这里。顶部模型配置选择是自定义下拉（`data-ai-run-config-toggle` / `data-ai-run-config-option`），不再使用原生 `<select>`；点外部或 Esc 收起。
+- AI 弹窗和 AI 设置页的标准/大纲池要保持同样的交互和格式：
+  - 点卡片先只读查看；自定义项才有编辑/删除；
+  - 默认项只读，不能编辑/删除；
+  - 编辑区直接复用 `.cuoti-ai-standard-editor` / `.cuoti-ai-outline-editor` 的结构、文案和样式，不要再造一套新格式；
+  - 新增自定义项：名称/内容预填默认内容，保存后回到原弹窗/设置页并更新相关状态；
+  - 卡片多时才显示池内搜索。
+- **最终提示词预览**在 AI 设置页和 AI 弹窗都有：
+  - 默认收起（`state.aiSettingsPreviewOpen = false`、`run.previewOpen = false`）；
+  - 展开后只读显示“当前所选标准 + 当前大纲”的合并结果；
+  - 不提供可编辑最终提示词文本框，也不提供“保存为大纲”按钮（用户明确不要；但预览本身用户要求保留）；
+  - 预览组合逻辑在前端 `composePromptWithStandard()`；后端真正发送时在 `analysis-prompts.js` 做完整替换，改逻辑要同时看两处。
+- 刷新按钮（`#refresh`）不是整页 `location.reload()`：它重载当前视图依赖的数据（AI 设置→重载设置+看板；录入→看板+taxonomy；帮助→看板+帮助文档），按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
+- 顶栏 `#page-search-slot` 由 `render()` 按视图插入；卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
+
+### 6.3 样式
+
+- 目标主题是暖纸浅色 + 深色两套固定色，不要跟随外部/DSH 主题；变量定义在 `styles.css` 顶部的 `:root` 和 `html[data-theme="light"]`。
+- `styles.css` 已经很大，且**靠文件末尾的后置规则覆盖前面的规则**。新增 UI 修改时优先追加 CSS（或用已有类），不要大范围重排/删除旧样式；同名选择器可能存在多条，改完用浏览器实测 computed style。
+- 常用类：`.cuoti-btn`、`.cuoti-primary`、`.cuoti-ai-*`、`.cuoti-ai-standard-editor`、`.cuoti-ai-outline-editor`、`.cuoti-ai-final-preview`、`.cuoti-ai-select-*`。默认控件外观（`select` 箭头、搜索框图标、滚动条）是全局后置样式，紧凑控件有单独覆盖（例如 `.cuoti-page-size select`）。
+- 避免破坏：
+  - 放大后的可读性字号；
+  - 浅色/深色对比度；
+  - 手机/窄屏布局；
+  - 原生 `<select>` 的弹层是系统 UI，不能靠 CSS 美化成卡片；需要卡片式选项时参照模型配置下拉的自定义实现。
+
+### 6.4 前端缓存
+
+- 服务端静态文件是 `cache-control: no-store`，但 `public/sw.js` 会缓存应用壳（HTML/JS/CSS）。
+- 每次改 `public/` 下的应用壳资源，**把 `sw.js` 的 `CACHE` 常量版本递增**（`cuoti-shell-vN` → `vN+1`）。否则旧浏览器可能继续用缓存或更新延迟。
+- 修改后建议按 `Ctrl+F5`/硬刷新验证。分享给用户的最后一步写明刷新方式。
+
+## 7. 当前必须保持的交互约定（不要无意回退）
+
+这些是最近明确确认过的产品行为，改相关区域时请保留：
+
+1. AI 弹窗与 AI 设置页一样支持分析标准/提示词大纲的查看、搜索、新增、编辑、删除；默认项只读，编辑区格式一致，不新增一套编辑器样式。
+2. 最终提示词**预览**保留，**默认收起**；展开显示分析标准与所选大纲合并后的内容（其余占位符保留）。
+3. 最终提示词不再可单独编辑，也没有“保存为大纲”；创建/修改提示词使用大纲池的编辑或“+ 新增大纲”。
+4. 模型配置下拉是卡片式自定义菜单（不是原生 `<option>` 列表）。
+5. 新增配置时“测试连接”必须能直接测当前未保存的草稿；缺少字段要给出明确错误，不能静默无反应。
+6. 顶栏“刷新”刷新当前视图的数据；“已刷新”提示持续 0.5 秒。
+7. AI 设置页与弹窗的说明文案、按钮文案和空状态尽量一致；中文界面不要混入开发调试文案。
+
+## 8. 修改后的验证清单
+
+没有自动化测试框架；以下是项目实际使用的验证方式。
+
+### 必做
+
+```powershell
+node --check server.js
+node --check public/app.js
+node --check lib/ai-config.js
+```
+
+如改了其他 lib 文件也做 `node --check`。
+
+- 后端改动 → 重启 Node → 调相应 API 看 HTTP 状态和 JSON；
+- 前端改动 → 浏览器硬刷新 → 操作真实交互（不是只看代码）；
+- 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认四项标准仍在，用户自定义大纲/配置未丢失；
+- 涉及数据：用测试对象验证后清理，确认学生/题卡数量未变；
+- 查看浏览器控制台：应为 0 个未捕获异常。
+
+### 好用的快速探针
+
+```text
+GET /api/dashboard
+GET /api/settings/ai
+GET /api/mongo/status
+GET /api/analysis/scenarios
+```
+
+有密码时先通过 `/login` 登录，或本地用无密码服务测试；不要为了测试关闭真实环境的密码保护。
+
+### UI 回归建议
+
+- 至少走一遍：打开页面 → 切到相关视图 → 执行改动功能 → 关闭弹窗 → 刷新按钮 → 再打开确认状态；
+- AI 设置改动至少验证：AI 设置页默认/自定义项、AI 弹窗对应项、预览收起/展开、`+ 新增大纲` 往返；
+- 有需要时可用无头 Edge + CDP 做 DOM/截图回归，但临时脚本应放在 `_mongo-build` 之类非交付目录，不要提交临时测试数据或调试截图到 `public/`。
+
+## 9. 明确不要做
+
+- 不要提交、打印或回传 `ai-settings.json` 里的 API Key；不要把 `.env` 或用户数据加入提交。
+- 不要改动/删除用户已有配置和自定义提示词（例如用户自己创建的大纲）。
+- 不要运行破坏性的恢复默认、清空、Mongo `sync force`，除非用户明确要求。
+- 不要在未验证时声称“完成”或“测试通过”；至少执行真实接口或浏览器操作。
+- 不要为了省事绕开鉴权、路径校验或密钥脱敏。
+- 不要用“新建一套样式/编辑器”的方式修 AI 界面问题；优先复用现有组件和类。
+- 不要把 DSH 的页面/端口/工具当成这个应用的页面；它只通过本机 HTTP 服务访问 `cuoti-web`。
+
+## 10. 交付约定
+
+- 改动保持小而聚焦，先读再改；多文件修改用清晰的分块或补丁。
+- 用户通常要求直接改代码并交付可运行结果；该仓库的协作惯例是验证后提交到 `main` 并 push（除非用户另有要求，不要强推或改写历史）。提交信息用英文、`type: summary` 风格（如 `fix: ...`、`ui: ...`）。
+- 交付说明：改了什么、如何验证、提交哈希、用户需要怎样刷新/重启（前端硬刷新；后端重启服务）。
+- 变更用户可见行为时同步更新 `lib/docs/HELP.md`；接口字段变化同步 `API.md`；与本指南相关的长期规则变化同步更新本文件。
+
+## 11. 快速找代码
+
+- 页面导航：`index.html` 的 `data-view` + `app.js` 的 `render()`；
+- AI 设置：`aiSettingsPageHtml()`、`loadAiSettings()`、`saveAiSettings()`、`testAiConnection()`；
+- AI 分析弹窗：`renderAiRunModal()`、`openAiRunModal()`、`saveAiRunStandardEdit()`、`saveAiRunTemplateEdit()`、`deleteAiRunStandard()`、`deleteAiRunTemplate()`；
+- 新建标准/大纲：`openAiStandardModal()`、`openAiTemplateEditor()`、`saveAiStandardForm()`、`saveAiTemplateForm()`；
+- 最终预览：`composePromptWithStandard()`、`composeRunPrompt()`、`settingsFinalPromptText()`、`refreshSettingsPromptPreview()`、`data-ai*-preview-toggle`；
+- 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
+- 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
+- 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
+- 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
+- AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；
+- Mongo 集合：`lib/mongo-store.js` 的 `initMongo()` 及 `mongo*` 导出函数。
+
+最后：任何拿不准的数据改动，先读代码、先只读接口探测、再用最小测试对象验证。保护用户数据优先于“改得快”。

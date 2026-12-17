@@ -27,6 +27,8 @@ cuoti-web\start-cuoti.cmd
 手机录入 API：[API.md](API.md)  
 安卓 APK：`../cuoti-android`
 
+AI 开发交接：[AGENTS.md](AGENTS.md)
+
 ## 预览
 
 ![总览 · 暖纸浅色](screenshots/overview.png)
@@ -206,4 +208,3 @@ F:\错题系统样例
 - 后端 `server.js` 使用 `lib/data.js` 读取错题，使用 `lib/paper.js` 保存重组卷和回写复习次数；目录自包含，不依赖 DSH 插件目录。
 - 题卡图片通过 `/api/asset` 按题卡目录读取，只允许图片文件，不能读取目录外文件。
 - 深色/浅色两套都是固定实色、不透明，不跟随 DSH 主题背景。
-
