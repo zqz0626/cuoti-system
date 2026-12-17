@@ -689,6 +689,15 @@ export async function mongoListReports() {
   return db.collection('documents').find({ type: '学习报告' }).sort({ updatedAt: -1 }).toArray()
 }
 
+export async function mongoDeleteReport(id) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const reportId = String(id || '').trim()
+  if (!reportId) throw new Error('缺少报告编号')
+  const result = await db.collection('documents').deleteOne({ _id: reportId, type: '学习报告' })
+  if (!result.deletedCount) throw new Error('找不到这份报告')
+  return { id: reportId }
+}
+
 export async function mongoSaveReport(payload = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const student = String(payload.student || '').trim()
@@ -770,6 +779,15 @@ export async function mongoListPapers() {
   if (!state.ready) return []
   const rows = await db.collection('papers').find({}).sort({ createdAt: -1 }).toArray()
   return rows.map(row => ({ ...row, path: row._id }))
+}
+
+export async function mongoDeletePaper(id) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const paperId = String(id || '').trim()
+  if (!paperId) throw new Error('缺少试卷编号')
+  const result = await db.collection('papers').deleteOne({ _id: paperId })
+  if (!result.deletedCount) throw new Error('找不到这份试卷')
+  return { id: paperId }
 }
 
 export async function mongoRecordPaperResults(paperId, results) {

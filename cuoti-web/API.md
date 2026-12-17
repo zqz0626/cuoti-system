@@ -468,6 +468,7 @@ GET /api/documents?student=王小明&content=1
 ```http
 GET /api/reports/saved
 POST /api/reports/saved
+DELETE /api/reports/saved?id=<报告编号>
 ```
 
 `GET /api/reports/saved` 返回 `documents` 集合中 `type: "学习报告"` 的文档，按更新时间倒序；文档包含 `student`、`title`、`range`、`count`、`cardIds`、`period`、`data`、`createdAt`、`updatedAt`。
@@ -498,6 +499,8 @@ POST /api/reports/saved
 
 更新已保存报告时在请求体带 `id`，会更新同一份文档（保留 `createdAt`，刷新 `updatedAt`）。报告库需要 MongoDB，文件模式返回 409。
 
+`DELETE /api/reports/saved?id=<报告编号>` 删除一份学习报告（只匹配 `type: "学习报告"` 的文档）。报告库需要 MongoDB，文件模式返回 409；编号不存在时返回错误。
+
 ## 其他已有接口
 
 ```text
@@ -506,9 +509,12 @@ GET  /api/card?path=...
 POST /api/card/review            # body: { "path": "学生/日期/题卡.md", "delta": 1 | -1 }，增减复习次数（不低于 0）
 GET  /api/papers
 POST /api/paper
+DELETE /api/paper?path=...   # 删除一份组卷历史；Mongo 传试卷 id，文件模式同时删除同名 .json 和 .md
 POST /api/paper/result
 POST /api/export/pdf
 ```
+
+`DELETE /api/paper?path=...` 只删除 `papers` 集合中的对应试卷（Mongo）或组卷历史目录下 `重组卷_*.json` 及其同名说明文件（文件模式），不会删除题卡或学生。
 
 ## 配置 AI
 

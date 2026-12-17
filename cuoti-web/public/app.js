@@ -96,6 +96,7 @@ const state = {
   paperHistoryLoading: false,
   paperHistoryError: '',
   paperViewer: null,
+  paperDeletePending: '',
   resultSubmitting: false,
   resultError: '',
   selectedStudent: '',
@@ -163,6 +164,7 @@ const state = {
   savedReports: null,
   savedReportsLoading: false,
   savedReportsError: '',
+  reportDeletePending: '',
   reportSaving: false,
   reportExporting: false,
   reportMessage: '',
@@ -1323,7 +1325,7 @@ function composeHistoryPageHtml() {
         ? '<div class="cuoti-empty-mini">还没有保存过试卷，去左侧“开始组卷”生成一份吧。</div>'
         : `<div class="cuoti-history-list">${papers.map(paper => `<div class="cuoti-history-row">
           <div class="cuoti-history-main"><b>${esc(paper.title || paper.student)}</b><span>${esc(paper.date || '')} · ${paper.items?.length || 0} 道 · ${paper.scope === 'all' ? '跨学生' : esc(paper.student || '')} · ${paper.completedAt ? '已录入' : '未录入'}</span></div>
-          <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn" type="button" data-history-load="${esc(paper.path)}">载入编辑</button></div>
+          <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn" type="button" data-history-load="${esc(paper.path)}">载入编辑</button><button class="cuoti-btn cuoti-history-delete-btn" type="button" data-history-delete="${esc(paper.path)}" ${state.paperDeletePending === paper.path ? 'disabled' : ''}>${state.paperDeletePending === paper.path ? '删除中…' : '删除'}</button></div>
         </div>`).join('')}</div>`}
     </section>
   </div>`
@@ -1437,6 +1439,31 @@ async function viewHistoryPaper(path) {
   }
 }
 
+async function deleteSavedPaper(path) {
+  if (!path || state.paperDeletePending) return
+  const paper = (state.paperHistory || []).find(item => item.path === path) || (state.paperViewer?.path === path ? state.paperViewer.paper : null)
+  const title = paper?.title || '这份试卷'
+  if (!window.confirm(`确定删除试卷「${title}」吗？删除后无法恢复。`)) return
+  state.paperDeletePending = path
+  render()
+  try {
+    const response = await fetch(`/api/paper?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.paperHistory = (state.paperHistory || []).filter(item => item.path !== path)
+    state.paperHistoryError = ''
+    if (state.paperViewer?.path === path) state.paperViewer = null
+    if (state.paper?.savedPath === path) state.paper = null
+    if (state.view === 'paperView') state.view = 'composeHistory'
+  } catch (error) {
+    if (state.view === 'paperView' && state.paperViewer) state.paperViewer.error = error.message || String(error)
+    else state.paperHistoryError = error.message || String(error)
+  } finally {
+    state.paperDeletePending = ''
+    render()
+  }
+}
+
 function paperViewerPageHtml() {
   const viewer = state.paperViewer
   const back = '<button class="cuoti-btn cuoti-viewer-back" type="button" data-paper-back-history>← 返回组卷历史</button>'
@@ -1455,6 +1482,7 @@ function paperViewerPageHtml() {
       <div class="cuoti-paper-view-actions">
         <button class="cuoti-btn" type="button" data-history-load="${esc(viewer.path || '')}">载入编辑</button>
         <button class="cuoti-btn cuoti-primary" type="button" data-paper-view-export ${viewer.exporting ? 'disabled' : ''}>${viewer.exporting ? '导出中…' : '导出 PDF'}</button>
+        <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-paper-delete="${esc(viewer.path || '')}" ${state.paperDeletePending === viewer.path ? 'disabled' : ''}>${state.paperDeletePending === viewer.path ? '删除中…' : '删除试卷'}</button>
       </div>
     </section>
     ${viewer.error ? `<div class="cuoti-error cuoti-paper-view-error">${esc(viewer.error)}</div>` : ''}
@@ -2898,22 +2926,28 @@ function reportHistoryPageHtml() {
   const reports = (state.savedReports || []).slice().sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
   if (state.savedReportsLoading && state.savedReports === null) return '<div class="cuoti-report-history-page"><div class="cuoti-loading">正在读取报告历史…</div></div>'
   return `<div class="cuoti-report-history-page">
-    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告进入查看报告页；需要修改、更新或导出 PDF 时，在查看页顶部操作。</p>
+    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告进入查看报告页；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。报告查看页顶部同样提供编辑、更新和删除。</p>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
     ${reports.length === 0
       ? '<div class="cuoti-empty-mini">还没有保存过报告。在“生成报告”里生成后点“保存到报告库”，这里就会出现报告历史。</div>'
       : `<div class="cuoti-report-history-head"><span>共 ${reports.length} 份报告</span></div><div class="cuoti-report-history-list">${reports.map(item => {
         const period = item.period || {}
         const rangeText = period.start || period.end ? `${period.start || ''}${period.start || period.end ? ' 至 ' : ''}${period.end || ''}` : ''
-        return `<button type="button" class="cuoti-report-history-item" data-report-load="${esc(item._id)}">
-          <span class="cuoti-report-history-main"><span class="cuoti-report-history-student">${esc(item.student || '未指定学生')}</span><b>${esc(item.title || '学习报告')}</b><span class="cuoti-report-history-meta">${esc(rangeText || `${item.count || 0} 道错题`)}${item.updatedAt ? ` · 更新时间 ${esc(reportSavedTime(item.updatedAt))}` : ''}</span></span>
-          <span class="cuoti-report-history-open">查看 →</span>
-        </button>`
+        return `<div class="cuoti-report-history-item">
+          <button type="button" class="cuoti-report-history-openview" data-report-load="${esc(item._id)}">
+            <span class="cuoti-report-history-main"><span class="cuoti-report-history-student">${esc(item.student || '未指定学生')}</span><b>${esc(item.title || '学习报告')}</b><span class="cuoti-report-history-meta">${esc(rangeText || `${item.count || 0} 道错题`)}${item.updatedAt ? ` · 更新时间 ${esc(reportSavedTime(item.updatedAt))}` : ''}</span></span>
+            <span class="cuoti-report-history-open">查看 →</span>
+          </button>
+          <div class="cuoti-report-history-actions">
+            <button class="cuoti-btn cuoti-history-edit-btn" type="button" data-report-edit-saved="${esc(item._id)}">修改</button>
+            <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(item._id)}" ${state.reportDeletePending === item._id ? 'disabled' : ''}>${state.reportDeletePending === item._id ? '删除中…' : '删除'}</button>
+          </div>
+        </div>`
       }).join('')}</div>`}
   </div>`
 }
 
-function loadSavedReport(id) {
+function loadSavedReport(id, options = {}) {
   const report = (state.savedReports || []).find(item => item._id === id)
   if (!report || !(state.data?.students || []).some(item => item.name === report.student)) return
   state.reportStudent = report.student
@@ -2936,6 +2970,33 @@ function loadSavedReport(id) {
   state.reportError = ''
   state.view = 'reportView'
   render()
+  if (options.edit) openReportEditor()
+}
+
+async function deleteSavedReport(id) {
+  if (!id || state.reportDeletePending) return
+  const report = (state.savedReports || []).find(item => item._id === id)
+  const title = report?.title || state.reportResult?.result?.title || '这份报告'
+  if (!window.confirm(`确定删除报告「${title}」吗？删除后无法恢复。`)) return
+  state.reportDeletePending = id
+  render()
+  try {
+    const response = await fetch(`/api/reports/saved?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.savedReports = (state.savedReports || []).filter(item => item._id !== id)
+    state.savedReportsError = ''
+    state.reportError = ''
+    state.reportMessage = ''
+    if (state.reportResult?.savedReportId === id) state.reportResult = null
+    if (state.view === 'reportView') state.view = 'reportHistory'
+  } catch (error) {
+    if (state.view === 'reportView') state.reportError = error.message || String(error)
+    else state.savedReportsError = error.message || String(error)
+  } finally {
+    state.reportDeletePending = ''
+    render()
+  }
 }
 
 function reportPageHtml() {
@@ -2985,6 +3046,7 @@ function reportResultToolbarHtml(currentReport) {
       <button class="cuoti-btn" type="button" data-report-edit>编辑报告</button>
       <button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存或更新到报告库' : '报告库需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '更新到报告库' : '保存到报告库'}</button>
       <button class="cuoti-btn" type="button" data-report-export${state.reportExporting ? ' disabled' : ''}>${state.reportExporting ? '导出中…' : '导出 PDF'}</button>
+      ${state.view === 'reportView' && currentReport.savedReportId ? `<button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(currentReport.savedReportId)}" ${state.reportDeletePending === currentReport.savedReportId ? 'disabled' : ''}>${state.reportDeletePending === currentReport.savedReportId ? '删除中…' : '删除报告'}</button>` : ''}
     </div>
   </div>`
 }
@@ -5520,6 +5582,10 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-report-saved-retry]')) { loadSavedReports(true); return }
   const savedReportButton = event.target.closest('[data-report-load]')
   if (savedReportButton) { loadSavedReport(savedReportButton.dataset.reportLoad); return }
+  const savedReportEditButton = event.target.closest('[data-report-edit-saved]')
+  if (savedReportEditButton) { loadSavedReport(savedReportEditButton.dataset.reportEditSaved, { edit: true }); return }
+  const reportDeleteButton = event.target.closest('[data-report-delete]')
+  if (reportDeleteButton) { deleteSavedReport(reportDeleteButton.dataset.reportDelete); return }
   if (event.target.closest('[data-report-back-history]')) { state.view = 'reportHistory'; render(); return }
   const bankSortButton = event.target.closest('[data-bank-sort]')
   if (bankSortButton) {
@@ -5799,6 +5865,16 @@ content.addEventListener('click', event => {
     return
   }
   if (event.target.closest('[data-history-retry]')) { loadPaperHistory(); return }
+  const historyDelete = event.target.closest('[data-history-delete]')
+  if (historyDelete) {
+    deleteSavedPaper(historyDelete.dataset.historyDelete)
+    return
+  }
+  const paperDelete = event.target.closest('[data-paper-delete]')
+  if (paperDelete) {
+    deleteSavedPaper(paperDelete.dataset.paperDelete)
+    return
+  }
   const historyView = event.target.closest('[data-history-view]')
   if (historyView) {
     viewHistoryPaper(historyView.dataset.historyView)

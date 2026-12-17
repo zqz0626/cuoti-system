@@ -6,11 +6,11 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
-import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './lib/paper.js'
+import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePaper } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 
@@ -520,6 +520,19 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: await mongoSaveReport(payload) })
       return
     }
+    if (req.method === 'DELETE' && url.pathname === '/api/reports/saved') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '报告历史需要 MongoDB' })
+        return
+      }
+      const reportId = url.searchParams.get('id') || ''
+      if (!reportId) {
+        json(res, 400, { ok: false, error: '缺少报告编号' })
+        return
+      }
+      json(res, 200, { ok: true, data: await mongoDeleteReport(reportId) })
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {
       if (!mongoEnabled()) {
         json(res, 409, { ok: false, error: '周报 API 需要 MongoDB' })
@@ -684,6 +697,20 @@ const server = http.createServer(async (req, res) => {
         return
       }
       json(res, 200, { ok: true, data: { papers: mongoEnabled() ? await mongoListPapers() : listPapers(root) } })
+      return
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/paper') {
+      const root = dashboardRoot()
+      if (!root) {
+        json(res, 409, { ok: false, error: '还没有建库，先运行 /错题 建库' })
+        return
+      }
+      const paperPath = url.searchParams.get('path') || ''
+      if (!paperPath) {
+        json(res, 400, { ok: false, error: '缺少试卷路径' })
+        return
+      }
+      json(res, 200, { ok: true, data: mongoEnabled() ? await mongoDeletePaper(paperPath) : deletePaper(root, paperPath) })
       return
     }
     if (req.method === 'PATCH' && url.pathname === '/api/card') {

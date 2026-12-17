@@ -160,6 +160,16 @@ export function listPapers(root) {
   return papers.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 80)
 }
 
+export function deletePaper(root, paperPath) {
+  const full = resolveInside(root, paperPath)
+  if (!full || !full.toLowerCase().endsWith('.json') || !fs.existsSync(full)) throw new Error('找不到这份试卷记录')
+  if (!/^重组卷_\d{4}-\d{2}-\d{2}_\d{2,3}\.json$/.test(path.basename(full))) throw new Error('只能删除组卷历史里的试卷')
+  const markdownPath = full.replace(/\.json$/i, '.md')
+  fs.unlinkSync(full)
+  if (fs.existsSync(markdownPath)) fs.unlinkSync(markdownPath)
+  return { path: paperPath }
+}
+
 export function recordPaperResults(root, paperPath, results, options = {}) {
   const full = resolveInside(root, paperPath)
   if (!full || !full.endsWith('.json') || !fs.existsSync(full)) throw new Error('找不到这份试卷记录')
