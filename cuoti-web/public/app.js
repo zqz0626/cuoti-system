@@ -74,6 +74,7 @@ const state = {
   bankTopic: 'all',
   bankPoint: 'all',
   bankCause: 'all',
+  bankSort: 'desc',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
   composeStudent: 'all',
@@ -379,10 +380,13 @@ function recentHtml(cards, limit, title = '最近错题', options = {}) {
   const headActions = options.showType
     ? `<div class="cuoti-bank-head-actions"><button type="button" class="cuoti-review-toggle" data-review-toggle title="同时开启复习次数和状态改动" aria-label="同时开启复习次数和状态改动">${state.reviewEdit ? '锁定' : '开启改动'}</button><span>点一行看题卡</span></div>`
     : '<span>点一行看题卡</span>'
+  const dateHeading = options.showType
+    ? `<span class="cuoti-sort-head"><span>日期</span><span class="cuoti-bank-sort-buttons" role="group" aria-label="日期排序"><button type="button" class="cuoti-bank-sort-btn" data-bank-sort="asc" data-active="${state.bankSort === 'asc' ? 'true' : 'false'}" title="日期正序（早→晚）" aria-label="日期正序" aria-pressed="${state.bankSort === 'asc' ? 'true' : 'false'}">↑</button><button type="button" class="cuoti-bank-sort-btn" data-bank-sort="desc" data-active="${state.bankSort === 'desc' ? 'true' : 'false'}" title="日期倒序（晚→早）" aria-label="日期倒序" aria-pressed="${state.bankSort === 'desc' ? 'true' : 'false'}">↓</button></span></span>`
+    : '日期'
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3>${headActions}</div>
     ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th>${options.showType ? '<th>标签</th>' : ''}<th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
+      <thead><tr><th>${dateHeading}</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th>${options.showType ? '<th>标签</th>' : ''}<th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
       <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
   </div>`
@@ -427,8 +431,9 @@ function bankCards() {
       grade: card.grade || card.studentGrade || card.meta?.grade || '',
     }))
     : []
+  const direction = state.bankSort === 'asc' ? 1 : -1
   return [...wrong, ...similars].sort((a, b) => (
-    String(b.date || '').localeCompare(String(a.date || ''))
+    String(a.date || '').localeCompare(String(b.date || '')) * direction
     || String(a.studentName || '').localeCompare(String(b.studentName || ''), 'zh-CN')
     || String(a.topic || '').localeCompare(String(b.topic || ''), 'zh-CN')
   ))
@@ -5372,6 +5377,16 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-report-saved-retry]')) { loadSavedReports(true); return }
   const savedReportButton = event.target.closest('[data-report-load]')
   if (savedReportButton) { loadSavedReport(savedReportButton.dataset.reportLoad); return }
+  const bankSortButton = event.target.closest('[data-bank-sort]')
+  if (bankSortButton) {
+    const direction = bankSortButton.dataset.bankSort === 'asc' ? 'asc' : 'desc'
+    if (state.bankSort !== direction) {
+      state.bankSort = direction
+      state.errorPage = 1
+      render()
+    }
+    return
+  }
   if (event.target.closest('[data-review-toggle]')) {
     event.preventDefault()
     event.stopPropagation()

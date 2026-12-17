@@ -268,6 +268,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 13. 学习报告：右侧报告用“总览 / 关键指标 / 主要发现 / 建议与下一步 / 不确定的点”卡片布局，指标卡不能再用窄列挤压长文本；报告内容（含指标、发现及证据）必须可通过“编辑报告”修改；报告要能保存 / 更新到报告库并在左侧按当前学生重新打开，且能导出 PDF。保存报告仅 Mongo 支持，编辑和 PDF 导出不受影响。
 14. 题库支持年级筛选 chips，以及类型 `bankType`、状态 `bankStatus`、专题 `bankTopic`、知识点 `bankPoint`、错因 `bankCause`、标签 `errorTag` 筛选；所有条件与搜索取交集并重置分页。筛选项来自 `bankCards()` 的当前字段（未分类/未填写也作为选项），状态仅“待分析 / 已分析”；已选值失效时 `normalizeBankFilters()` 自动归回 `all`。
 15. 标签长度：每个标签最多 **7 个字（按 Unicode 码点，`Array.from` 截断）**，去重、最多 20 项。后端统一走 `lib/tags.js` 的 `normalizeTags()`（`mongoSaveCard`、`mongoUpdateCard`、`normalizeSimilarItem`、文件模式 `saveIntakeCard`），前端用 `normalizeTagList()`；录入和题卡编辑的标签输入框要提示“每个最多 7 个字”。题库表格仅在 `options.showType` 时显示“标签”列（chips），总览的最近错题表不加该列。
+16. 题库日期排序：`state.bankSort` 只有 `desc`（默认）/ `asc`，`bankCards()` 按 `date` 应用方向并保留学生、专题的稳定次级排序。题库表头“日期”右侧的 `<button data-bank-sort>` ↑/↓ 切换排序并重置 `errorPage`；总览最近错题表不显示排序按钮。
 
 ## 8. 修改后的验证清单
 
