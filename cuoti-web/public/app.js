@@ -59,6 +59,7 @@ const state = {
   loading: true,
   view: 'overview',
   reviewEdit: false,
+  statusPending: '',
   query: '',
   studentFilter: 'all',
   studentPage: 1,
@@ -332,6 +333,11 @@ function barsHtml(title, hint, items, color) {
 function cardRow(card, options = {}) {
   const reviewCount = Math.max(0, Number(card.reviewCount) || 0)
   const isSimilar = card.type === 'similar' || card.kind === 'similar'
+  const canEditStatus = Boolean(options.showType) && Array.isArray(state.data?.similarQuestions)
+  const status = card.status || '待分析'
+  const statusChoices = ['待分析', '已分析', '拓展']
+  if (!statusChoices.includes(status)) statusChoices.push(status)
+  const statusTone = status === '已分析' ? 'done' : status === '拓展' ? 'extension' : status === '待分析' ? 'pending' : 'other'
   return `<tr data-card="${esc(card.relPath)}">
     <td>${esc(card.date)}</td>${options.showType ? `<td><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span></td>` : ''}<td>${esc(isSimilar ? (card.student || '通用') : card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
     <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
@@ -339,7 +345,7 @@ function cardRow(card, options = {}) {
       <button type="button" class="cuoti-review-step" data-review-step="-1" data-review-path="${esc(card.relPath)}" ${reviewCount <= 0 ? 'disabled' : ''} aria-label="复习次数减一">−</button>
       <span class="cuoti-review-value">${fmt(reviewCount)} 次</span>
       <button type="button" class="cuoti-review-step" data-review-step="1" data-review-path="${esc(card.relPath)}" aria-label="复习次数加一">+</button>
-    </span>` : `<span class="cuoti-review-locked">${fmt(reviewCount)} 次</span>`}</td><td><span class="cuoti-pill">${esc(card.status)}</span></td>
+    </span>` : `<span class="cuoti-review-locked">${fmt(reviewCount)} 次</span>`}</td><td class="cuoti-status-td">${canEditStatus ? `<select class="cuoti-status-select" data-card-status="${esc(card.relPath)}" data-status="${esc(status)}" data-status-tone="${statusTone}" aria-label="切换题目状态">${statusChoices.map(item => `<option value="${esc(item)}"${item === status ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select>` : `<span class="cuoti-pill">${esc(status)}</span>`}</td>
   </tr>`
 }
 
@@ -868,6 +874,62 @@ async function changeReviewCount(path, delta, button) {
   } finally {
     state.reviewPending = ''
   }
+}
+
+async function changeCardStatus(select) {
+  if (!select) return
+  const path = select.dataset.cardStatus || ''
+  const next = select.value
+  const previous = select.dataset.status || ''
+  if (!path || !next || next === previous) return
+  if (state.statusPending) { select.value = previous; return }
+  state.statusPending = path
+  select.disabled = true
+  try {
+    const response = await fetch('/api/card', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path, status: next }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    applyCardStatus(path, next)
+    state.statusPending = ''
+    render()
+  } catch (error) {
+    state.statusPending = ''
+    if (select.isConnected) {
+      select.value = previous
+      select.disabled = false
+    }
+    window.alert(error.message || String(error))
+  }
+}
+
+function applyCardStatus(path, status) {
+  if (!state.data) return
+  const update = (card, student = null) => {
+    if (!card || card.relPath !== path) return false
+    const previous = card.status
+    card.status = status
+    const isSimilar = card.type === 'similar' || card.kind === 'similar'
+    if (student && !isSimilar && previous !== status) {
+      const before = previous === '待分析' ? 1 : 0
+      const after = status === '待分析' ? 1 : 0
+      if (before !== after) {
+        student.unanalyzed = Math.max(0, Number(student.unanalyzed || 0) + after - before)
+        if (state.data.totals) state.data.totals.unanalyzed = Math.max(0, Number(state.data.totals.unanalyzed || 0) + after - before)
+      }
+    }
+    return true
+  }
+  for (const student of state.data.students || []) {
+    for (const card of student.cards || []) update(card, student)
+    for (const card of student.similar || []) update(card)
+  }
+  for (const card of state.data.similarQuestions || []) update(card)
+  for (const card of state.data.recent || []) update(card)
+  if (state.currentCard?.relPath === path) state.currentCard.status = status
 }
 
 function applyReviewCount(path, count) {
@@ -4662,6 +4724,10 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-card-status]')) {
+    changeCardStatus(event.target)
+    return
+  }
   if (event.target.matches('[data-report-student]')) {
     state.reportStudent = event.target.value
     state.reportKey = ''
@@ -5136,6 +5202,7 @@ content.addEventListener('click', event => {
     exportPaperPdf()
     return
   }
+  if (event.target.closest('[data-card-status]')) return
   const card = event.target.closest('[data-card]')
   if (card) { openCard(card.dataset.card); return }
   const studentPageButton = event.target.closest('[data-student-page]')

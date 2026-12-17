@@ -3329,3 +3329,42 @@ select option { background-color: var(--cuoti-surface); color: var(--cuoti-text)
   .cuoti-intake-kind-switch { width: 100%; }
   .cuoti-intake-kind-switch button { flex: 1; padding: 0 12px; }
 }
+
+/* Bank table: inline status switch */
+.cuoti-status-td { white-space: nowrap; }
+.cuoti-status-select {
+  width: auto; min-width: 84px; height: 29px;
+  padding: 0 26px 0 11px !important;
+  border: 1px solid var(--cuoti-field-border) !important;
+  border-radius: 999px !important;
+  background-color: var(--cuoti-field-bg) !important;
+  background-position: right 8px center !important;
+  background-size: 10px !important;
+  color: var(--cuoti-text); font-size: 12px; font-weight: 600; line-height: 1;
+  cursor: pointer; box-shadow: none;
+}
+.cuoti-status-select:hover {
+  border-color: color-mix(in srgb, var(--cuoti-accent) 44%, var(--cuoti-border)) !important;
+  background-color: var(--cuoti-field-bg-hover) !important;
+}
+.cuoti-status-select:focus-visible {
+  border-color: var(--cuoti-accent) !important;
+  box-shadow: 0 0 0 3px var(--cuoti-field-focus);
+  outline: none;
+}
+.cuoti-status-select:disabled { opacity: .6; cursor: progress; }
+.cuoti-status-select[data-status-tone="pending"] {
+  color: var(--cuoti-amber);
+  border-color: color-mix(in srgb, var(--cuoti-amber) 30%, var(--cuoti-border)) !important;
+  background-color: color-mix(in srgb, var(--cuoti-amber) 8%, var(--cuoti-field-bg)) !important;
+}
+.cuoti-status-select[data-status-tone="done"] {
+  color: var(--cuoti-green);
+  border-color: color-mix(in srgb, var(--cuoti-green) 30%, var(--cuoti-border)) !important;
+  background-color: color-mix(in srgb, var(--cuoti-green) 8%, var(--cuoti-field-bg)) !important;
+}
+.cuoti-status-select[data-status-tone="extension"] {
+  color: var(--cuoti-accent);
+  border-color: color-mix(in srgb, var(--cuoti-accent) 32%, var(--cuoti-border)) !important;
+  background-color: color-mix(in srgb, var(--cuoti-accent) 8%, var(--cuoti-field-bg)) !important;
+}
