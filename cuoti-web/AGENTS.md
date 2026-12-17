@@ -212,7 +212,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 6.2 页面与关键状态
 
-- 主视图（`state.view`）：`overview`、`students`、`recent`、`intake`、`compose`、`composeHistory`、`report`、`reportHistory`、`settings`、`help`。侧栏“组卷”下有“开始组卷 / 组卷历史”，“报告”下有“生成报告 / 报告历史”；`render()` 设置子项 `data-active` 和所属 `.cuoti-nav-group` 的 `data-active`。`composeHistory` 进入时调用 `loadPaperHistory()`，`reportHistory` 由渲染钩子加载 `savedReports`；报表/组卷历史不重复显示页内大标题。
+- 主视图（`state.view`）：`overview`、`students`、`recent`、`intake`、`compose`、`composeHistory`、`paperView`、`report`、`reportHistory`、`reportView`、`settings`、`help`。侧栏“组卷”下有“开始组卷 / 组卷历史”，“报告”下有“生成报告 / 报告历史”；`render()` 设置子项 `data-active` 和所属 `.cuoti-nav-group` 的 `data-active`，`paperView` 高亮“组卷历史”、`reportView` 高亮“报告历史”。`composeHistory` 进入时调用 `loadPaperHistory()`，`reportHistory` 由渲染钩子加载 `savedReports`；历史页不重复显示页内大标题。
 - 页面加载：`loadDashboard()` → `GET /api/dashboard` → `state.data`。
 - AI 设置：`loadAiSettings()` → `GET /api/settings/ai` → `state.aiSettings` + 可编辑副本 `state.aiPrompts`；不要直接把可编辑副本和服务器对象混用（保存后要用 `cloneAiPrompts` 刷新）。
 - AI 分析弹窗状态在 `state.aiRun`；配置选择、标准/大纲选择、查看、编辑、删除、新增、预览开关都在这里。顶部模型配置选择是自定义下拉（`data-ai-run-config-toggle` / `data-ai-run-config-option`），不再使用原生 `<select>`；点外部或 Esc 收起。
@@ -269,7 +269,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 14. 题库支持年级筛选 chips，以及类型 `bankType`、状态 `bankStatus`、专题 `bankTopic`、知识点 `bankPoint`、错因 `bankCause`、标签 `errorTag` 筛选；所有条件与搜索取交集并重置分页。筛选项来自 `bankCards()` 的当前字段（未分类/未填写也作为选项），状态仅“待分析 / 已分析”；已选值失效时 `normalizeBankFilters()` 自动归回 `all`。
 15. 标签长度：每个标签最多 **7 个字（按 Unicode 码点，`Array.from` 截断）**，去重、最多 20 项。后端统一走 `lib/tags.js` 的 `normalizeTags()`（`mongoSaveCard`、`mongoUpdateCard`、`normalizeSimilarItem`、文件模式 `saveIntakeCard`），前端用 `normalizeTagList()`；录入和题卡编辑的标签输入框要提示“每个最多 7 个字”。题库表格仅在 `options.showType` 时显示“标签”列（chips），总览的最近错题表不加该列。
 16. 题库日期排序：`state.bankSort` 只有 `desc`（默认）/ `asc`，`bankCards()` 按 `date` 应用方向并保留学生、专题的稳定次级排序。题库表头“日期”右侧的 `<button data-bank-sort>` ↑/↓ 切换排序并重置 `errorPage`；总览最近错题表不显示排序按钮。
-17. 二级导航：侧栏“组卷”组只包含“开始组卷 / 组卷历史”两个子项，“报告”组只包含“生成报告 / 报告历史”两个子项；组头是不可点击的分组标题。组卷开始页不再有“历史”按钮和行内历史面板；报告生成页不再内嵌报告库列表。`loadHistoryPaper()` 成功后切回 `compose`；`loadSavedReport()` 成功后切回 `report`。
+17. 二级导航：侧栏“组卷”组只包含“开始组卷 / 组卷历史”两个子项，“报告”组只包含“生成报告 / 报告历史”两个子项；组头是不可点击的分组标题。组卷开始页不再有“历史”按钮和行内历史面板；报告生成页不再内嵌报告库列表。历史页有独立的只读查看页：组卷历史每行有“查看 / 载入编辑”，`viewHistoryPaper()` 进入 `paperView`（`paperViewer` 状态），查看页可返回历史、“载入编辑”或导出 PDF；报告历史点一份由 `loadSavedReport()` 进入 `reportView`（复用 `state.reportResult`），只展示报告结果和工具栏，不显示生成器选择面板，可编辑、更新、导出或返回报告历史。`loadHistoryPaper()` 成功后切回 `compose`。
 18. 学生页不显示底部汇总（原 `.cuoti-page-summary`：“N 位学生 · N 道错题 · N 道待分析 · 累计复习 N 次”）；`studentsHtml()` 只渲染学生列表和详情布局。
 
 ## 8. 修改后的验证清单
@@ -337,7 +337,7 @@ GET /api/analysis/scenarios
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
 - 帮助中心：`helpHtml()`、`helpData()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`；
 - 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
-- 学习报告 / 历史导航：`reportResultHtml()`、`reportHistoryPageHtml()`、`loadSavedReports()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`、`composeHistoryPageHtml()`、`loadPaperHistory()`、`loadHistoryPaper()`；后端 `mongoSaveReport()`、`mongoListReports()`，路由 `/api/reports/saved`；
+- 学习报告 / 历史导航与查看页：`reportResultHtml()`、`reportResultToolbarHtml()`、`reportHistoryPageHtml()`、`reportViewPageHtml()`、`loadSavedReports()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`、`composeHistoryPageHtml()`、`paperViewerPageHtml()`、`exportPaperViewerPdf()`、`hydrateHistoryPaper()`、`loadPaperHistory()`、`loadHistoryPaper()`、`viewHistoryPaper()`；后端 `mongoSaveReport()`、`mongoListReports()`，路由 `/api/reports/saved`；
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
 - AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；
