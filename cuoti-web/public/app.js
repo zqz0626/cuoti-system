@@ -138,7 +138,7 @@ const state = {
   aiOutlineEditing: false,
   aiOutlineId: '',
   aiOutlineViewing: false,
-  aiSettingsPreviewOpen: true,
+  aiSettingsPreviewOpen: false,
   aiDeleteTarget: null,
   aiRun: null,
   cardAiCompare: null,
@@ -2639,7 +2639,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     configId: activeConfig?.id || '',
     configs,
     notice: '',
-    previewOpen: true,
+    previewOpen: false,
     running: false,
     error: '',
   }
