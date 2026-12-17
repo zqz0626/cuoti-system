@@ -54,17 +54,25 @@ function savePageSizes() {
 }
 
 function savedNavCollapsed() {
+  const collapsed = { intake: true, compose: true, report: true }
   try {
-    const value = JSON.parse(localStorage.getItem('cuoti-nav-collapsed-v1') || '{}')
-    return { intake: Boolean(value.intake), compose: Boolean(value.compose), report: Boolean(value.report) }
+    const raw = localStorage.getItem('cuoti-nav-collapsed-v2')
+    if (!raw) return collapsed
+    const value = JSON.parse(raw)
+    if (!value || typeof value !== 'object') return collapsed
+    return {
+      intake: typeof value.intake === 'boolean' ? value.intake : true,
+      compose: typeof value.compose === 'boolean' ? value.compose : true,
+      report: typeof value.report === 'boolean' ? value.report : true,
+    }
   } catch (_) {
-    return { intake: false, compose: false, report: false }
+    return collapsed
   }
 }
 
 function saveNavCollapsed() {
   try {
-    localStorage.setItem('cuoti-nav-collapsed-v1', JSON.stringify({
+    localStorage.setItem('cuoti-nav-collapsed-v2', JSON.stringify({
       intake: Boolean(state.navCollapsed?.intake),
       compose: Boolean(state.navCollapsed?.compose),
       report: Boolean(state.navCollapsed?.report),
