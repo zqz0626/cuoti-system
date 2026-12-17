@@ -138,6 +138,7 @@ const state = {
   aiOutlineEditing: false,
   aiOutlineId: '',
   aiOutlineViewing: false,
+  aiSettingsPreviewOpen: true,
   aiDeleteTarget: null,
   aiRun: null,
   cardAiCompare: null,
@@ -2304,6 +2305,36 @@ function templatePreview(prompt, length = 96) {
   return text ? (text.length > length ? `${text.slice(0, length)}…` : text) : '（空模板）'
 }
 
+function composePromptWithStandard(template, standard) {
+  const text = String(template || '')
+  const value = String(standard || '')
+  if (/\{\{\s*standard\s*\}\}/.test(text)) {
+    return text.replace(/\{\{\s*standard\s*\}\}/g, () => value)
+  }
+  return value ? `${value}\n\n${text}` : text
+}
+
+function composeRunPrompt(run) {
+  const standard = (run.standards || []).find(item => item.id === run.standardId)?.value || ''
+  return composePromptWithStandard(run.prompt, standard)
+}
+
+function refreshAiPromptPreview() {
+  const preview = modalRoot.querySelector('[data-ai-final-preview]')
+  if (preview && state.aiRun) preview.textContent = composeRunPrompt(state.aiRun)
+}
+
+function settingsPreviewStandard() {
+  const standards = state.aiPrompts?.standards || []
+  const scenario = state.aiPromptTab
+  const available = standards.filter(item => item.scenario === scenario || item.scenario === 'all')
+  const defaultId = state.aiPrompts?.scenarioDefaults?.[scenario]
+  if (state.aiStandardEditing || state.aiStandardViewing) {
+    return available.find(item => item.id === state.aiStandardId) || available.find(item => item.id === defaultId) || available[0] || null
+  }
+  return available.find(item => item.id === defaultId) || available[0] || null
+}
+
 function settingsEditingOutline() {
   if (!state.aiOutlineEditing) return null
   const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
@@ -2314,6 +2345,26 @@ function settingsViewingOutline() {
   if (!state.aiOutlineViewing) return null
   const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
   return scenario?.templates?.find(item => item.id === state.aiOutlineId) || null
+}
+
+function settingsPreviewPrompt() {
+  const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
+  const outline = settingsEditingOutline()
+  if (outline && outline.prompt !== undefined) return outline.prompt
+  const viewed = settingsViewingOutline()
+  if (viewed && viewed.prompt !== undefined) return viewed.prompt
+  if (String(scenario?.prompt || '').trim()) return scenario.prompt
+  return scenario?.templates?.[0]?.prompt || ''
+}
+
+function settingsFinalPromptText() {
+  const standard = settingsPreviewStandard()
+  return composePromptWithStandard(settingsPreviewPrompt(), standard?.value || '')
+}
+
+function refreshSettingsPromptPreview() {
+  const preview = document.querySelector('[data-ai-settings-final-preview]')
+  if (preview) preview.textContent = settingsFinalPromptText()
 }
 
 function renderAiRunModal() {
@@ -2333,6 +2384,8 @@ function renderAiRunModal() {
   const standardEditing = (run.standards || []).find(standard => standard.id === run.standardEditId) || null
   const templateEditing = (run.templates || []).find(template => template.id === run.templateEditId) || null
   const runDefaultStandardId = state.aiPrompts?.scenarioDefaults?.[run.scenario] || ''
+  const previewOpen = Boolean(run.previewOpen)
+  const finalPrompt = composeRunPrompt(run)
   const standardCard = (standard) => `<article class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span>${standard.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-standard="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-standard="${esc(standard.id)}">删除</button></span>`}</article>`
   const outlineCard = (template) => `<article class="cuoti-ai-standard-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(template.name)}</b>${template.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt, 160))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span>${template.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-template="${esc(template.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-template="${esc(template.id)}">删除</button></span>`}</article>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
@@ -2355,6 +2408,16 @@ function renderAiRunModal() {
           ${templateEditing ? `<div class="cuoti-ai-outline-editor"><div class="cuoti-ai-config-editor-head"><div><b>编辑：${esc(templateEditing.name)}</b><span>修改后点“保存大纲”才会写入配置；这个大纲会和选中的分析标准组合成最终提示词</span></div></div><label class="cuoti-ai-field"><span>大纲名称</span><input data-ai-run-template-edit-name value="${esc(run.templateEditName || '')}" placeholder="例如：基础巩固 / 期中讲评"></label><textarea class="cuoti-ai-textarea cuoti-ai-outline-text" data-ai-run-template-edit-prompt rows="12" spellcheck="false">${esc(run.templateEditPrompt || '')}</textarea><div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}。其中 <code>{{standard}}</code> 会被替换成选中的分析标准；没有写这个占位符时，标准会自动加在提示词最前面。</div><div class="cuoti-ai-actions"><button class="cuoti-btn cuoti-primary" type="button" data-ai-run-save-template-edit>保存大纲</button><button class="cuoti-btn" type="button" data-ai-run-close-template-edit>关闭编辑</button></div></div>` : ''}
         </section>
       </div>
+      <section class="cuoti-ai-final-preview cuoti-ai-run-preview" data-open="${previewOpen ? 'true' : 'false'}">
+        <div class="cuoti-ai-final-preview-head">
+          <button class="cuoti-ai-preview-toggle" type="button" data-ai-run-preview-toggle aria-expanded="${previewOpen ? 'true' : 'false'}">
+            <span class="cuoti-ai-preview-chevron">${previewOpen ? '▾' : '▸'}</span>
+            <span class="cuoti-ai-preview-copy"><b>最终提示词预览</b><small>${previewOpen ? '当前分析标准已插入到 {{standard}} 的位置；其余占位符会在真正发送时替换' : '已收起，点击展开查看标准和大纲合并后的最终提示词'}</small></span>
+          </button>
+          <span class="cuoti-ai-preview-tag">user 消息</span>
+        </div>
+        ${previewOpen ? `<pre data-ai-final-preview>${esc(finalPrompt)}</pre>` : ''}
+      </section>
       ${run.notice ? `<div class="cuoti-ai-run-notice">${esc(run.notice)}</div>` : ''}
     </div>
     ${run.error ? `<div class="cuoti-error">${esc(run.error)}</div>` : ''}
@@ -2576,6 +2639,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     configId: activeConfig?.id || '',
     configs,
     notice: '',
+    previewOpen: true,
     running: false,
     error: '',
   }
@@ -2619,6 +2683,7 @@ function aiSettingsPageHtml() {
   const selectedStandard = scenarioStandards.find(standard => standard.id === state.aiStandardId) || scenarioStandards[0] || null
   const standardQuery = scenarioStandards.length > 2 ? state.aiStandardSearch.trim().toLowerCase() : ''
   const visibleStandards = scenarioStandards.filter(standard => !standardQuery || [standard.name, standard.value].join(' ').toLowerCase().includes(standardQuery))
+  const settingsPreview = composePromptWithStandard(settingsPreviewPrompt(), (settingsPreviewStandard() || selectedStandard)?.value || '')
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
@@ -2660,7 +2725,7 @@ function aiSettingsPageHtml() {
 
     <section class="cuoti-ai-card cuoti-ai-prompts-card">
       <div class="cuoti-ai-card-head">
-        <div><h2>提示词与标准</h2><p>左边是分析标准，右边是提示词大纲。修改后点对应保存按钮生效。</p></div>
+        <div><h2>提示词与标准</h2><p>左边是分析标准，右边是提示词大纲。修改后点对应保存按钮生效；最下面可以查看合并后的最终提示词。</p></div>
         <span class="cuoti-ai-dirty" data-ai-dirty>${state.aiPromptDirty ? '有未保存修改' : ''}</span>
       </div>
       <div class="cuoti-ai-scenario-switch">
@@ -2717,6 +2782,16 @@ function aiSettingsPageHtml() {
           ${state.aiPromptMessage ? `<div class="cuoti-settings-success">${esc(state.aiPromptMessage)}</div>` : ''}
         </section>
       </div>
+      <section class="cuoti-ai-final-preview cuoti-ai-settings-preview" data-open="${state.aiSettingsPreviewOpen ? 'true' : 'false'}">
+        <div class="cuoti-ai-final-preview-head">
+          <button class="cuoti-ai-preview-toggle" type="button" data-ai-preview-toggle aria-expanded="${state.aiSettingsPreviewOpen ? 'true' : 'false'}">
+            <span class="cuoti-ai-preview-chevron">${state.aiSettingsPreviewOpen ? '▾' : '▸'}</span>
+            <span class="cuoti-ai-preview-copy"><b>最终提示词预览</b><small>${state.aiSettingsPreviewOpen ? '当前分析标准已插入 {{standard}} 位置；其余占位符会在真正发送时替换' : '已收起，点击展开查看标准和大纲合并后的最终提示词'}</small></span>
+          </button>
+          <span class="cuoti-ai-preview-tag">user 消息</span>
+        </div>
+        ${state.aiSettingsPreviewOpen ? `<pre data-ai-settings-final-preview>${esc(settingsPreview)}</pre>` : ''}
+      </section>
     </section>
   </div>`
 }
@@ -3776,6 +3851,7 @@ content.addEventListener('input', event => {
     const standard = (state.aiPrompts?.standards || []).find(item => item.id === state.aiStandardId)
     if (standard) standard.value = event.target.value
     markAiPromptsDirty()
+    refreshSettingsPromptPreview()
     return
   }
   if (event.target.matches('[data-ai-standard-name]')) {
@@ -3820,6 +3896,7 @@ content.addEventListener('input', event => {
       }
     }
     markAiPromptsDirty()
+    refreshSettingsPromptPreview()
     return
   }
   if (event.target.matches('[data-ai-run-standard-search]')) {
@@ -3841,6 +3918,7 @@ content.addEventListener('input', event => {
     const scenario = state.aiPrompts?.scenarios?.[state.aiPromptTab]
     if (scenario) scenario.prompt = event.target.value
     markAiPromptsDirty()
+    refreshSettingsPromptPreview()
     return
   }
   if (event.target.matches('[data-intake-question]')) { state.intakeQuestion = event.target.value; return }
@@ -4094,6 +4172,11 @@ content.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-new-standard]')) { openAiStandardModal(); return }
   if (event.target.closest('[data-ai-restore-standards]')) { restoreAiDefaultStandards(); return }
+  if (event.target.closest('[data-ai-preview-toggle]')) {
+    state.aiSettingsPreviewOpen = !state.aiSettingsPreviewOpen
+    render()
+    return
+  }
   if (event.target.closest('[data-ai-scenario-default-apply]')) {
     const picker = document.querySelector('[data-ai-scenario-default-pick]')
     if (picker) setAiScenarioDefault(state.aiPromptTab, picker.value)
@@ -4477,6 +4560,11 @@ modalRoot.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-run-new-standard]') && state.aiRun) {
     openAiStandardModal(state.aiRun.scenario, true)
+    return
+  }
+  if (event.target.closest('[data-ai-run-preview-toggle]') && state.aiRun) {
+    state.aiRun.previewOpen = !state.aiRun.previewOpen
+    renderAiRunModal()
     return
   }
   if (event.target.closest('[data-ai-card-analyze]')) {
