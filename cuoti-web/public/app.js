@@ -3859,10 +3859,35 @@ sidebar.addEventListener('click', event => {
 
 helpButton.addEventListener('click', showHelp)
 
-document.getElementById('refresh').addEventListener('click', async () => {
+let refreshLabelTimer = 0
+const refreshButton = document.getElementById('refresh')
+refreshButton.addEventListener('click', async () => {
+  if (refreshButton.disabled) return
+  const label = refreshButton.textContent
+  refreshButton.disabled = true
+  refreshButton.textContent = '刷新中…'
   state.help = null
-  await loadDashboard()
-  if (state.view === 'help') showHelp()
+  let failed = false
+  try {
+    if (state.view === 'settings') {
+      await Promise.all([loadDashboard(), loadAiSettings()])
+      failed = Boolean(state.aiSettingsError)
+    } else {
+      await loadDashboard()
+      if (state.view === 'intake') await loadTaxonomy()
+      if (state.view === 'help') await loadHelp()
+      failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError))
+    }
+  } catch {
+    failed = true
+  } finally {
+    clearTimeout(refreshLabelTimer)
+    refreshButton.disabled = false
+    refreshButton.textContent = failed ? '刷新失败' : '已刷新'
+    refreshLabelTimer = setTimeout(() => {
+      if (!refreshButton.disabled) refreshButton.textContent = label
+    }, 1200)
+  }
 })
 
 content.addEventListener('input', event => {
