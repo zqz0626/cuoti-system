@@ -3886,7 +3886,7 @@ refreshButton.addEventListener('click', async () => {
     refreshButton.textContent = failed ? '刷新失败' : '已刷新'
     refreshLabelTimer = setTimeout(() => {
       if (!refreshButton.disabled) refreshButton.textContent = label
-    }, 1200)
+    }, 500)
   }
 })
 
