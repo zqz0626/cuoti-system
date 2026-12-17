@@ -45,10 +45,17 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v5l3.2 2"/></svg>
           <span>题库</span>
         </button>
-        <button class="cuoti-side-link" type="button" data-view="intake">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/><path d="M4 4h16v16H4z"/></svg>
-          <span>录入</span>
-        </button>
+        <div class="cuoti-nav-group" data-nav-group="intake">
+          <button class="cuoti-side-parent" type="button" data-nav-toggle="intake" aria-expanded="true" aria-controls="cuoti-nav-intake">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/><path d="M4 4h16v16H4z"/></svg>
+            <span>录入</span>
+            <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cuoti-side-subnav" id="cuoti-nav-intake" data-nav-sub="intake" role="group" aria-label="录入">
+            <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="intake" data-intake-kind="wrong"><span>错题</span></button>
+            <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="intake" data-intake-kind="similar"><span>同类型题</span></button>
+          </div>
+        </div>
         <div class="cuoti-nav-group" data-nav-group="compose">
           <button class="cuoti-side-parent" type="button" data-nav-toggle="compose" aria-expanded="true" aria-controls="cuoti-nav-compose">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 13h8M8 16.5h5"/></svg>

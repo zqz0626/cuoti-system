@@ -56,15 +56,16 @@ function savePageSizes() {
 function savedNavCollapsed() {
   try {
     const value = JSON.parse(localStorage.getItem('cuoti-nav-collapsed-v1') || '{}')
-    return { compose: Boolean(value.compose), report: Boolean(value.report) }
+    return { intake: Boolean(value.intake), compose: Boolean(value.compose), report: Boolean(value.report) }
   } catch (_) {
-    return { compose: false, report: false }
+    return { intake: false, compose: false, report: false }
   }
 }
 
 function saveNavCollapsed() {
   try {
     localStorage.setItem('cuoti-nav-collapsed-v1', JSON.stringify({
+      intake: Boolean(state.navCollapsed?.intake),
       compose: Boolean(state.navCollapsed?.compose),
       report: Boolean(state.navCollapsed?.report),
     }))
@@ -4088,6 +4089,30 @@ async function prepareIntakeImage(file) {
   })
 }
 
+function setIntakeKind(kind) {
+  const next = kind === 'similar' ? 'similar' : 'wrong'
+  if (next === state.intakeKind) return false
+  state.intakeKind = next
+  state.intakeSaved = null
+  state.intakeError = ''
+  state.intakeAnalyzed = null
+  state.intakeSteps = []
+  state.intakeAnswerImage = ''
+  state.intakeMyAnswer = ''
+  state.intakeCause = ''
+  state.intakeTopicId = ''
+  state.intakeTopic = ''
+  state.intakePoint = ''
+  if (next === 'similar') {
+    state.intakeStudent = ''
+    state.intakeStudentQuery = ''
+    state.intakeGradeFilter = 'all'
+  } else if (!state.intakeStudent) {
+    state.intakeStudent = state.data?.students?.[0]?.name || ''
+  }
+  return true
+}
+
 function intakePageHtml() {
   const students = state.data?.students || []
   const isSimilarKind = state.intakeKind === 'similar'
@@ -4110,13 +4135,6 @@ function intakePageHtml() {
       <div class="cuoti-intake-heading"><div class="cuoti-intake-kicker">${isSimilarKind ? 'NEW SIMILAR QUESTION' : 'NEW MISTAKE'}</div><h1>${isSimilarKind ? '录入一道同类型题' : '记录一道错题'}</h1><p>${isSimilarKind ? '可以直接录入同类型题；学生和关联错题都不是必填。' : '先保存题目，分类和解析可以以后再补。'}</p></div>
       <div class="cuoti-intake-head-actions"><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
     </header>
-    <div class="cuoti-intake-kind-row">
-      <div class="cuoti-intake-kind-switch" role="tablist" aria-label="录入类型">
-        <button type="button" data-intake-kind="wrong" data-active="${isSimilarKind ? 'false' : 'true'}">错题</button>
-        <button type="button" data-intake-kind="similar" data-active="${isSimilarKind ? 'true' : 'false'}">同类型题</button>
-      </div>
-      <div class="cuoti-intake-kind-note">${isSimilarKind ? '同类型题可以不指定学生，也可以不关联错题，直接保存到题库。' : '错题需要归属到一位学生。'}</div>
-    </div>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>${state.intakeSaved.kind === 'similar' ? '已保存到题库' : '已保存到错题本'}</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>${state.intakeSaved.kind === 'similar' ? '查看同类型题' : '查看错题'}</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
       <section class="cuoti-intake-panel">
@@ -4453,8 +4471,10 @@ function render() {
   const data = state.data
   content.dataset.view = state.view
   const activeNavView = state.view
+  const activeIntakeKind = state.intakeKind === 'similar' ? 'similar' : 'wrong'
   document.querySelectorAll('[data-view]').forEach(button => {
-    button.dataset.active = button.dataset.view === activeNavView ? 'true' : 'false'
+    const active = button.dataset.view === activeNavView && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
+    button.dataset.active = active ? 'true' : 'false'
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
     group.dataset.active = group.querySelector('[data-view][data-active="true"]') ? 'true' : 'false'
@@ -5305,6 +5325,7 @@ sidebar.addEventListener('click', event => {
   }
   const button = event.target.closest('[data-view]')
   if (!button) return
+  if (button.dataset.view === 'intake' && button.dataset.intakeKind) setIntakeKind(button.dataset.intakeKind)
   state.view = button.dataset.view
   if (state.view === 'help') showHelp()
   else if (state.view === 'composeHistory') {
@@ -5873,28 +5894,7 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-ai-clear]')) { openAiDeleteModal({ type: 'clear-configs' }); return }
   const intakeKindButton = event.target.closest('[data-intake-kind]')
   if (intakeKindButton) {
-    const kind = intakeKindButton.dataset.intakeKind === 'similar' ? 'similar' : 'wrong'
-    if (kind !== state.intakeKind) {
-      state.intakeKind = kind
-      state.intakeSaved = null
-      state.intakeError = ''
-      state.intakeAnalyzed = null
-      state.intakeSteps = []
-      state.intakeAnswerImage = ''
-      state.intakeMyAnswer = ''
-      state.intakeCause = ''
-      state.intakeTopicId = ''
-      state.intakeTopic = ''
-      state.intakePoint = ''
-      if (kind === 'similar') {
-        state.intakeStudent = ''
-        state.intakeStudentQuery = ''
-        state.intakeGradeFilter = 'all'
-      } else if (!state.intakeStudent) {
-        state.intakeStudent = state.data?.students?.[0]?.name || ''
-      }
-      render()
-    }
+    if (setIntakeKind(intakeKindButton.dataset.intakeKind)) render()
     return
   }
   if (event.target.closest('[data-intake-reload]')) { loadTaxonomy(); return }
