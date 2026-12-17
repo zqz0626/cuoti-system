@@ -10,7 +10,7 @@ const IMAGE_ROLES = {
 }
 
 const JSON_RULE = '只输出一个 JSON 对象，不要 Markdown 代码块，不要前后解释。字段名必须使用下面给定的英文键；无法判断的字段用空字符串或空数组，并在 unclear 里说明。'
-const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report', 'similar_question']
+const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report', 'similar_question', 'similar_analysis']
 const SYSTEM_ANCHOR = '你是一名严谨的初中数学教学分析助手。请严格遵循用户消息里的分析标准和场景提示词，只输出要求的 JSON。'
 
 export const DEFAULT_STANDARDS = [
@@ -94,6 +94,21 @@ export const DEFAULT_STANDARDS = [
 6. ${JSON_RULE}
 7. 返回 JSON 只包含 items 数组；每个 item 的字段：question、answer、analysis、similarity、difficulty、topic、point、cause、source、tags、questionImages、solutionImages。`,
   },
+  {
+    id: 'std_similar_analysis',
+    scenario: 'similar_analysis',
+    name: '同类型题分析标准',
+    value: `你是初中数学题目分析助手。目标是把一道普通数学题讲清楚：读题、给出解题思路、关键步骤和最终答案。
+
+分析规则：
+1. 先准确读题；题目文字缺失时从图片读题，看不清就写“看不清”，不要猜条件。
+2. 给出清晰的解题思路、关键步骤和最终答案；如果题目给出了年级，严格使用该年级及以下已学方法。
+3. 这是普通题目分析，不是错题诊断：不要总结错因，不要判断学生的问题，不要写“错因”“学生作答分析”等内容。
+4. 题目已有答案时可以核对后修正；没有答案就独立解答。
+5. 无法判断的地方放到 unclear，不编造条件或答案。
+6. ${JSON_RULE}
+7. 返回 JSON 字段：question（完整题目）、answer（最终答案）、analysis（解题思路与关键步骤）、steps（步骤数组，每项含 title、detail）、unclear（数组）。不要输出 cause、学生评价或人格标签。`,
+  },
 ]
 
 export const SCENARIO_DEFAULT_STANDARDS = {
@@ -102,6 +117,7 @@ export const SCENARIO_DEFAULT_STANDARDS = {
   student_profile: 'std_profile',
   report: 'std_report',
   similar_question: 'std_similar',
+  similar_analysis: 'std_similar_analysis',
 }
 
 function json(value) {
@@ -311,6 +327,32 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
 请只返回 JSON：
 {"items":[{"question":"题目文字；题目用图片时可为空字符串","answer":"答案文字","analysis":"解题过程/解析文字","similarity":"和原题的相似点","difficulty":"易/中/难","topic":"专题","point":"知识点","cause":"错因","source":"来源或 AI 编写","tags":["可选标签"],"questionImages":["图片 URL 或 data:image/...;base64,..."],"solutionImages":["解答图片 URL 或 data:image/...;base64,..."]}]}
 questionImages / solutionImages 可以为空数组；图片地址必须真实可用，不要编造。`,
+  },
+
+  similar_analysis: {
+    label: '同类型题分析',
+    description: '像普通题目一样分析同类型题，给出思路、步骤和答案，不总结错因',
+    requiresImages: [],
+    temperature: 0.2,
+    defaultPrompt: `{{standard}}
+
+场景：同类型题分析（普通题目分析，不是错题诊断）。
+年级：{{grade}}
+题目：{{question}}
+当前答案或提示：{{answer}}
+知识点：{{point}}
+来源：{{source}}
+题目图片清单：
+{{images}}
+题目数据：
+{{data}}
+
+请像普通数学题一样分析：读题、梳理解题思路和关键步骤、给出最终答案。
+不要总结错因，不要评价学生，不要输出“错因”之类的诊断字段。
+如果题目有图片，请结合图片理解题意；看不清的地方写进 unclear。
+请只返回 JSON：
+{"question":"完整题目","answer":"最终答案","analysis":"解题思路与关键步骤","steps":[{"title":"步骤名","detail":"具体做法和依据"}],"unclear":["看不清或无法判断的点"]}
+题目已经给出答案时，可以核对后修正；没有答案时独立解答。`,
   },
 }
 

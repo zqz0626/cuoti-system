@@ -12,7 +12,7 @@ import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiP
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
-import { markdownSection, normalizeSimilarItems } from './lib/similar.js'
+import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -398,6 +398,82 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       json(res, 200, { ok: true, data: await mongoSaveSimilarItems(payload.items, payload.sourcePath || '') })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/similar/analyze') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '分析同类型题需要 MongoDB 题库' })
+        return
+      }
+      const payload = await readBody(req)
+      const path = String(payload.path || '').trim()
+      if (!path) {
+        json(res, 400, { ok: false, error: '缺少同类型题 path' })
+        return
+      }
+      const source = await mongoGetCardDoc(path)
+      if (!source) {
+        json(res, 404, { ok: false, error: '找不到这道同类型题' })
+        return
+      }
+      if (source.type !== 'similar') {
+        json(res, 400, { ok: false, error: '这张卡不是同类型题' })
+        return
+      }
+      const question = String(source.question || '').trim() || markdownSection(source.body, ['原题', '题目'])
+      const answer = String(source.answer || '').trim() || markdownSection(source.body, ['答案', '正确答案'])
+      const questionImages = (Array.isArray(source.images) ? source.images : [])
+        .filter(image => !image?.role || image.role === 'question')
+        .map(image => ({
+          role: 'question',
+          url: String(image?.path || image?.url || ''),
+          caption: String(image?.name || image?.caption || ''),
+        }))
+        .filter(image => /^data:image\//i.test(image.url) || /^https?:\/\//i.test(image.url))
+        .slice(0, 8)
+      const result = await runAnalysis({
+        scenario: 'similar_analysis',
+        student: '',
+        grade: source.grade || source.meta?.grade || '',
+        question,
+        answer,
+        correctAnswer: answer,
+        point: source.point || source.meta?.point || '',
+        source: source.meta?.source || source.source || '',
+        images: questionImages,
+        data: {
+          question,
+          currentAnswer: answer,
+          topic: source.topic || '',
+          point: source.point || '',
+          similarity: source.similarity || '',
+          tags: source.tags || [],
+        },
+        promptOverride: String(payload.promptOverride || ''),
+        standardId: String(payload.standardId || ''),
+        configId: String(payload.configId || ''),
+      })
+      const analysis = normalizeSimilarAnalysis(result.data, source)
+      if (!analysis) {
+        json(res, 422, { ok: false, error: '模型没有返回可用的题目分析' })
+        return
+      }
+      json(res, 200, {
+        ok: true,
+        data: {
+          analysis,
+          model: result.model || '',
+          source: {
+            id: String(source._id),
+            relPath: source.relPath || String(source._id),
+            student: source.student || '',
+            date: source.date || '',
+            topic: source.topic || '',
+            point: source.point || '',
+            grade: source.grade || source.meta?.grade || '',
+          },
+        },
+      })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {

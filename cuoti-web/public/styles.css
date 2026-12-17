@@ -3229,3 +3229,74 @@ button, input, select, textarea { transition: border-color .16s ease, box-shadow
   .cuoti-similar-preview-actions { flex-direction: column; align-items: stretch; padding: 12px 16px 16px; }
   .cuoti-similar-preview-actions > div { justify-content: flex-end; }
 }
+
+/* Unified field palette + refined AI model dropdown */
+:root {
+  --cuoti-field-bg: color-mix(in srgb, var(--cuoti-surface-2) 76%, var(--cuoti-surface));
+  --cuoti-field-bg-hover: color-mix(in srgb, var(--cuoti-surface-2) 62%, var(--cuoti-surface));
+  --cuoti-field-border: color-mix(in srgb, var(--cuoti-accent) 20%, var(--cuoti-border));
+  --cuoti-field-focus: color-mix(in srgb, var(--cuoti-accent) 12%, transparent);
+}
+select {
+  border-color: var(--cuoti-field-border) !important;
+  background-color: var(--cuoti-field-bg) !important;
+}
+select:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 36%, var(--cuoti-border)) !important; background-color: var(--cuoti-field-bg-hover) !important; }
+select:focus { background-color: var(--cuoti-surface) !important; }
+.cuoti-ai-select-trigger {
+  min-height: 52px; padding: 8px 14px 8px 15px; gap: 12px;
+  border: 1px solid var(--cuoti-field-border); border-radius: 13px;
+  background: var(--cuoti-field-bg); box-shadow: 0 1px 0 color-mix(in srgb, var(--cuoti-text) 4%, transparent);
+}
+.cuoti-ai-select-trigger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--cuoti-accent) 38%, var(--cuoti-border)); background: var(--cuoti-field-bg-hover); }
+.cuoti-ai-select-trigger:focus-visible, .cuoti-ai-select-trigger[aria-expanded="true"] { border-color: var(--cuoti-accent); box-shadow: 0 0 0 3px var(--cuoti-field-focus); }
+.cuoti-ai-select-name { font-weight: 650; }
+.cuoti-ai-select-chevron {
+  display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 0;
+  background: transparent; color: var(--cuoti-muted); transition: color .16s ease;
+}
+.cuoti-ai-select-chevron svg { display: block; width: 18px; height: 18px; transition: transform .18s ease; }
+.cuoti-ai-select-trigger:hover:not(:disabled) .cuoti-ai-select-chevron { border-color: transparent; background: transparent; color: var(--cuoti-accent); }
+.cuoti-ai-select-trigger[aria-expanded="true"] .cuoti-ai-select-chevron { transform: none; border: 0; background: transparent; color: var(--cuoti-accent); }
+.cuoti-ai-select-trigger[aria-expanded="true"] .cuoti-ai-select-chevron svg { transform: rotate(180deg); }
+.cuoti-ai-select-menu { border-color: var(--cuoti-field-border); box-shadow: 0 16px 36px color-mix(in srgb, #000 18%, transparent); }
+.cuoti-ai-run-field select { border-color: var(--cuoti-field-border); }
+
+/* Similar-question ordinary analysis result */
+.cuoti-similar-analysis-sheet {
+  display: flex; flex-direction: column; gap: 18px; padding: 21px 24px;
+  border: 1px solid var(--cuoti-field-border); border-radius: 16px; background: var(--cuoti-surface);
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--cuoti-accent) 3%, transparent);
+}
+.cuoti-similar-analysis-block { display: flex; flex-direction: column; gap: 8px; padding-bottom: 17px; border-bottom: 1px dashed color-mix(in srgb, var(--cuoti-border) 85%, transparent); }
+.cuoti-similar-analysis-block:last-child { padding-bottom: 0; border-bottom: 0; }
+.cuoti-similar-analysis-sheet .cuoti-md { color: var(--cuoti-text); font-size: 15.5px; line-height: 1.85; }
+.cuoti-similar-analysis-sheet .cuoti-md > :first-child { margin-top: 0; }
+.cuoti-similar-analysis-sheet .cuoti-md > :last-child { margin-bottom: 0; }
+.cuoti-similar-analysis-sheet .cuoti-md p { margin: 7px 0; }
+.cuoti-similar-analysis-sheet .cuoti-md ul, .cuoti-similar-analysis-sheet .cuoti-md ol { margin: 7px 0; padding-left: 22px; }
+.cuoti-similar-analysis-answer { padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--cuoti-green) 26%, var(--cuoti-border)); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-green) 7%, transparent); }
+.cuoti-similar-analysis-answer .cuoti-md { font-weight: 600; }
+.cuoti-similar-analysis-unclear { padding: 12px 15px; border: 1px solid color-mix(in srgb, var(--cuoti-amber) 28%, var(--cuoti-border)); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-amber) 7%, transparent); }
+@media (max-width: 700px) {
+  .cuoti-similar-analysis-sheet { padding: 16px; border-radius: 14px; }
+  .cuoti-similar-analysis-sheet .cuoti-md { font-size: 15px; }
+}
+
+/* Keep form controls on the same semantic palette in both themes */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea {
+  border-color: var(--cuoti-field-border) !important;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, textarea:focus {
+  border-color: var(--cuoti-accent) !important;
+}
+.cuoti-ai-scenario-switch-list { grid-template-columns: repeat(auto-fit, minmax(146px, 1fr)); }
+
+.cuoti-ai-scenario-switch-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cuoti-btn:not(.cuoti-primary):not(.cuoti-ai-danger-solid) { border-color: var(--cuoti-field-border); }
+@media (max-width: 720px) {
+  .cuoti-ai-scenario-switch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+input[type="checkbox"], input[type="radio"] { accent-color: var(--cuoti-accent); }
+select option { background-color: var(--cuoti-surface); color: var(--cuoti-text); }

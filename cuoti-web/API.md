@@ -272,7 +272,7 @@ content-type: application/json
 
 只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
-`GET /api/settings/ai` 还会返回 `prompts`：包含五套内置分析标准（录入分析、错题分析、学生画像、生成报告、寻找同类型题）、`scenarioDefaults`（每个场景的默认标准）、五种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
+`GET /api/settings/ai` 还会返回 `prompts`：包含六套内置分析标准（录入分析、错题分析、学生画像、生成报告、寻找同类型题、同类型题分析）、`scenarioDefaults`（每个场景的默认标准）、六种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
 
 默认提示词大纲是只读的，不能通过 `/api/settings/ai/prompts` 修改；如果传入了与内置默认内容不同的 `scenarios[].prompt`，接口会拒绝。需要改动时请在对应场景下新建自定义大纲（使用 `/api/settings/ai/templates`）。
 
@@ -344,7 +344,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持五种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）。请求可以带 `promptOverride` 使用本次选择的模板提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
+`POST /api/analysis` 支持六种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）、`similar_analysis`（同类型题分析，普通题目分析，不总结错因）。请求可以带 `promptOverride` 使用本次选择的模板提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
 
 分析标准与场景提示词会组合成同一条用户消息，`system` 只保留固定的输出约束：
 
@@ -429,6 +429,22 @@ content-type: application/json
 ```
 
 `GET /api/dashboard` 新增顶层 `similarQuestions` 数组（包含 `type:"similar"`、关联错题摘要等）；`GET /api/card?path=错题id` 返回的 `similar` 为该错题关联的同类型题，`GET /api/card?path=同类型题id` 返回 `relatedWrongIds` 与 `relatedWrongs`。同类型题库、关联和 AI 写入需要 MongoDB；文件模式会返回 409 并保留原有错题功能。
+
+**同类型题普通分析（不总结错因）：**
+
+```http
+POST /api/similar/analyze
+content-type: application/json
+
+{
+  "path": "similar_xxxx",
+  "configId": "cfg_xxx",
+  "standardId": "std_similar_analysis",
+  "promptOverride": "可选的大纲内容"
+}
+```
+
+按 `similar_analysis` 场景读取同类型题的题干、当前答案、知识点、题目图片，像普通数学题一样返回解题思路、步骤和答案。响应中的 `data.analysis` 只有 `question`、`answer`、`analysis`、`unclear`，不包含错因、学生评价、人格标签等诊断字段。需要保存时用 `PATCH /api/card` 传 `path` 以及 `question` / `answer` / `analysis`；服务端会自动重建正文并保留同类型题原有的相似点、来源和关联错题。
 
 ## 周报 / 画像 / 文档
 

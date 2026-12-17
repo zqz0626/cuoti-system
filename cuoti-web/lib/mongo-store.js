@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { buildDashboard, readCardDetail } from './data.js'
-import { normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
+import { buildSimilarBody, normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
 
 let client = null
 let db = null
@@ -499,6 +499,24 @@ export async function mongoUpdateCard(payload) {
   if (fields.difficulty !== undefined && !['易', '中', '难'].includes(fields.difficulty)) fields.difficulty = '中'
   if (fields.status !== undefined && !fields.status) fields.status = '待分析'
   if (payload.body !== undefined) fields.body = String(payload.body || '')
+  let similarCoreChanged = false
+  if (isSimilarCard(card)) {
+    for (const key of ['question', 'answer', 'analysis']) {
+      if (payload[key] !== undefined) {
+        fields[key] = String(payload[key] || '')
+        similarCoreChanged = true
+      }
+    }
+    if (similarCoreChanged && payload.body === undefined) {
+      fields.body = buildSimilarBody({
+        question: fields.question !== undefined ? fields.question : (card.question || ''),
+        answer: fields.answer !== undefined ? fields.answer : (card.answer || ''),
+        analysis: fields.analysis !== undefined ? fields.analysis : (card.analysis || ''),
+        similarity: card.similarity || '',
+        source: card.source || card.meta?.source || '',
+      })
+    }
+  }
   if (payload.tags !== undefined) {
     fields.tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
       .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
@@ -519,7 +537,7 @@ export async function mongoUpdateCard(payload) {
   for (const [key, value] of Object.entries(fields)) {
     if (['topic', 'point', 'cause', 'difficulty', 'status', 'tags'].includes(key)) metaPatch[key === 'status' ? 'status' : key] = value
   }
-  if (payload.body !== undefined) metaPatch.updated_at = new Date().toISOString()
+  if (payload.body !== undefined || similarCoreChanged) metaPatch.updated_at = new Date().toISOString()
   await db.collection('cards').updateOne({ _id: path }, {
     $set: {
       ...fields,

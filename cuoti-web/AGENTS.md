@@ -58,7 +58,7 @@ cuoti-web/
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
 │  ├─ analysis.js             调用 OpenAI 兼容 /chat/completions
-│  ├─ analysis-prompts.js     五种场景、默认标准/大纲、占位符、消息拼装
+│  ├─ analysis-prompts.js     六种场景、默认标准/大纲、占位符、消息拼装
 │  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
 │  ├─ intake.js               分类数据、录入草稿（本地规则）、保存录入
 │  ├─ paper.js                文件模式组卷、结果回写、复习次数
@@ -151,8 +151,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 ### 5.3 AI 配置与提示词（重要契约）
 
 - 持久化在 `ai-settings.json` 的 `prompts` 中；`resolvePromptSettings()` 是读取提示词的唯一解析入口。
-- **五个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
-- **五个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`、`std_similar`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
+- **六个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）、`similar_analysis`（同类型题分析）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
+- **六个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`、`std_similar`、`std_similar_analysis`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
 - 每个场景有默认标准选择（`scenarioDefaults`）；自定义标准可以是 `scenario` 或 `all`。删除自定义标准时要清理指向它的 `scenarioDefaults`。
 - 自定义大纲新增/编辑/删除走 `/api/settings/ai/templates`；编辑时前端预填默认大纲内容（名称带“副本”）。**最终提示词不再提供单独编辑框，也不再提供“保存为大纲”按钮**；修改提示词应操作右侧大纲或点“+ 新增大纲”。
 - `saveAiPromptSettings` 等旧接口/旧字段中有些属于历史兼容，`resolvePromptSettings` 对内置场景已使用默认提示词，不要再基于旧 `scenarios[id].prompt` 或 `globalStandards` 做新功能。
@@ -161,7 +161,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 未保存草稿（新增配置）：传 `baseUrl`、`model`、`apiKey`；前端“测试连接”必须可用，不能因为还没有 `configId` 就禁用。
   - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
 - 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
-- 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）和 `POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
+- 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）、`POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库）和 `POST /api/similar/analyze`（对同类型题调用 `similar_analysis` 普通题目分析，只返回题目/思路/答案，不总结错因）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
 
 ### 5.4 分析请求链路
 
@@ -277,7 +277,7 @@ node --check lib/ai-config.js
 
 - 后端改动 → 重启 Node → 调相应 API 看 HTTP 状态和 JSON；
 - 前端改动 → 浏览器硬刷新 → 操作真实交互（不是只看代码）；
-- 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认五项标准仍在，用户自定义大纲/配置未丢失；
+- 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认六项标准仍在，用户自定义大纲/配置未丢失；
 - 涉及数据：用测试对象验证后清理，确认学生/题卡数量未变；
 - 查看浏览器控制台：应为 0 个未捕获异常。
 
@@ -325,7 +325,7 @@ GET /api/analysis/scenarios
 - 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
 - 帮助中心：`helpHtml()`、`helpData()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`；
-- 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`data-ai-similar-find`、`data-similar-save`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
+- 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
 - AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；

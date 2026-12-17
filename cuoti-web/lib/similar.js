@@ -74,7 +74,7 @@ function uniqueImages(images) {
   })
 }
 
-function similarBody(record) {
+export function buildSimilarBody(record) {
   const parts = [`## 原题\n\n${record.question || '（见题图）'}`]
   if (record.analysis) parts.push(`## 解题过程\n\n${record.analysis}`)
   if (record.answer) parts.push(`## 答案\n\n${record.answer}`)
@@ -152,7 +152,7 @@ export function normalizeSimilarItem(raw, context = {}) {
   }
   record.status = text(raw.status) === '待分析' ? '待分析' : '已分析'
   record.reviewCount = Math.max(0, Number(raw.reviewCount) || 0)
-  record.body = similarBody(record)
+  record.body = buildSimilarBody(record)
   record.dedupeKey = similarDedupeKey(record)
   return record
 }
@@ -229,4 +229,32 @@ export function markdownSection(body, names = []) {
     if (wanted.has(current)) picked.push(raw)
   }
   return picked.join('\n').trim()
+}
+
+/**
+ * Normalize a normal (non-diagnostic) solution returned by the
+ * `similar_analysis` scenario. No cause/error-diagnosis fields are kept.
+ */
+export function normalizeSimilarAnalysis(data, source = {}) {
+  let raw = data && typeof data === 'object' ? data : {}
+  if (raw.analysis && typeof raw.analysis === 'object' && !Array.isArray(raw.analysis)) raw = raw.analysis
+  const question = text(raw.question ?? raw.stem ?? raw.problem ?? '') || String(source.question || '').trim() || markdownSection(source.body, ['原题', '题目'])
+  const answer = text(raw.answer ?? raw.correctAnswer ?? raw.final_answer ?? '')
+  let analysis = text(raw.analysis ?? raw.explanation ?? raw.solution ?? raw.solution_text ?? '')
+  const steps = Array.isArray(raw.steps) ? raw.steps : []
+  const stepText = steps.map((step, index) => {
+    if (typeof step === 'string') return `${index + 1}. ${step}`
+    const detail = text(step?.detail || step?.content || '')
+    if (!detail) return ''
+    return `${index + 1}. **${text(step?.title) || `第 ${index + 1} 步`}**：${detail}`
+  }).filter(Boolean).join('\n')
+  if (stepText) analysis = [analysis, stepText].filter(Boolean).join('\n\n')
+  if (!answer && !analysis) return null
+  const unclear = Array.isArray(raw.unclear) ? raw.unclear.map(text).filter(Boolean) : (text(raw.unclear) ? [text(raw.unclear)] : [])
+  return {
+    question: question || '',
+    answer,
+    analysis,
+    unclear,
+  }
 }

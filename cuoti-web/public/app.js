@@ -145,6 +145,7 @@ const state = {
   aiDeleteTarget: null,
   aiRun: null,
   similarPreview: null,
+  similarAnalysisPreview: null,
   cardAiCompare: null,
   reportStudent: '',
   reportRange: '30',
@@ -1577,6 +1578,7 @@ const HELP_SEARCH_RELATIONS = [
   ['大纲', '提示词', '模板'],
   ['标准', '分析标准'],
   ['同类型题', '同类题', '相似题', '变式题', '变式'],
+  ['同类型题分析', '题目分析', '普通题目分析', '题解', '解题分析'],
   ['题库', '错题本', '题目库'],
   ['组卷', '试卷', '出卷', '打印', 'pdf', '导出'],
   ['备份', '数据', '数据库', '迁移', '换电脑', '隐私'],
@@ -2704,7 +2706,7 @@ function renderAiRunModal() {
               <span class="cuoti-ai-select-name">${esc(currentConfig?.name || '还没有模型配置')}</span>
               ${currentConfig ? `<span class="cuoti-ai-select-meta">${esc(currentConfig.model || '未填模型')}${currentConfig.active ? ' · 当前使用' : ''}</span>` : ''}
             </span>
-            <span class="cuoti-ai-select-chevron" aria-hidden="true">⌄</span>
+            <span class="cuoti-ai-select-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
           ${run.configMenuOpen && (run.configs || []).length ? `<div class="cuoti-ai-select-menu" role="listbox">${run.configs.map(config => `<button type="button" class="cuoti-ai-select-option" data-ai-run-config-option="${esc(config.id)}" role="option" aria-selected="${config.id === currentConfig?.id ? 'true' : 'false'}" data-selected="${config.id === currentConfig?.id ? 'true' : 'false'}"><span class="cuoti-ai-select-option-copy"><span class="cuoti-ai-select-option-name">${esc(config.name)}</span><span class="cuoti-ai-select-option-meta">${esc(config.model || '未填模型')}${config.active ? ' · 当前使用' : ''}</span></span><span class="cuoti-ai-select-option-check">${config.id === currentConfig?.id ? '✓' : ''}</span></button>`).join('')}</div>` : ''}
         </div>
@@ -2970,6 +2972,7 @@ async function executeAiRun(run) {
   if (run.scenario === 'student_profile') return runStudentProfileAi(run)
   if (run.scenario === 'report') return runReportAi(run)
   if (run.scenario === 'similar_question') return runSimilarAi(run)
+  if (run.scenario === 'similar_analysis') return runSimilarAnalysisAi(run)
   throw new Error(`未知 AI 场景：${run.scenario}`)
 }
 
@@ -4054,6 +4057,102 @@ async function saveSimilarPreview() {
   }
 }
 
+async function runSimilarAnalysisAi(run) {
+  const path = run.context?.cardPath || ''
+  if (!path) throw new Error('找不到这道同类型题')
+  const response = await fetch('/api/similar/analyze', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      path,
+      configId: run.configId || '',
+      standardId: run.standardId || '',
+      promptOverride: run.prompt || '',
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  const analysis = body.data?.analysis
+  if (!analysis || (!analysis.answer && !analysis.analysis)) throw new Error('模型没有返回可用的题目分析')
+  state.aiRun = null
+  state.similarAnalysisPreview = {
+    sourcePath: path,
+    source: body.data?.source || {},
+    model: body.data?.model || '',
+    analysis,
+    saving: false,
+    error: '',
+  }
+  renderSimilarAnalysisPreviewModal()
+}
+
+function renderSimilarAnalysisPreviewModal() {
+  const preview = state.similarAnalysisPreview
+  if (!preview) return
+  const analysis = preview.analysis || {}
+  const source = preview.source || {}
+  const sourceLabel = [source.topic, source.date].filter(Boolean).join(' · ')
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-similar-preview-modal cuoti-similar-analysis-modal">
+    <header class="cuoti-similar-preview-head">
+      <div><div class="cuoti-modal-kicker">SIMILAR QUESTION ANALYSIS</div><div class="cuoti-modal-title">同类型题分析</div><div class="cuoti-modal-sub">${esc(sourceLabel || '当前同类型题')} · 普通题目分析，不总结错因</div></div>
+      <button class="cuoti-close" type="button" data-close-similar-analysis aria-label="关闭">×</button>
+    </header>
+    <div class="cuoti-similar-preview-scroll">
+      <article class="cuoti-similar-analysis-sheet">
+        ${analysis.question ? `<section class="cuoti-similar-analysis-block"><div class="cuoti-similar-preview-label">题目</div><div class="cuoti-md">${markdown(analysis.question)}</div></section>` : ''}
+        ${analysis.analysis ? `<section class="cuoti-similar-analysis-block"><div class="cuoti-similar-preview-label">解题思路与步骤</div><div class="cuoti-md">${markdown(analysis.analysis)}</div></section>` : ''}
+        ${analysis.answer ? `<section class="cuoti-similar-analysis-block cuoti-similar-analysis-answer"><div class="cuoti-similar-preview-label">最终答案</div><div class="cuoti-md">${markdown(analysis.answer)}</div></section>` : ''}
+        ${(analysis.unclear || []).length ? `<section class="cuoti-similar-analysis-block cuoti-similar-analysis-unclear"><div class="cuoti-similar-preview-label">看不清或无法判断</div><div class="cuoti-md">${markdown(analysis.unclear.join('\n\n'))}</div></section>` : ''}
+      </article>
+      ${preview.error ? `<div class="cuoti-error">${esc(preview.error)}</div>` : ''}
+    </div>
+    <footer class="cuoti-similar-preview-actions">
+      <span class="cuoti-similar-preview-count">${preview.model ? `模型：${esc(preview.model)}` : ''}</span>
+      <div><button class="cuoti-btn" type="button" data-close-similar-analysis>取消</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-analysis-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写回题卡'}</button></div>
+    </footer>
+  </div></div>`
+}
+
+function closeSimilarAnalysisPreview() {
+  const sourcePath = state.similarAnalysisPreview?.sourcePath || ''
+  state.similarAnalysisPreview = null
+  modalRoot.innerHTML = ''
+  if (sourcePath) openCard(sourcePath)
+}
+
+async function saveSimilarAnalysisPreview() {
+  const preview = state.similarAnalysisPreview
+  if (!preview || preview.saving) return
+  const analysis = preview.analysis || {}
+  const current = state.currentCard?.relPath === preview.sourcePath ? state.currentCard : {}
+  preview.saving = true
+  preview.error = ''
+  renderSimilarAnalysisPreviewModal()
+  try {
+    const response = await fetch('/api/card', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        path: preview.sourcePath,
+        question: analysis.question || current.question || '',
+        answer: analysis.answer || current.answer || '',
+        analysis: analysis.analysis || current.analysis || '',
+      }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const sourcePath = preview.sourcePath
+    state.similarAnalysisPreview = null
+    modalRoot.innerHTML = ''
+    await loadDashboard()
+    if (sourcePath) await openCard(sourcePath)
+  } catch (error) {
+    preview.saving = false
+    preview.error = error.message || String(error)
+    renderSimilarAnalysisPreviewModal()
+  }
+}
+
 async function openCard(path, options = {}) {
   if (!options.keepNavQuery) state.cardNavQuery = ''
   state.selected = path
@@ -4076,7 +4175,7 @@ async function openCard(path, options = {}) {
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
       ${cardNavHtml(path)}
       <div class="cuoti-card-content">
-        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title"><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span>${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions">${isSimilar ? '' : `<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-card-analyze>AI 分析</button>`}${canFindSimilar ? '<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-similar-find>AI 找同类型题</button>' : ''}<button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
+        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title"><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span>${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions">${isSimilar ? '<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-similar-analyze>AI 分析</button>' : '<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-card-analyze>AI 分析</button>'}${canFindSimilar ? '<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-similar-find>AI 找同类型题</button>' : ''}<button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
         ${cardMetaTable(meta)}
         ${mediaHtml(questionImages, isSimilar ? '题目图片' : '题图 / 图片', isSimilar ? '' : data.body)}
         <div class="cuoti-md">${markdown(data.body, data.dir)}</div>
@@ -4966,7 +5065,10 @@ content.addEventListener('click', event => {
 modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-similar-preview]')) { closeSimilarPreview(); return }
   if (event.target.closest('[data-similar-save]')) { saveSimilarPreview(); return }
-  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-preview-modal')) { closeSimilarPreview(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-preview-modal:not(.cuoti-similar-analysis-modal)')) { closeSimilarPreview(); return }
+  if (event.target.closest('[data-close-similar-analysis]')) { closeSimilarAnalysisPreview(); return }
+  if (event.target.closest('[data-similar-analysis-save]')) { saveSimilarAnalysisPreview(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-analysis-modal')) { closeSimilarAnalysisPreview(); return }
   if (event.target.closest('[data-close-ai-delete]')) {
     closeAiDeleteModal()
     return
@@ -5128,6 +5230,17 @@ modalRoot.addEventListener('click', event => {
         label: `${meta.topic || card.relPath} · ${meta.date || ''}`,
         count: 3,
       }, 'AI 寻找同类型题')
+    }
+    return
+  }
+  if (event.target.closest('[data-ai-similar-analyze]')) {
+    const card = state.currentCard
+    const meta = card?.meta || {}
+    if (card && card.type === 'similar') {
+      openAiRunModal('similar_analysis', {
+        cardPath: card.relPath,
+        label: `${meta.topic || card.topic || '同类型题'} · ${meta.date || card.date || ''}`,
+      }, '同类型题分析')
     }
     return
   }
@@ -5293,6 +5406,7 @@ window.addEventListener('keydown', event => {
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
+    else if (state.similarAnalysisPreview) closeSimilarAnalysisPreview()
     else if (state.similarPreview) closeSimilarPreview()
     else if (state.cardAiCompare) { const path = state.cardAiCompare.path; state.cardAiCompare = null; modalRoot.innerHTML = ''; if (path) openCard(path) }
     else closeCard()
