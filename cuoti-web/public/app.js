@@ -68,6 +68,7 @@ const state = {
   studentTab: 'records',
   errorFilter: 'all',
   errorTag: 'all',
+  bankType: 'all',
   errorPage: 1,
   errorPageSize: initialPageSizes.error,
   composeStudent: 'all',
@@ -143,6 +144,7 @@ const state = {
   aiSettingsPreviewOpen: false,
   aiDeleteTarget: null,
   aiRun: null,
+  similarPreview: null,
   cardAiCompare: null,
   reportStudent: '',
   reportRange: '30',
@@ -325,10 +327,11 @@ function barsHtml(title, hint, items, color) {
   </div>`
 }
 
-function cardRow(card) {
+function cardRow(card, options = {}) {
   const reviewCount = Math.max(0, Number(card.reviewCount) || 0)
+  const isSimilar = card.type === 'similar' || card.kind === 'similar'
   return `<tr data-card="${esc(card.relPath)}">
-    <td>${esc(card.date)}</td><td>${esc(card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
+    <td>${esc(card.date)}</td>${options.showType ? `<td><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span></td>` : ''}<td>${esc(isSimilar ? (card.student || '通用') : card.student)}</td><td>${esc(card.topic)}</td><td>${esc(card.point || '—')}</td>
     <td>${esc(card.cause)}</td><td><span class="cuoti-pill" data-kind="${difficultyKind(card.difficulty)}">${esc(card.difficulty)}</span></td>
     <td class="cuoti-review-td">${state.reviewEdit ? `<span class="cuoti-review-control">
       <button type="button" class="cuoti-review-step" data-review-step="-1" data-review-path="${esc(card.relPath)}" ${reviewCount <= 0 ? 'disabled' : ''} aria-label="复习次数减一">−</button>
@@ -338,13 +341,13 @@ function cardRow(card) {
   </tr>`
 }
 
-function recentHtml(cards, limit, title = '最近错题') {
+function recentHtml(cards, limit, title = '最近错题', options = {}) {
   const list = limit ? cards.slice(0, limit) : cards
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3><span>点一行看题卡</span></div>
-    ${list.length === 0 ? '<div class="cuoti-stat-note">还没有错题卡</div>' : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th><th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle>${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
-      <tbody>${list.map(cardRow).join('')}</tbody>
+    ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
+      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle>${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
+      <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
   </div>`
 }
@@ -375,6 +378,33 @@ function allCards() {
     }
   }
   return list.sort((a, b) => b.date.localeCompare(a.date) || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.topic.localeCompare(b.topic, 'zh-CN'))
+}
+
+function bankCards() {
+  const wrong = allCards().map(card => ({ ...card, type: 'wrong', kind: 'wrong' }))
+  const similars = Array.isArray(state.data?.similarQuestions)
+    ? state.data.similarQuestions.map(card => ({
+      ...card,
+      type: 'similar',
+      kind: 'similar',
+      studentName: card.student || '通用',
+      grade: card.grade || card.studentGrade || card.meta?.grade || '',
+    }))
+    : []
+  return [...wrong, ...similars].sort((a, b) => (
+    String(b.date || '').localeCompare(String(a.date || ''))
+    || String(a.studentName || '').localeCompare(String(b.studentName || ''), 'zh-CN')
+    || String(a.topic || '').localeCompare(String(b.topic || ''), 'zh-CN')
+  ))
+}
+
+function bankSearchText(card) {
+  return [
+    card.student, card.studentName, card.topic, card.point, card.cause, card.source, card.date, card.status,
+    card.question, card.answer, card.analysis, card.similarity,
+    card.type === 'similar' ? '同类型题' : '错题',
+    ...(card.tags || []),
+  ].filter(Boolean).join(' ').toLowerCase()
 }
 
 function cardNavMatches(card, query) {
@@ -738,7 +768,7 @@ function studentsHtml() {
 }
 
 function errorFilters() {
-  const cards = allCards()
+  const cards = bankCards()
   const counts = new Map()
   for (const card of cards) {
     const grade = gradeGroup(card.grade || card.studentGrade)
@@ -755,7 +785,7 @@ function errorFilters() {
 
 function errorCards() {
   const q = state.query.trim().toLowerCase()
-  let list = allCards()
+  let list = bankCards()
   if (state.errorFilter.startsWith('grade:')) {
     const grade = state.errorFilter.slice('grade:'.length)
     list = list.filter(card => gradeGroup(card.grade || card.studentGrade) === grade)
@@ -763,24 +793,24 @@ function errorCards() {
   if (state.errorTag !== 'all') {
     list = list.filter(card => (card.tags || []).includes(state.errorTag))
   }
+  if (state.bankType !== 'all') {
+    list = list.filter(card => (card.type === 'similar' ? 'similar' : 'wrong') === state.bankType)
+  }
   if (q) {
-    list = list.filter(card => [card.student, card.topic, card.point, card.cause, card.source, card.date, card.status, ...(card.tags || [])]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(q))
+    list = list.filter(card => bankSearchText(card).includes(q))
   }
   return list
 }
 
 function errorSummaryText(list, all) {
   const reviewTotal = all.reduce((sum, card) => sum + (card.reviewCount || 0), 0)
-  return `共 ${list.length} 道 · 累计复习 ${reviewTotal} 次`
+  const similar = list.filter(card => card.type === 'similar').length
+  return `共 ${list.length} 道 · 错题 ${list.length - similar} · 同类型题 ${similar} · 累计复习 ${reviewTotal} 次`
 }
 
 function errorPageState() {
   const size = state.errorPageSize
-  const all = allCards()
+  const all = bankCards()
   const list = errorCards()
   const pages = pageCount(list.length, size)
   state.errorPage = clampPage(state.errorPage, list.length, size)
@@ -794,15 +824,15 @@ function errorPageState() {
 }
 
 function errorsPageHtml() {
-  const all = allCards()
+  const all = bankCards()
   const filters = errorFilters()
   const statePage = errorPageState()
   return `<div class="cuoti-errors-page">
     <div class="cuoti-error-toolbar">
       <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
-      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
+      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
     </div>
-    <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '错题记录')}</div>
+    <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: '题库还是空的' })}</div>
     <div class="cuoti-errors-pager" id="errors-pager">${pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')}</div>
   </div>`
 }
@@ -810,7 +840,7 @@ function errorsPageHtml() {
 function renderErrorsResults() {
   const statePage = errorPageState()
   const box = document.getElementById('errors-content')
-  if (box) box.innerHTML = recentHtml(statePage.pageList, null, '错题记录')
+  if (box) box.innerHTML = recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: '题库还是空的' })
   const pager = document.getElementById('errors-pager')
   if (pager) pager.innerHTML = pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')
   const count = document.querySelector('.cuoti-error-count')
@@ -850,6 +880,9 @@ function applyReviewCount(path, count) {
       if (card.relPath === path) entries.push({ card, student: null })
     }
   }
+  for (const card of state.data.similarQuestions || []) {
+    if (card.relPath === path) entries.push({ card, student: null })
+  }
   for (const card of state.data.recent || []) {
     if (card.relPath === path) entries.push({ card, student: null })
   }
@@ -885,10 +918,25 @@ function composeStudentData() {
 
 function composeAll(student) {
   const students = student ? [student] : state.data.students
-  return students.flatMap(item => [
-    ...(item.cards || []).map(card => ({ ...card, kind: 'wrong', composeId: card.relPath, studentName: card.student || item.name, studentGrade: card.studentGrade || item.grade })),
-    ...(item.similar || []).map(card => ({ ...card, kind: 'similar', composeId: card.id || card.relPath || card.name, date: card.date || card.meta?.date || '', studentName: card.student || item.name, studentGrade: card.grade || item.grade })),
-  ])
+  const wrong = students.flatMap(item => (item.cards || []).map(card => ({
+    ...card, kind: 'wrong', type: card.type || 'wrong', composeId: card.relPath,
+    studentName: card.student || item.name, studentGrade: card.studentGrade || item.grade,
+  })))
+  const allSimilar = Array.isArray(state.data.similarQuestions)
+    ? state.data.similarQuestions
+    : students.flatMap(item => (item.similar || []).map(card => ({ ...card, studentName: card.student || item.name })))
+  const similar = allSimilar
+    .filter(card => !student || card.student === student.name || (card.relatedWrongIds || []).some(id => (student.cards || []).some(wrongCard => wrongCard.relPath === id)))
+    .map(card => ({
+      ...card,
+      kind: 'similar',
+      type: 'similar',
+      composeId: card.id || card.relPath || card.name,
+      date: card.date || card.meta?.date || '',
+      studentName: card.student || (student ? student.name : ''),
+      studentGrade: card.grade || student?.grade || '',
+    }))
+  return [...wrong, ...similar]
 }
 
 function composeCandidates(student) {
@@ -1045,7 +1093,7 @@ function composeBasketHtml(student) {
     <div class="cuoti-compose-basket-head"><b>已选题目</b><span>${items.length ? `${items.length} 道` : '还没有选题'}</span></div>
     ${items.map((item, index) => `<div class="cuoti-compose-basket-row">
       <span class="cuoti-compose-basket-index">${index + 1}</span>
-      <span class="cuoti-compose-basket-label">${state.composeStudent === 'all' && item.studentName ? `<span class="cuoti-compose-student">${esc(item.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${item.kind}">${item.kind === 'similar' ? '同类' : '错题'}</span>${esc(item.topic)}${item.point ? ` · ${esc(item.point)}` : ''}</span>
+      <span class="cuoti-compose-basket-label">${state.composeStudent === 'all' && item.studentName ? `<span class="cuoti-compose-student">${esc(item.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${item.kind}">${item.kind === 'similar' ? '同类型题' : '错题'}</span>${esc(item.topic)}${item.point ? ` · ${esc(item.point)}` : ''}</span>
       <button type="button" data-compose-move="up" data-compose-id="${esc(item.composeId)}" ${index === 0 ? 'disabled' : ''} aria-label="上移">↑</button>
       <button type="button" data-compose-move="down" data-compose-id="${esc(item.composeId)}" ${index === items.length - 1 ? 'disabled' : ''} aria-label="下移">↓</button>
       <button type="button" data-compose-remove="${esc(item.composeId)}" aria-label="移除">×</button>
@@ -1098,7 +1146,7 @@ function recommendCompose() {
 function paperResultHtml() {
   const paper = state.paper
   if (!paper || !paper.savedPath) return ''
-  if (paper.completedAt) return `<div class="cuoti-paper-result-panel"><b>已录入本次结果</b><span>对应错题和同类题的复习次数已更新。</span></div>`
+  if (paper.completedAt) return `<div class="cuoti-paper-result-panel"><b>已录入本次结果</b><span>对应错题和同类型题的复习次数已更新。</span></div>`
   return `<div class="cuoti-paper-result-panel">
     <div class="cuoti-result-panel-head"><b>录入本次结果</b><span>提交后会把对应题目的复习次数 +1</span></div>
     ${paper.items.map((item, index) => `<div class="cuoti-result-row"><span>${index + 1}. ${esc(item.meta.topic || '')}${item.meta.point ? ` · ${esc(item.meta.point)}` : ''}</span><label><input type="radio" name="paper-result-${index}" value="correct"> 对</label><label><input type="radio" name="paper-result-${index}" value="wrong"> 错</label></div>`).join('')}
@@ -1397,14 +1445,14 @@ function composePageHtml() {
       ${composeBasketHtml(student)}
       <div class="cuoti-compose-filters">
         <label>学生<select data-compose-filter="student"><option value="all"${state.composeStudent === 'all' ? ' selected' : ''}>全部学生 · 同类型</option>${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student?.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
-        <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类题</option></select></label>
-        <label>专题<select data-compose-filter="topic"><option value="all">全部专题</option>${composeOptions(allCards, 'topic').map(topic => `<option value="${esc(topic)}"${state.composeTopic === topic ? ' selected' : ''}>${esc(topic)}</option>`).join('')}</select></label>
-        <label>错因<select data-compose-filter="cause"><option value="all">全部错因</option>${composeOptions(allCards, 'cause').map(cause => `<option value="${esc(cause)}"${state.composeCause === cause ? ' selected' : ''}>${esc(cause)}</option>`).join('')}</select></label>
-        <label>标签<select data-compose-filter="tag"><option value="all">全部标签</option>${composeTagOptions(allCards).map(tag => `<option value="${esc(tag)}"${state.composeTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label>
-        <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(allCards, 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
+        <label>类型<select data-compose-filter="kind"><option value="all">错题 + 同类型题</option><option value="wrong"${state.composeKind === 'wrong' ? ' selected' : ''}>只看错题</option><option value="similar"${state.composeKind === 'similar' ? ' selected' : ''}>只看同类型题</option></select></label>
+        <label>专题<select data-compose-filter="topic"><option value="all">全部专题</option>${composeOptions(composeAll(null), 'topic').map(topic => `<option value="${esc(topic)}"${state.composeTopic === topic ? ' selected' : ''}>${esc(topic)}</option>`).join('')}</select></label>
+        <label>错因<select data-compose-filter="cause"><option value="all">全部错因</option>${composeOptions(composeAll(null), 'cause').map(cause => `<option value="${esc(cause)}"${state.composeCause === cause ? ' selected' : ''}>${esc(cause)}</option>`).join('')}</select></label>
+        <label>标签<select data-compose-filter="tag"><option value="all">全部标签</option>${composeTagOptions(composeAll(null)).map(tag => `<option value="${esc(tag)}"${state.composeTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label>
+        <label>状态<select data-compose-filter="status"><option value="all">全部状态</option>${composeOptions(composeAll(null), 'status').map(status => `<option value="${esc(status)}"${state.composeStatus === status ? ' selected' : ''}>${esc(status)}</option>`).join('')}</select></label>
       </div>
       <div class="cuoti-compose-tools"><button type="button" class="cuoti-btn" data-compose-recommend>智能推荐</button><button type="button" class="cuoti-btn" data-compose-select-all>全选</button><button type="button" class="cuoti-btn" data-compose-clear>清空</button><span id="compose-selected-count">已选 ${selected} 道</span></div>
-      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-order" data-compose-order="${esc(card.composeId)}">${state.composeSelected.indexOf(card.composeId) + 1 || ''}</span><span class="cuoti-compose-date">${esc(String(card.date || '').slice(5))}</span><span class="cuoti-compose-item-main"><b>${state.composeStudent === 'all' && card.studentName ? `<span class="cuoti-compose-student">${esc(card.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
+      <div class="cuoti-compose-list">${candidates.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的题目</div>' : candidates.map(card => `<label class="cuoti-compose-item"><input type="checkbox" value="${esc(card.composeId)}" data-compose-card${state.composeSelected.includes(card.composeId) ? ' checked' : ''}><span class="cuoti-compose-order" data-compose-order="${esc(card.composeId)}">${state.composeSelected.indexOf(card.composeId) + 1 || ''}</span><span class="cuoti-compose-date">${esc(String(card.date || '').slice(5))}</span><span class="cuoti-compose-item-main"><b>${state.composeStudent === 'all' && card.studentName ? `<span class="cuoti-compose-student">${esc(card.studentName)}</span>` : ''}<span class="cuoti-compose-kind" data-kind="${card.kind}">${card.kind === 'similar' ? '同类型题' : '错题'}</span>${esc(card.topic)}</b><small>${card.kind === 'similar' ? esc((card.question || card.point || '').slice(0, 40)) : esc(card.point || card.cause)}</small></span><span class="cuoti-compose-count">复习 ${fmt(card.reviewCount || 0)}</span></label>`).join('')}</div>
     </aside>
   </div>`
 }
@@ -1420,7 +1468,7 @@ async function generatePaper() {
   renderComposePaper()
   try {
     const items = await Promise.all(selected.map(async item => {
-      if (item.kind === 'similar') {
+      if (item.kind === 'similar' && item.type !== 'similar') {
         const dir = item.relPath.split('/').slice(0, -1).join('/')
         const body = `## 原题\n\n${item.question}\n\n${item.answer ? `## 解题过程\n\n${item.answer}` : ''}${item.similarity ? `\n\n## 总结\n\n- 相似点：${item.similarity}` : ''}`
         return {
@@ -1447,7 +1495,7 @@ async function generatePaper() {
       const response = await fetch(`/api/card?path=${encodeURIComponent(item.relPath)}`, { cache: 'no-store' })
       const result = await response.json()
       if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`)
-      return { ...result.data, kind: 'wrong', composeId: item.composeId }
+      return { ...result.data, kind: item.kind === 'similar' ? 'similar' : 'wrong', composeId: item.composeId }
     }))
     if (request !== composePreviewRequest) return
     const students = [...new Set(items.map(item => item.meta?.student).filter(Boolean))]
@@ -1528,6 +1576,8 @@ const HELP_SEARCH_RELATIONS = [
   ['模型配置', '模型', '大模型', 'api', 'api 地址'],
   ['大纲', '提示词', '模板'],
   ['标准', '分析标准'],
+  ['同类型题', '同类题', '相似题', '变式题', '变式'],
+  ['题库', '错题本', '题目库'],
   ['组卷', '试卷', '出卷', '打印', 'pdf', '导出'],
   ['备份', '数据', '数据库', '迁移', '换电脑', '隐私'],
   ['刷新', '不更新', '没反应', '卡住'],
@@ -2919,6 +2969,7 @@ async function executeAiRun(run) {
   if (run.scenario === 'single_question') return runCardAi(run)
   if (run.scenario === 'student_profile') return runStudentProfileAi(run)
   if (run.scenario === 'report') return runReportAi(run)
+  if (run.scenario === 'similar_question') return runSimilarAi(run)
   throw new Error(`未知 AI 场景：${run.scenario}`)
 }
 
@@ -3527,14 +3578,14 @@ function render() {
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === state.view ? 'true' : 'false'
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '错题', intake: '录入', compose: '组卷', report: '生成报告', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '题库', intake: '录入', compose: '组卷', report: '生成报告', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
     searchSlot.hidden = false
     const placeholder = state.view === 'students'
       ? '检索学生、专题、知识点、错因、标签…'
-      : '检索学生、专题、错因、标签、日期…'
+      : '检索学生、专题、题干、错因、标签…'
     searchSlot.innerHTML = `<div class="cuoti-search"><input id="page-search" value="${esc(state.query)}" placeholder="${placeholder}" aria-label="检索错题"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div>`
   } else {
     searchSlot.hidden = true
@@ -3593,6 +3644,13 @@ function render() {
   content.querySelectorAll('[data-error-tag]').forEach(select => {
     select.addEventListener('change', () => {
       state.errorTag = select.value
+      state.errorPage = 1
+      render()
+    })
+  })
+  content.querySelectorAll('[data-bank-type]').forEach(select => {
+    select.addEventListener('change', () => {
+      state.bankType = select.value
       state.errorPage = 1
       render()
     })
@@ -3885,10 +3943,121 @@ async function runReportAi(run) {
   }
 }
 
+async function runSimilarAi(run) {
+  const context = run.context || {}
+  const path = context.cardPath || ''
+  if (!path) throw new Error('找不到原错题')
+  const response = await fetch('/api/similar/find', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      path,
+      configId: run.configId || '',
+      standardId: run.standardId || '',
+      promptOverride: run.prompt || '',
+      count: context.count || 3,
+    }),
+  })
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  const items = Array.isArray(body.data?.items) ? body.data.items : []
+  if (!items.length) throw new Error('模型没有返回可写入题库的同类型题，请检查提示词后重试')
+  state.aiRun = null
+  state.similarPreview = {
+    sourcePath: context.cardPath || body.data?.source?.relPath || '',
+    source: body.data?.source || {},
+    model: body.data?.model || '',
+    items,
+    saving: false,
+    error: '',
+  }
+  renderSimilarPreviewModal()
+}
+
+function renderSimilarPreviewModal() {
+  const preview = state.similarPreview
+  if (!preview) return
+  const source = preview.source || {}
+  const sourceLabel = [source.student, source.topic, source.date].filter(Boolean).join(' · ')
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-similar-preview-modal">
+    <header class="cuoti-similar-preview-head">
+      <div><div class="cuoti-modal-kicker">SIMILAR QUESTIONS</div><div class="cuoti-modal-title">AI 找到的同类型题</div><div class="cuoti-modal-sub">${esc(sourceLabel || '来自当前错题')} · 共 ${preview.items.length} 道 · 勾选后直接写入题库</div></div>
+      <button class="cuoti-close" type="button" data-close-similar-preview aria-label="关闭">×</button>
+    </header>
+    <div class="cuoti-similar-preview-scroll">
+      <div class="cuoti-similar-preview-hint"><b>写入前可以先看一眼</b><span>结果会保存为题库里的“同类型题”，并自动关联当前错题；取消勾选的不写入。</span></div>
+      ${preview.items.map((item, index) => {
+        const qImages = (item.images || []).filter(image => image.role !== 'solution')
+        const sImages = (item.images || []).filter(image => image.role === 'solution')
+        return `<article class="cuoti-similar-preview-item">
+          <input type="checkbox" id="similar-pick-${index}" data-similar-preview-item value="${index}" checked>
+          <label for="similar-pick-${index}" class="cuoti-similar-preview-body">
+            <div class="cuoti-similar-preview-top"><span class="cuoti-similar-preview-no">同类型题 ${index + 1}</span><span class="cuoti-pill" data-kind="${difficultyKind(item.difficulty)}">${esc(item.difficulty || '难度未定')}</span></div>
+            <div class="cuoti-similar-preview-meta">${esc(item.topic || '未分类')}${item.point ? ` · ${esc(item.point)}` : ''}${item.cause ? ` · ${esc(item.cause)}` : ''}</div>
+            <div class="cuoti-similar-preview-block"><div class="cuoti-similar-preview-label">题目</div><div class="cuoti-md">${markdown(item.question || '（见题目图片）')}</div>${mediaHtml(qImages, '题目图片')}</div>
+            ${item.analysis ? `<div class="cuoti-similar-preview-block"><div class="cuoti-similar-preview-label">解答 / 解析</div><div class="cuoti-md">${markdown(item.analysis)}</div></div>` : ''}
+            ${item.answer ? `<div class="cuoti-similar-preview-block"><div class="cuoti-similar-preview-label">答案</div><div class="cuoti-md">${markdown(item.answer)}</div></div>` : ''}
+            ${mediaHtml(sImages, '解答图片')}
+            ${item.similarity ? `<div class="cuoti-similar-preview-similarity"><b>相似点</b><span>${esc(item.similarity)}</span></div>` : ''}
+            ${item.source ? `<div class="cuoti-similar-preview-source">来源：${esc(item.source)}</div>` : ''}
+          </label>
+        </article>`
+      }).join('')}
+      ${preview.error ? `<div class="cuoti-error">${esc(preview.error)}</div>` : ''}
+    </div>
+    <footer class="cuoti-similar-preview-actions">
+      <span class="cuoti-similar-preview-count">已选 <b data-similar-selected-count>${preview.items.length}</b> / ${preview.items.length} 道</span>
+      <div><button class="cuoti-btn" type="button" data-close-similar-preview>取消</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写入题库'}</button></div>
+    </footer>
+  </div></div>`
+}
+
+function closeSimilarPreview() {
+  const sourcePath = state.similarPreview?.sourcePath || ''
+  state.similarPreview = null
+  modalRoot.innerHTML = ''
+  if (sourcePath) openCard(sourcePath)
+}
+
+async function saveSimilarPreview() {
+  const preview = state.similarPreview
+  if (!preview || preview.saving) return
+  const indexes = [...modalRoot.querySelectorAll('[data-similar-preview-item]:checked')].map(input => Number(input.value)).filter(Number.isInteger)
+  if (!indexes.length) {
+    preview.error = '至少勾选一道同类型题再写入题库'
+    renderSimilarPreviewModal()
+    return
+  }
+  preview.saving = true
+  preview.error = ''
+  renderSimilarPreviewModal()
+  try {
+    const items = indexes.map(index => preview.items[index])
+    const response = await fetch('/api/similar/save', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items, sourcePath: preview.sourcePath || '' }),
+    })
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const sourcePath = preview.sourcePath || ''
+    state.similarPreview = null
+    modalRoot.innerHTML = ''
+    await loadDashboard()
+    const firstSaved = body.data?.items?.[0]?.relPath || ''
+    if (sourcePath) await openCard(sourcePath)
+    else if (firstSaved) await openCard(firstSaved)
+  } catch (error) {
+    preview.saving = false
+    preview.error = error.message || String(error)
+    renderSimilarPreviewModal()
+  }
+}
+
 async function openCard(path, options = {}) {
   if (!options.keepNavQuery) state.cardNavQuery = ''
   state.selected = path
-  state.cardList = allCards()
+  state.cardList = bankCards()
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal"><div class="cuoti-loading">正在读取题卡…</div></div></div>`
   try {
     const response = await fetch(`/api/card?path=${encodeURIComponent(path)}`, { cache: 'no-store' })
@@ -3897,15 +4066,24 @@ async function openCard(path, options = {}) {
     if (state.selected !== path) return
     const data = body.data
     const meta = data.meta || {}
+    const isSimilar = data.type === 'similar'
+    const relatedSimilar = Array.isArray(data.similar) ? data.similar : []
+    const relatedWrongs = Array.isArray(data.relatedWrongs) ? data.relatedWrongs : []
+    const questionImages = (data.images || []).filter(image => !image.role || image.role === 'question')
+    const solutionImages = (data.images || []).filter(image => image.role === 'solution')
+    const canFindSimilar = !isSimilar && Array.isArray(state.data?.similarQuestions)
     state.currentCard = data
     modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-card-modal"><div class="cuoti-card-shell">
       ${cardNavHtml(path)}
       <div class="cuoti-card-content">
-        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title">${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions"><button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-card-analyze>AI 分析</button><button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
+        <div class="cuoti-modal-head"><div><div class="cuoti-modal-title"><span class="cuoti-bank-type" data-type="${isSimilar ? 'similar' : 'wrong'}">${isSimilar ? '同类型题' : '错题'}</span>${esc(meta.topic || path)} · ${esc(meta.date || '')}</div><div class="cuoti-modal-sub">${esc(data.relPath)}</div></div><div class="cuoti-card-head-actions">${isSimilar ? '' : `<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-card-analyze>AI 分析</button>`}${canFindSimilar ? '<button class="cuoti-btn cuoti-ai-card-btn" type="button" data-ai-similar-find>AI 找同类型题</button>' : ''}<button class="cuoti-btn" type="button" data-edit-card>编辑</button><button class="cuoti-close" type="button" data-close-card aria-label="关闭">×</button></div></div>
         ${cardMetaTable(meta)}
-        ${mediaHtml(data.images, '题图 / 图片', data.body)}
+        ${mediaHtml(questionImages, isSimilar ? '题目图片' : '题图 / 图片', isSimilar ? '' : data.body)}
         <div class="cuoti-md">${markdown(data.body, data.dir)}</div>
-        <div class="cuoti-similar"><h3>同类题（${data.similar.length}）</h3>${data.similar.length === 0 ? '<div class="cuoti-similar-empty">这道题还没有找过同类题。可以在对话里发 /错题 同类 学生名 专题。</div>' : data.similar.map(item => `<div class="cuoti-similar-item"><h4>${esc(item.name)}</h4>${mediaHtml(item.images, '同类题图片', item.body)}<div class="cuoti-md">${markdown(item.body, item.dir)}</div></div>`).join('')}</div>
+        ${mediaHtml(solutionImages, '解答图片', isSimilar ? '' : data.body)}
+        ${isSimilar
+          ? `<div class="cuoti-similar cuoti-related-wrongs"><div class="cuoti-similar-head"><h3>关联错题（${relatedWrongs.length}）</h3><span>可关联多道错题</span></div>${relatedWrongs.length === 0 ? '<div class="cuoti-similar-empty">这道同类型题还没有关联错题。可以点“编辑”选择关联的错题。</div>' : `<div class="cuoti-related-list">${relatedWrongs.map(item => `<button type="button" class="cuoti-related-item" data-open-card-path="${esc(item.relPath || item.id || '')}"><b>${esc(item.topic || '未分类')}</b><span>${esc(item.student || '通用')} · ${esc(item.date || '')}${item.point ? ` · ${esc(item.point)}` : ''}</span><small>查看错题 →</small></button>`).join('')}</div>`}</div>`
+          : `<div class="cuoti-similar"><div class="cuoti-similar-head"><h3>同类型题（${relatedSimilar.length}）</h3>${canFindSimilar ? '<button type="button" class="cuoti-btn cuoti-ai-mini-btn" data-ai-similar-find>AI 找同类型题</button>' : ''}</div>${relatedSimilar.length === 0 ? '<div class="cuoti-similar-empty">这道题还没有同类型题。点“AI 找同类型题”，或者到题库查看已有的同类型题。</div>' : relatedSimilar.map(item => `<div class="cuoti-similar-item"><div class="cuoti-similar-item-head"><h4>${esc(item.name || item.question || '同类型题')}</h4><button type="button" class="cuoti-btn cuoti-ai-mini-btn" data-open-card-path="${esc(item.relPath || item.id || '')}">打开题卡</button></div>${mediaHtml((item.images || []).filter(image => image.role !== 'solution'), '同类型题图片')}<div class="cuoti-md">${markdown(item.body || '', item.dir)}</div>${mediaHtml((item.images || []).filter(image => image.role === 'solution'), '解答图片')}</div>`).join('')}</div>`}
       </div>
     </div></div></div>`
     modalRoot.querySelector('.cuoti-card-content')?.scrollTo(0, 0)
@@ -3995,12 +4173,15 @@ function openCardEditor() {
   const difficulty = state.taxonomy?.difficulty || ['易', '中', '难']
   const statuses = ['待分析', '已分析', '拓展']
   const tags = Array.isArray(data.tags) ? data.tags.join('，') : String(data.tags || '')
+  const isSimilar = data.type === 'similar'
+  const relatedWrongIds = new Set(Array.isArray(data.relatedWrongIds) ? data.relatedWrongIds.map(String) : [])
+  const wrongChoices = allCards().slice().sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-edit-modal">
     <form class="cuoti-edit-form" data-card-edit-form data-path="${esc(data.relPath || '')}">
       <header class="cuoti-edit-top">
         <div class="cuoti-edit-identity">
-          <div class="cuoti-edit-kicker">EDIT MISTAKE CARD</div>
-          <h2>${esc(data.student || '未命名学生')}<span>·</span>${esc(meta.topic || '未分类')}</h2>
+          <div class="cuoti-edit-kicker">${isSimilar ? 'EDIT SIMILAR QUESTION' : 'EDIT MISTAKE CARD'}</div>
+          <h2>${esc(isSimilar ? '同类型题' : (data.student || '未命名学生'))}<span>·</span>${esc(meta.topic || '未分类')}</h2>
           <p>${esc(meta.date || '')}<span>·</span>${esc(data.relPath || '')}</p>
         </div>
         <div class="cuoti-edit-actions">
@@ -4020,6 +4201,7 @@ function openCardEditor() {
               <label class="cuoti-edit-field"><span>状态</span><select name="status">${statuses.map(item => `<option value="${esc(item)}"${item === (meta.status || '待分析') ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
             </div>
             <label class="cuoti-edit-field"><span>标签</span><input name="tags" value="${esc(tags)}" placeholder="逗号分隔，例如：期中，易错"><small>可用逗号或空格分隔</small></label>
+            ${isSimilar ? `<label class="cuoti-edit-field cuoti-edit-relations"><span>关联错题 <small>可多选；不关联也可以保存</small></span><select name="relatedWrongIds" multiple size="8">${wrongChoices.map(card => `<option value="${esc(card.relPath)}"${relatedWrongIds.has(String(card.relPath)) ? ' selected' : ''}>${esc(card.date || '')} · ${esc(card.studentName || card.student || '')} · ${esc(card.topic || '未分类')}${card.point ? ` · ${esc(card.point)}` : ''}</option>`).join('')}</select><small>按住 Ctrl / ⌘ 可多选。一道同类型题可以关联多道错题。</small></label>` : ''}
             <div class="cuoti-edit-tip">保存后直接更新 Mongo；原题、答案和解析都在右侧正文里。</div>
           </aside>
           <section class="cuoti-edit-content">
@@ -4037,7 +4219,9 @@ function openCardEditor() {
 async function saveCardEdit(form) {
   const button = form.querySelector('button[type="submit"]')
   const errorBox = form.querySelector('[data-card-edit-error]')
-  const data = Object.fromEntries(new FormData(form).entries())
+  const formData = new FormData(form)
+  const data = Object.fromEntries(formData.entries())
+  if (form.querySelector('select[name="relatedWrongIds"]')) data.relatedWrongIds = formData.getAll('relatedWrongIds')
   button.disabled = true
   button.textContent = '保存中…'
   errorBox.hidden = true
@@ -4780,6 +4964,9 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-close-similar-preview]')) { closeSimilarPreview(); return }
+  if (event.target.closest('[data-similar-save]')) { saveSimilarPreview(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-preview-modal')) { closeSimilarPreview(); return }
   if (event.target.closest('[data-close-ai-delete]')) {
     closeAiDeleteModal()
     return
@@ -4932,6 +5119,24 @@ modalRoot.addEventListener('click', event => {
     if (card) openAiRunModal('single_question', { cardPath: card.relPath, label: `${meta.topic || card.relPath} · ${meta.date || ''}` }, '错题 AI 分析')
     return
   }
+  if (event.target.closest('[data-ai-similar-find]')) {
+    const card = state.currentCard
+    const meta = card?.meta || {}
+    if (card && card.type !== 'similar') {
+      openAiRunModal('similar_question', {
+        cardPath: card.relPath,
+        label: `${meta.topic || card.relPath} · ${meta.date || ''}`,
+        count: 3,
+      }, 'AI 寻找同类型题')
+    }
+    return
+  }
+  const relatedCard = event.target.closest('[data-open-card-path]')
+  if (relatedCard) {
+    const targetPath = relatedCard.dataset.openCardPath
+    if (targetPath) openCard(targetPath)
+    return
+  }
   if (event.target.closest('[data-close-ai-run]')) { closeAiRunModal(); return }
   if (event.target.closest('[data-close-ai-compare]')) {
     const path = state.cardAiCompare?.path
@@ -5072,6 +5277,11 @@ modalRoot.addEventListener('input', event => {
 })
 modalRoot.addEventListener('change', event => {
   if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
+  if (event.target.matches('[data-similar-preview-item]')) {
+    const count = modalRoot.querySelectorAll('[data-similar-preview-item]:checked').length
+    const label = modalRoot.querySelector('[data-similar-selected-count]')
+    if (label) label.textContent = String(count)
+  }
 })
 lightboxRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-lightbox]')) closeLightbox()
@@ -5083,6 +5293,7 @@ window.addEventListener('keydown', event => {
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
+    else if (state.similarPreview) closeSimilarPreview()
     else if (state.cardAiCompare) { const path = state.cardAiCompare.path; state.cardAiCompare = null; modalRoot.innerHTML = ''; if (path) openCard(path) }
     else closeCard()
     return

@@ -272,7 +272,7 @@ content-type: application/json
 
 只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
 
-`GET /api/settings/ai` 还会返回 `prompts`：包含四套内置分析标准（录入分析、错题分析、学生画像、生成报告）、`scenarioDefaults`（每个场景的默认标准）、四种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
+`GET /api/settings/ai` 还会返回 `prompts`：包含五套内置分析标准（录入分析、错题分析、学生画像、生成报告、寻找同类型题）、`scenarioDefaults`（每个场景的默认标准）、五种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
 
 默认提示词大纲是只读的，不能通过 `/api/settings/ai/prompts` 修改；如果传入了与内置默认内容不同的 `scenarios[].prompt`，接口会拒绝。需要改动时请在对应场景下新建自定义大纲（使用 `/api/settings/ai/templates`）。
 
@@ -344,7 +344,7 @@ GET /api/analysis/scenarios
 POST /api/analysis
 ```
 
-`POST /api/analysis` 支持四种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。请求可以带 `promptOverride` 使用本次现编或从模板选出的提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
+`POST /api/analysis` 支持五种场景：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）。请求可以带 `promptOverride` 使用本次选择的模板提示词，不会覆盖已保存配置；可以带 `standardId` 选择这次使用的分析标准；也可以带 `configId` 选择这次使用的模型配置。
 
 分析标准与场景提示词会组合成同一条用户消息，`system` 只保留固定的输出约束：
 
@@ -360,6 +360,75 @@ messages[1] = { role: "user", content: 提示词模板（{{standard}} 替换为�
 ```
 
 角色：`question`、`student_answer`、`correct_answer`、`score_sheet`、`chart`、`page`。一次最多 8 张。提示词和场景细节见 [cuoti-system/ANALYSIS-PROMPTS.md](../cuoti-system/ANALYSIS-PROMPTS.md)。
+
+## 同类型题 / 题库
+
+错题和同类型题都在 Mongo 的 `cards` 集合中：错题没有 `type` 或 `type: "wrong"`；同类型题为 `type: "similar"`，`relatedWrongIds` 数组保存关联的错题 `_id`（多对多，同类型题的 `student` 可以为空）。旧版嵌在错题 `similar` 字段里的候选会在服务启动时迁移为独立同类型题，原字段保留作历史数据。
+
+**根据一道错题让 AI 寻找同类型题：**
+
+```http
+POST /api/similar/find
+content-type: application/json
+
+{
+  "path": "王小明/2026-11-28/周报_2026-11-28.md",
+  "configId": "cfg_xxx",
+  "standardId": "std_similar",
+  "promptOverride": "可选的提示词大纲内容",
+  "count": 3
+}
+```
+
+接口会读取原错题的题干、答案、分类、图片和正文，按 `similar_question` 场景调用模型，返回已经规范化的 `items`。每个 item 可以直接作为 `/api/similar/save` 的 `items` 元素写入题库：
+
+```json
+{
+  "type": "similar",
+  "question": "题目文字（题目为图片时可为空字符串）",
+  "answer": "答案",
+  "analysis": "解题过程",
+  "similarity": "与原题的相似点",
+  "difficulty": "中",
+  "topic": "有理数",
+  "point": "有理数混合运算",
+  "cause": "计算失误",
+  "source": "AI 编写",
+  "tags": ["同类型题"],
+  "images": [
+    {"name":"题目图片 1","role":"question","path":"data:image/png;base64,..."},
+    {"name":"解答图片 1","role":"solution","path":"https://example.com/solution.png"}
+  ],
+  "relatedWrongIds": ["王小明/2026-11-28/周报_2026-11-28.md"]
+}
+```
+
+AI 也可用 `questionImages` / `solutionImages` 数组，或在 `question` / `analysis` / `answer` 的 Markdown 图片语法中返回图片；图片地址接受 `http(s)://` 和 `data:image/...;base64,...`。
+
+**写入同类型题：**
+
+```http
+POST /api/similar/save
+content-type: application/json
+
+{
+  "sourcePath": "王小明/2026-11-28/周报_2026-11-28.md",
+  "items": [ { "question": "题目", "analysis": "解析", "answer": "答案", "images": [], "relatedWrongIds": [] } ]
+}
+```
+
+服务端会再次规范化字段、校验图片与关联错题；同内容的同类型题（按题干/题目首图的指纹）不会重复创建，而是合并 `relatedWrongIds`。返回 `{ok:true,data:{items,created,merged}}`，其中 `items[].relPath` 是题库中的题卡路径。
+
+**修改关联错题**（仅同类型题可改）：
+
+```http
+PATCH /api/card
+content-type: application/json
+
+{"path":"similar_xxxx","relatedWrongIds":["错题id1","错题id2"]}
+```
+
+`GET /api/dashboard` 新增顶层 `similarQuestions` 数组（包含 `type:"similar"`、关联错题摘要等）；`GET /api/card?path=错题id` 返回的 `similar` 为该错题关联的同类型题，`GET /api/card?path=同类型题id` 返回 `relatedWrongIds` 与 `relatedWrongs`。同类型题库、关联和 AI 写入需要 MongoDB；文件模式会返回 409 并保留原有错题功能。
 
 ## 周报 / 画像 / 文档
 

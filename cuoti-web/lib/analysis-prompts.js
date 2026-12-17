@@ -10,7 +10,7 @@ const IMAGE_ROLES = {
 }
 
 const JSON_RULE = '只输出一个 JSON 对象，不要 Markdown 代码块，不要前后解释。字段名必须使用下面给定的英文键；无法判断的字段用空字符串或空数组，并在 unclear 里说明。'
-const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report']
+const SCENARIO_IDS = ['intake', 'single_question', 'student_profile', 'report', 'similar_question']
 const SYSTEM_ANCHOR = '你是一名严谨的初中数学教学分析助手。请严格遵循用户消息里的分析标准和场景提示词，只输出要求的 JSON。'
 
 export const DEFAULT_STANDARDS = [
@@ -79,6 +79,21 @@ export const DEFAULT_STANDARDS = [
 6. 建议要具体、可执行、能落到下一周；不要泛泛而谈。
 7. 无法判断的点放到 unclear；${JSON_RULE}`,
   },
+  {
+    id: 'std_similar',
+    scenario: 'similar_question',
+    name: '同类型题出题标准',
+    value: `你是初中数学同类型题命题助手。目标是围绕原错题的知识点、解题方法和易错点，给出可以直接用于巩固练习的同类型题。
+
+命题规则：
+1. 先判断原题考查的核心知识、解题结构和易错点；同类型题必须保持同一考点或同一通法，不能只是换个数字。
+2. 严格使用学生当前年级及以下已学方法，不超纲，不使用后续年级的技巧秒杀。
+3. 题目和解答都可以是文字或图片。确实需要图片时，可使用 questionImages / solutionImages 数组返回图片 URL 或 data:image/...;base64,...；也可以在文字中使用 Markdown 图片语法。图片地址必须真实可用，没有可靠图片时不要编造。
+4. 题目文字简短完整；解答要写清关键步骤和易错点；不要编造来源、链接或学生信息。
+5. 难度只能是易/中/难；topic、point、cause 尽量沿用原题的分类，无法判断时用空字符串。
+6. ${JSON_RULE}
+7. 返回 JSON 只包含 items 数组；每个 item 的字段：question、answer、analysis、similarity、difficulty、topic、point、cause、source、tags、questionImages、solutionImages。`,
+  },
 ]
 
 export const SCENARIO_DEFAULT_STANDARDS = {
@@ -86,6 +101,7 @@ export const SCENARIO_DEFAULT_STANDARDS = {
   single_question: 'std_question',
   student_profile: 'std_profile',
   report: 'std_report',
+  similar_question: 'std_similar',
 }
 
 function json(value) {
@@ -266,6 +282,35 @@ cause 只能从固定错因清单里选。difficulty 只能是易/中/难。`,
   "unclear": [],
   "confidence": "high/medium/low"
 }`,
+  },
+
+  similar_question: {
+    label: '寻找同类型题',
+    description: '根据一道错题寻找同类型题，返回可以直接写入题库的题目、解答和图片',
+    requiresImages: [],
+    temperature: 0.45,
+    defaultPrompt: `{{standard}}
+
+场景：寻找同类型题。
+来源学生（仅供判断年级，不要写入题目）：{{student}}
+年级：{{grade}}
+原题：{{question}}
+原答案：{{answer}}
+正确答案：{{correctAnswer}}
+知识点：{{point}}
+错因：{{cause}}
+来源：{{source}}
+补充说明：{{note}}
+原题图片清单：
+{{images}}
+原题卡上下文：
+{{data}}
+
+请围绕原题的知识点、解题方法和易错点，给出 {{count}} 道同类型题。不要简单重复原题，也不要超纲。
+每题可以是纯文字，也可以用图片；题目和解答都可以带图片。只有确实需要时才使用图片。
+请只返回 JSON：
+{"items":[{"question":"题目文字；题目用图片时可为空字符串","answer":"答案文字","analysis":"解题过程/解析文字","similarity":"和原题的相似点","difficulty":"易/中/难","topic":"专题","point":"知识点","cause":"错因","source":"来源或 AI 编写","tags":["可选标签"],"questionImages":["图片 URL 或 data:image/...;base64,..."],"solutionImages":["解答图片 URL 或 data:image/...;base64,..."]}]}
+questionImages / solutionImages 可以为空数组；图片地址必须真实可用，不要编造。`,
   },
 }
 

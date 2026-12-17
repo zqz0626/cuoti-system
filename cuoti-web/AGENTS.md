@@ -58,7 +58,8 @@ cuoti-web/
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
 │  ├─ analysis.js             调用 OpenAI 兼容 /chat/completions
-│  ├─ analysis-prompts.js     四种场景、默认标准/大纲、占位符、消息拼装
+│  ├─ analysis-prompts.js     五种场景、默认标准/大纲、占位符、消息拼装
+│  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
 │  ├─ intake.js               分类数据、录入草稿（本地规则）、保存录入
 │  ├─ paper.js                文件模式组卷、结果回写、复习次数
 │  ├─ students.js             文件模式新增学生
@@ -103,6 +104,8 @@ PDF 导出需要本机有 Edge/Chrome（可用 `CUOTI_CHROME` 指定，Linux 通
 - 启用条件：`MONGODB_URI` 或 `~/.cuoti-system/mongo.json` 中有 `uri`。
 - 集合：`students`、`cards`、`papers`、`documents`、`snapshots`。
 - `cards` 主要字段包括 `relPath`、`student`、`grade`、`topicId/topic/point/cause/status/difficulty`、`reviewCount`、`date`、`images`、`meta`、`body`、`similar` 等；题卡图片在 Mongo 模式常以 Data URL 保存。
+- 题库中的 `cards` 现在同时存两类题：错题（`type: 'wrong'` 或旧数据缺省）与同类型题（`type: 'similar'`）。同类型题用 `relatedWrongIds` 数组关联多道错题（多对多；同类型题的 `student` 可以为空），其上还有 `question/answer/analysis/similarity/images/body` 等字段。图片可带 `role: 'question' | 'solution'`。
+- 旧版嵌在错题 `similar` 数组里的同类题候选由 `migrateEmbeddedSimilars()` 在启动时拆成独立同类型题（幂等，原 `similar` 字段保留）；不要删除旧字段或重建集合。按学生统计/dashboard 的错题查询必须继续排除 `type:'similar'`。
 - `initMongo()`：首次连接且 `cards` 为空时，默认从文件模式自动导入一次；`CUOTI_MONGO_AUTOSYNC=0` 可关闭。
 - `POST /api/mongo/sync` 会从文件重建；在已有卡片时除非 `?force=1` 会拒绝。**不要拿真实数据尝试 force/重建**。
 - 新增、编辑学生/题卡/组卷/复习次数等写操作优先走 Mongo 实现；部分接口在没有 Mongo 时明确返回 409（如周报、画像、文档、PATCH 题卡）。这是现有设计，不要无意破坏。
@@ -148,8 +151,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 ### 5.3 AI 配置与提示词（重要契约）
 
 - 持久化在 `ai-settings.json` 的 `prompts` 中；`resolvePromptSettings()` 是读取提示词的唯一解析入口。
-- **四个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
-- **四个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
+- **五个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
+- **五个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`、`std_similar`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
 - 每个场景有默认标准选择（`scenarioDefaults`）；自定义标准可以是 `scenario` 或 `all`。删除自定义标准时要清理指向它的 `scenarioDefaults`。
 - 自定义大纲新增/编辑/删除走 `/api/settings/ai/templates`；编辑时前端预填默认大纲内容（名称带“副本”）。**最终提示词不再提供单独编辑框，也不再提供“保存为大纲”按钮**；修改提示词应操作右侧大纲或点“+ 新增大纲”。
 - `saveAiPromptSettings` 等旧接口/旧字段中有些属于历史兼容，`resolvePromptSettings` 对内置场景已使用默认提示词，不要再基于旧 `scenarios[id].prompt` 或 `globalStandards` 做新功能。
@@ -158,6 +161,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 未保存草稿（新增配置）：传 `baseUrl`、`model`、`apiKey`；前端“测试连接”必须可用，不能因为还没有 `configId` 就禁用。
   - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
 - 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
+- 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）和 `POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
 
 ### 5.4 分析请求链路
 
@@ -223,6 +227,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 不提供可编辑最终提示词文本框，也不提供“保存为大纲”按钮（用户明确不要；但预览本身用户要求保留）；
   - 预览组合逻辑在前端 `composePromptWithStandard()`；后端真正发送时在 `analysis-prompts.js` 做完整替换，改逻辑要同时看两处。
 - 刷新按钮（`#refresh`）不是整页 `location.reload()`：它重载当前视图依赖的数据（AI 设置→重载设置+看板；录入→看板+taxonomy；帮助→看板+帮助文档），按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
+- 题库（原侧栏“错题”）：视图 id 仍是 `recent`，但 UI 标题/侧栏叫“题库”；列表 `bankCards()` 合并错题与 `state.data.similarQuestions`，有“类型”列和 `data-bank-type` 筛选。错题题卡提供“AI 找同类型题”；同类型题题卡展示“关联错题”并可在编辑器里多选关联错题。界面新增功能以 `Array.isArray(state.data.similarQuestions)` 判断 Mongo 同类型题可用性。
 - 顶栏 `#page-search-slot` 由 `render()` 按视图插入；卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
 
 ### 6.3 样式
@@ -254,6 +259,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 6. 顶栏“刷新”刷新当前视图的数据；“已刷新”提示持续 0.5 秒。
 7. AI 设置页与弹窗的说明文案、按钮文案和空状态尽量一致；中文界面不要混入开发调试文案。
 8. 帮助中心：搜索框固定在页面顶部（页面内不再显示“帮助中心”大标题）；左侧目录随右侧正文滚动实时高亮（scrollspy），目录自身保持当前项可见；搜索必须支持中文输入法（composition 期间不能整页重绘）、相关词/多关键词和相关度排序，结果可点击打开完整章节并高亮命中内容。
+9. 侧栏“题库”同时管理错题与同类型题；同类型题可以不指定学生，并支持与错题多对多关联。`AI 找同类型题` 必须先预览再写入；AI 返回的题目/解答图片必须保存并在题卡中分组显示。
 
 ## 8. 修改后的验证清单
 
@@ -271,7 +277,7 @@ node --check lib/ai-config.js
 
 - 后端改动 → 重启 Node → 调相应 API 看 HTTP 状态和 JSON；
 - 前端改动 → 浏览器硬刷新 → 操作真实交互（不是只看代码）；
-- 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认四项标准仍在，用户自定义大纲/配置未丢失；
+- 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认五项标准仍在，用户自定义大纲/配置未丢失；
 - 涉及数据：用测试对象验证后清理，确认学生/题卡数量未变；
 - 查看浏览器控制台：应为 0 个未捕获异常。
 
@@ -319,6 +325,7 @@ GET /api/analysis/scenarios
 - 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
 - 帮助中心：`helpHtml()`、`helpData()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`；
+- 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`data-ai-similar-find`、`data-similar-save`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
 - AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；

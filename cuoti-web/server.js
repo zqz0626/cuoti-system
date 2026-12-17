@@ -10,8 +10,9 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount } from './
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
+import { markdownSection, normalizeSimilarItems } from './lib/similar.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -306,6 +307,97 @@ const server = http.createServer(async (req, res) => {
         configId: payload.configId || '',
         data,
       }))
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/similar/find') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '寻找同类型题需要 MongoDB 题库' })
+        return
+      }
+      const payload = await readBody(req)
+      const sourcePath = String(payload.path || '').trim()
+      if (!sourcePath) {
+        json(res, 400, { ok: false, error: '缺少原错题 path' })
+        return
+      }
+      const source = await mongoGetCardDoc(sourcePath)
+      if (!source) {
+        json(res, 404, { ok: false, error: '找不到这道原错题' })
+        return
+      }
+      if (source.type === 'similar') {
+        json(res, 400, { ok: false, error: '请选择一道错题来寻找同类型题' })
+        return
+      }
+      const question = markdownSection(source.body, ['原题', '题目']) || String(source.question || '') || String(source.body || '')
+      const answer = markdownSection(source.body, ['答案', '正确答案']) || String(source.answer || '')
+      const analysis = markdownSection(source.body, ['解题过程', '解析', '解答', '思路']) || String(source.analysis || '')
+      const sourceImages = (Array.isArray(source.images) ? source.images : [])
+        .map(image => ({
+          role: image?.role === 'solution' ? 'page' : 'question',
+          url: String(image?.path || image?.url || ''),
+          caption: String(image?.name || image?.caption || ''),
+        }))
+        .filter(image => /^data:image\//i.test(image.url) || /^https?:\/\//i.test(image.url))
+        .slice(0, 8)
+      const count = Math.min(5, Math.max(1, Number(payload.count) || 3))
+      const result = await runAnalysis({
+        scenario: 'similar_question',
+        student: source.student || '',
+        grade: source.grade || source.meta?.grade || '',
+        question,
+        answer,
+        correctAnswer: answer,
+        point: source.point || source.meta?.point || '',
+        cause: source.cause || source.meta?.cause || '',
+        source: source.meta?.source || '',
+        count,
+        images: sourceImages,
+        data: {
+          source: {
+            id: String(source._id),
+            student: source.student || '',
+            grade: source.grade || source.meta?.grade || '',
+            question,
+            answer,
+            analysis,
+            topic: source.topic || '',
+            point: source.point || '',
+            cause: source.cause || '',
+            difficulty: source.difficulty || '',
+            tags: source.tags || [],
+            body: String(source.body || '').slice(0, 30000),
+          },
+        },
+        promptOverride: String(payload.promptOverride || ''),
+        standardId: String(payload.standardId || ''),
+        configId: String(payload.configId || ''),
+      })
+      const items = normalizeSimilarItems(result.data, { sourceId: String(source._id), source })
+      json(res, 200, {
+        ok: true,
+        data: {
+          items,
+          model: result.model || '',
+          source: {
+            id: String(source._id),
+            relPath: source.relPath || String(source._id),
+            student: source.student || '',
+            date: source.date || '',
+            topic: source.topic || '',
+            point: source.point || '',
+          },
+        },
+      })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/similar/save') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '写入同类型题需要 MongoDB 题库' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await mongoSaveSimilarItems(payload.items, payload.sourcePath || '') })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/reports/weekly') {

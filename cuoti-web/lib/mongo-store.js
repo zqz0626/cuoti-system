@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { buildDashboard, readCardDetail } from './data.js'
+import { normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
 
 let client = null
 let db = null
@@ -62,6 +63,11 @@ export async function initMongo() {
         state.error = `初始导入失败：${error.message || error}`
       }
     }
+    try {
+      await migrateEmbeddedSimilars()
+    } catch (error) {
+      console.error(`同类题数据迁移失败：${error.message || error}`)
+    }
     return true
   } catch (error) {
     state.error = error.message || String(error)
@@ -84,6 +90,7 @@ export async function syncFromFiles() {
       cards.push({
         _id: detail.relPath,
         relPath: detail.relPath,
+        type: 'wrong',
         student: student.name,
         grade: detail.meta?.grade || student.grade || '',
         topicId: card.topicId || '',
@@ -105,12 +112,12 @@ export async function syncFromFiles() {
   }
   const ids = cards.map(card => card._id)
   if (ids.length) {
-    await db.collection('cards').deleteMany({ _id: { $nin: ids } })
+    await db.collection('cards').deleteMany({ _id: { $nin: ids }, type: { $ne: 'similar' } })
     await db.collection('cards').bulkWrite(cards.map(card => ({
       replaceOne: { filter: { _id: card._id }, replacement: card, upsert: true },
     })), { ordered: false })
   } else {
-    await db.collection('cards').deleteMany({})
+    await db.collection('cards').deleteMany({ type: { $ne: 'similar' } })
   }
   await db.collection('students').deleteMany({})
   if (dashboard.students?.length) {
@@ -121,9 +128,10 @@ export async function syncFromFiles() {
     { _id: 'dashboard', data: dashboard, updatedAt: new Date() },
     { upsert: true },
   )
-  state.cards = cards.length
+  await migrateEmbeddedSimilars()
+  state.cards = await db.collection('cards').estimatedDocumentCount()
   state.lastSync = new Date().toISOString()
-  return { cards: cards.length, students: dashboard.students?.length || 0 }
+  return { cards: state.cards, students: dashboard.students?.length || 0 }
 }
 
 function configRoot() {
@@ -139,6 +147,111 @@ function configRoot() {
 function dateMs(value) {
   const time = new Date(`${value || ''}T00:00:00`).getTime()
   return Number.isFinite(time) ? time : 0
+}
+
+function isSimilarCard(card) {
+  return card?.type === 'similar'
+}
+
+function wrongCardFilter(extra = {}) {
+  return { ...extra, type: { $ne: 'similar' } }
+}
+
+function wrongSummary(doc) {
+  if (!doc) return null
+  return {
+    id: String(doc._id),
+    relPath: doc.relPath || String(doc._id),
+    type: 'wrong',
+    student: doc.student || '',
+    grade: doc.grade || doc.meta?.grade || '',
+    date: doc.date || '',
+    topic: doc.topic || '未分类',
+    point: doc.point || '',
+    cause: doc.cause || '待确认',
+    difficulty: doc.difficulty || '未标定',
+    status: doc.status || '待分析',
+  }
+}
+
+function similarSummary(doc, wrongMap = new Map()) {
+  const relatedWrongIds = Array.isArray(doc.relatedWrongIds) ? doc.relatedWrongIds.map(String) : []
+  return {
+    id: String(doc._id),
+    relPath: doc.relPath || String(doc._id),
+    type: 'similar',
+    kind: 'similar',
+    student: doc.student || '',
+    studentName: doc.student || '',
+    grade: doc.grade || doc.meta?.grade || '',
+    date: doc.date || '',
+    topicId: doc.topicId || doc.meta?.topic_id || '',
+    topic: doc.topic || '未分类',
+    point: doc.point || '',
+    cause: doc.cause || '待分析',
+    difficulty: doc.difficulty || '未标定',
+    status: doc.status || '待分析',
+    reviewCount: Math.max(0, Number(doc.reviewCount || 0)),
+    tags: Array.isArray(doc.tags) ? doc.tags : (Array.isArray(doc.meta?.tags) ? doc.meta.tags : []),
+    source: doc.source || doc.meta?.source || '',
+    question: doc.question || '',
+    answer: doc.answer || '',
+    analysis: doc.analysis || '',
+    similarity: doc.similarity || '',
+    relatedWrongIds,
+    relatedWrongs: relatedWrongIds.map(id => wrongSummary(wrongMap.get(id))).filter(Boolean),
+  }
+}
+
+function similarForCard(doc) {
+  return {
+    ...similarSummary(doc),
+    name: doc.question
+      ? `${doc.topic || '同类型题'}：${String(doc.question).replace(/\s+/g, ' ').slice(0, 40)}`
+      : '同类型题',
+    body: doc.body || '',
+    images: Array.isArray(doc.images) ? doc.images : [],
+    dir: doc.dir || '',
+    meta: { ...(doc.meta || {}), type: 'similar' },
+  }
+}
+
+function buildSimilarDocument(id, record, options = {}) {
+  const date = options.date || new Date().toLocaleDateString('sv-SE')
+  const grade = options.grade || record.grade || options.source?.grade || options.source?.meta?.grade || ''
+  const student = options.student !== undefined ? String(options.student || '') : String(record.student || '')
+  const tags = Array.isArray(record.tags) ? record.tags : []
+  const meta = {
+    type: 'similar',
+    student,
+    grade,
+    date,
+    topic_id: record.topicId || '',
+    topic: record.topic || '未分类',
+    point: record.point || '',
+    cause: record.cause || '待分析',
+    source: record.source || '同类型题',
+    difficulty: record.difficulty || '中',
+    status: record.status || '已分析',
+    tags,
+    review_count: String(Math.max(0, Number(record.reviewCount) || 0)),
+    created_at: new Date().toISOString(),
+    ...(options.meta || {}),
+  }
+  return {
+    _id: id,
+    relPath: id,
+    ...record,
+    type: 'similar',
+    student,
+    grade,
+    date,
+    dir: '',
+    reviewCount: Math.max(0, Number(record.reviewCount) || 0),
+    meta,
+    createdAt: new Date(),
+    ...(options.extra || {}),
+  }
 }
 
 function sortedEntries(record, limit) {
@@ -158,9 +271,18 @@ export async function buildMongoDashboard() {
   if (!state.ready) return null
   const students = await db.collection('students').find({}).toArray()
   const cardDocs = await db.collection('cards').find({}).toArray()
+  const wrongDocs = cardDocs.filter(card => !isSimilarCard(card))
+  const similarDocs = cardDocs.filter(isSimilarCard)
+  const wrongMap = new Map(wrongDocs.map(card => [String(card._id), card]))
+  const similarQuestions = similarDocs
+    .slice()
+    .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
+    .map(card => similarSummary(card, wrongMap))
   const allCards = []
   const byStudent = students.map(student => {
-    const cards = cardDocs.filter(card => card.student === student.name).map(card => ({
+    const studentWrongDocs = wrongDocs.filter(card => card.student === student.name)
+    const wrongIds = new Set(studentWrongDocs.map(card => String(card._id)))
+    const cards = studentWrongDocs.map(card => ({
       student: card.student,
       grade: card.grade || card.meta?.grade || student.grade || '',
       studentGrade: card.grade || card.meta?.grade || student.grade || '',
@@ -188,25 +310,7 @@ export async function buildMongoDashboard() {
       reviewTotal += card.reviewCount
       if (card.status === '待分析') unanalyzed += 1
     }
-    const similar = cardDocs.filter(card => card.student === student.name).flatMap(card => (card.similar || []).map(item => {
-      const meta = item.meta || {}
-      return {
-        ...item,
-        id: item.id || item.relPath || item.name || '',
-        relPath: item.relPath || '',
-        date: item.date || meta.date || '',
-        student: item.student || meta.student || student.name,
-        grade: item.grade || meta.grade || student.grade || '',
-        topicId: item.topicId || meta.topic_id || '',
-        topic: item.topic || meta.topic || '未分类',
-        point: item.point || meta.point || '',
-        cause: item.cause || meta.cause || '未填写',
-        difficulty: item.difficulty || meta.difficulty || '未标定',
-        status: item.status || meta.status || '待分析',
-        tags: Array.isArray(item.tags) ? item.tags : (Array.isArray(meta.tags) ? meta.tags : []),
-        reviewCount: Math.max(0, Number(item.reviewCount ?? meta.review_count ?? 0)),
-      }
-    }))
+    const similar = similarQuestions.filter(item => item.relatedWrongIds.some(id => wrongIds.has(id)))
     return {
       name: student.name,
       grade: student.grade || '',
@@ -253,12 +357,13 @@ export async function buildMongoDashboard() {
       thisWeek: allCards.filter(card => card.ts >= weekStart).length,
       unanalyzed: allCards.filter(card => card.status === '待分析').length,
       reviewTotal: allCards.reduce((sum, card) => sum + card.reviewCount, 0),
-      similar: byStudent.reduce((sum, student) => sum + student.similarCount, 0),
+      similar: similarQuestions.length,
     },
     topics: sortedEntries(topics, 8),
     causes: sortedEntries(causes, 8),
     trend,
     students: byStudent,
+    similarQuestions,
     recent: [...allCards].sort((a, b) => b.ts - a.ts).slice(0, 12),
   }
 }
@@ -354,6 +459,7 @@ export async function mongoSaveCard(payload) {
   const card = {
     _id: id,
     relPath: id,
+    type: 'wrong',
     student,
     grade: meta.grade,
     topicId: meta.topic_id,
@@ -388,14 +494,24 @@ export async function mongoUpdateCard(payload) {
   for (const key of ['topic', 'point', 'cause', 'difficulty', 'status']) {
     if (payload[key] !== undefined) fields[key] = String(payload[key] || '').trim()
   }
-  if (!fields.topic) fields.topic = '未分类'
-  if (!fields.cause) fields.cause = '待分析'
-  if (!fields.difficulty || !['易', '中', '难'].includes(fields.difficulty)) fields.difficulty = '中'
-  if (!fields.status) fields.status = '待分析'
+  if (fields.topic !== undefined && !fields.topic) fields.topic = '未分类'
+  if (fields.cause !== undefined && !fields.cause) fields.cause = '待分析'
+  if (fields.difficulty !== undefined && !['易', '中', '难'].includes(fields.difficulty)) fields.difficulty = '中'
+  if (fields.status !== undefined && !fields.status) fields.status = '待分析'
   if (payload.body !== undefined) fields.body = String(payload.body || '')
   if (payload.tags !== undefined) {
     fields.tags = (Array.isArray(payload.tags) ? payload.tags : String(payload.tags || '').split(/[,，\s]+/))
       .map(tag => String(tag || '').trim()).filter(Boolean).slice(0, 20)
+  }
+  if (payload.relatedWrongIds !== undefined && isSimilarCard(card)) {
+    const rawIds = Array.isArray(payload.relatedWrongIds)
+      ? payload.relatedWrongIds
+      : String(payload.relatedWrongIds || '').split(',')
+    const ids = [...new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean))]
+    const valid = ids.length
+      ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: ids } }), { projection: { _id: 1 } }).toArray()
+      : []
+    fields.relatedWrongIds = valid.map(card => String(card._id))
   }
   if (payload.topicId !== undefined) fields.topicId = String(payload.topicId || '')
   fields.updatedAt = new Date()
@@ -484,7 +600,7 @@ function summarizeCards(cards) {
 export async function mongoStudentReport(student, options = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const studentDoc = await db.collection('students').findOne({ name: student })
-  const rows = await db.collection('cards').find({ student }).sort({ date: -1 }).toArray()
+  const rows = await db.collection('cards').find(wrongCardFilter({ student })).sort({ date: -1 }).toArray()
   const { start, end } = weekRange(options.week)
   const summary = cardDoc => ({
     relPath: cardDoc.relPath || cardDoc._id,
@@ -624,13 +740,168 @@ export async function mongoRecordPaperResults(paperId, results) {
   }
 }
 
+export async function mongoGetCardDoc(path) {
+  if (!state.ready) return null
+  const id = String(path || '').trim()
+  if (!id) return null
+  return db.collection('cards').findOne({ $or: [{ _id: id }, { relPath: id }] })
+}
+
+export async function mongoSaveSimilarItems(items, sourcePath = '') {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  if (!Array.isArray(items) || !items.length) throw new Error('请先选择要写入题库的同类型题')
+  const source = sourcePath
+    ? await db.collection('cards').findOne({ $or: [{ _id: sourcePath }, { relPath: sourcePath }] })
+    : null
+  if (sourcePath && !source) throw new Error('找不到原错题')
+  if (source && isSimilarCard(source)) throw new Error('只能从错题寻找同类型题')
+
+  const allIds = new Set()
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue
+    if (Array.isArray(item.relatedWrongIds)) {
+      for (const id of item.relatedWrongIds) {
+        const value = String(id || '').trim()
+        if (value) allIds.add(value)
+      }
+    }
+  }
+  if (source) allIds.add(String(source._id))
+  const wrongDocs = allIds.size
+    ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: [...allIds] } })).toArray()
+    : []
+  const wrongMap = new Map(wrongDocs.map(doc => [String(doc._id), doc]))
+  const validIds = new Set(wrongMap.keys())
+  const saved = []
+  let created = 0
+  let merged = 0
+
+  for (const raw of items) {
+    const record = normalizeSimilarItem(raw, { sourceId: source?._id ? String(source._id) : '', source: source || undefined })
+    if (!record) throw new Error('有一条同类型题缺少题目文字或图片')
+    record.relatedWrongIds = [...new Set(record.relatedWrongIds.map(String).filter(id => validIds.has(id)))]
+    record.dedupeKey = similarDedupeKey(record)
+
+    const existing = await db.collection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
+    if (existing) {
+      const oldIds = Array.isArray(existing.relatedWrongIds) ? existing.relatedWrongIds.map(String) : []
+      const nextIds = [...new Set([...oldIds, ...record.relatedWrongIds])]
+      if (nextIds.length !== oldIds.length) {
+        await db.collection('cards').updateOne(
+          { _id: existing._id },
+          { $set: { relatedWrongIds: nextIds, updatedAt: new Date() } },
+        )
+      }
+      saved.push({ ...existing, relatedWrongIds: nextIds })
+      merged += 1
+      continue
+    }
+
+    const id = `similar_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`
+    const doc = buildSimilarDocument(id, record, {
+      source: source || {},
+      grade: source?.grade || source?.meta?.grade || '',
+    })
+    await db.collection('cards').insertOne(doc)
+    state.cards += 1
+    saved.push(doc)
+    created += 1
+  }
+
+  return {
+    items: saved.map(doc => similarSummary(doc, wrongMap)),
+    created,
+    merged,
+  }
+}
+
+export async function migrateEmbeddedSimilars() {
+  if (!state.ready || !db) return { migrated: 0 }
+  const parents = await db.collection('cards').find({ 'similar.0': { $exists: true } }).toArray()
+  let migrated = 0
+  for (const parent of parents) {
+    const parentId = String(parent._id)
+    const embeddedList = Array.isArray(parent.similar) ? parent.similar : []
+    for (const [embeddedIndex, embedded] of embeddedList.entries()) {
+      const candidates = parseLegacySimilarCandidates(embedded?.body || '')
+      for (const [index, candidate] of candidates.entries()) {
+        const legacyKey = `${parentId}|${embedded.relPath || embedded.name || embeddedIndex}|${index}`
+        const id = `similar_legacy_${crypto.createHash('sha1').update(legacyKey).digest('hex').slice(0, 20)}`
+        const existing = await db.collection('cards').findOne({ _id: id })
+        if (existing) {
+          const oldIds = Array.isArray(existing.relatedWrongIds) ? existing.relatedWrongIds.map(String) : []
+          if (!oldIds.includes(parentId)) {
+            await db.collection('cards').updateOne(
+              { _id: id },
+              { $set: { relatedWrongIds: [...new Set([...oldIds, parentId])], updatedAt: new Date() } },
+            )
+          }
+          continue
+        }
+        const record = normalizeSimilarItem({
+          ...candidate,
+          topic: parent.topic,
+          topicId: parent.topicId || parent.meta?.topic_id || '',
+          point: parent.point,
+          cause: parent.cause,
+          difficulty: candidate.difficulty || parent.difficulty,
+          source: candidate.source || '历史同类型题',
+          relatedWrongIds: [parentId],
+          reviewCount: embedded?.meta?.review_count,
+          status: embedded?.meta?.status === '已分析' ? '已分析' : '待分析',
+          tags: embedded?.meta?.tags || [],
+          images: embedded?.images || [],
+        }, { sourceId: parentId, source: parent })
+        if (!record) continue
+        record.dedupeKey = similarDedupeKey(record)
+        const duplicate = await db.collection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
+        if (duplicate) {
+          const oldIds = Array.isArray(duplicate.relatedWrongIds) ? duplicate.relatedWrongIds.map(String) : []
+          if (!oldIds.includes(parentId)) {
+            await db.collection('cards').updateOne(
+              { _id: duplicate._id },
+              { $set: { relatedWrongIds: [...new Set([...oldIds, parentId])], updatedAt: new Date() } },
+            )
+          }
+          continue
+        }
+        const doc = buildSimilarDocument(id, record, {
+          source: parent,
+          student: embedded?.meta?.student || parent.student || '',
+          date: embedded?.meta?.date || parent.date,
+          extra: { legacyKey },
+        })
+        await db.collection('cards').insertOne(doc)
+        migrated += 1
+      }
+    }
+  }
+  if (migrated) state.cards = await db.collection('cards').estimatedDocumentCount()
+  return { migrated }
+}
+
 export async function readMongoCard(relPath) {
   if (!state.ready) return null
-  const card = await db.collection('cards').findOne({ _id: relPath })
+  const card = await db.collection('cards').findOne({ $or: [{ _id: relPath }, { relPath }] })
   if (!card) return null
   const copy = { ...card }
   delete copy._id
   delete copy.syncedAt
+  if (isSimilarCard(card)) {
+    const ids = Array.isArray(card.relatedWrongIds) ? card.relatedWrongIds.map(String) : []
+    const wrongs = ids.length
+      ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: ids } })).toArray()
+      : []
+    copy.relatedWrongIds = wrongs.map(doc => String(doc._id))
+    copy.relatedWrongs = wrongs.map(wrongSummary)
+    copy.similar = []
+  } else {
+    const similarDocs = await db.collection('cards')
+      .find({ type: 'similar', relatedWrongIds: card._id })
+      .sort({ date: -1, createdAt: -1 })
+      .toArray()
+    copy.similar = similarDocs.length ? similarDocs.map(similarForCard) : (card.similar || [])
+  }
   return copy
 }
 

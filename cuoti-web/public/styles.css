@@ -3156,3 +3156,76 @@ button, input, select, textarea { transition: border-color .16s ease, box-shadow
   .cuoti-help-search-bar .cuoti-help-search input { padding-left: 44px !important; padding-right: 12px !important; font-size: 15px; background-position: left 13px center !important; background-size: 16px !important; }
   .cuoti-help-layout .cuoti-help-search-result { font-size: 12px; line-height: 1.65; }
 }
+
+/* Bank / similar-question UI */
+.cuoti-bank-type {
+  display: inline-flex; align-items: center; height: 22px; margin-right: 8px; padding: 0 8px;
+  border: 1px solid var(--cuoti-border); border-radius: 999px;
+  color: var(--cuoti-accent); background: color-mix(in srgb, var(--cuoti-accent) 9%, transparent);
+  font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: middle;
+}
+.cuoti-bank-type[data-type="similar"] {
+  color: var(--cuoti-green); background: color-mix(in srgb, var(--cuoti-green) 10%, transparent);
+  border-color: color-mix(in srgb, var(--cuoti-green) 30%, var(--cuoti-border));
+}
+.cuoti-table td .cuoti-bank-type { height: 20px; margin: 0; padding: 0 7px; font-size: 10.5px; }
+.cuoti-similar-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.cuoti-similar-head h3 { margin: 0; }
+.cuoti-similar-head > span { color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-similar-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cuoti-similar-item-head h4 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cuoti-related-list { display: grid; gap: 8px; }
+.cuoti-related-item {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 12px 14px;
+  border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface);
+  color: var(--cuoti-text); text-align: left; font: inherit; cursor: pointer;
+}
+.cuoti-related-item:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 35%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 4%, var(--cuoti-surface)); }
+.cuoti-related-item b { font-size: 14px; }
+.cuoti-related-item span { color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
+.cuoti-related-item small { color: var(--cuoti-accent); font-size: 11px; }
+.cuoti-edit-field select[multiple] { height: auto; min-height: 150px; padding: 6px; line-height: 1.55; }
+.cuoti-edit-field select[multiple] option { padding: 5px 7px; border-radius: 6px; }
+
+.cuoti-ai-scenario-switch-list { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+
+.cuoti-similar-preview-modal {
+  display: flex; flex-direction: column; width: min(980px, calc(100vw - 40px));
+  max-height: min(92vh, 1000px); overflow: hidden; padding: 0;
+}
+.cuoti-similar-preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 18px; border-bottom: 1px solid var(--cuoti-border); background: var(--cuoti-surface); }
+.cuoti-similar-preview-scroll { display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 12px; overflow: auto; background: var(--cuoti-bg); }
+.cuoti-similar-preview-hint { display: flex; flex-direction: column; gap: 3px; padding: 12px 15px; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 18%, var(--cuoti-border)); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-accent) 5%, var(--cuoti-surface)); color: var(--cuoti-muted); font-size: 12px; line-height: 1.65; }
+.cuoti-similar-preview-hint b { color: var(--cuoti-text); font-size: 13px; }
+.cuoti-similar-preview-item {
+  display: flex; align-items: flex-start; gap: 11px; padding: 17px 18px;
+  border: 1px solid var(--cuoti-border); border-radius: 16px; background: var(--cuoti-surface);
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--cuoti-accent) 3%, transparent);
+}
+.cuoti-similar-preview-item > input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--cuoti-accent); }
+.cuoti-similar-preview-body { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; cursor: pointer; }
+.cuoti-similar-preview-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cuoti-similar-preview-no { color: var(--cuoti-accent); font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.cuoti-similar-preview-meta { color: var(--cuoti-muted); font-size: 12px; line-height: 1.55; }
+.cuoti-similar-preview-block { display: flex; flex-direction: column; gap: 5px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--cuoti-border) 84%, transparent); }
+.cuoti-similar-preview-label { color: var(--cuoti-accent); font-size: 11px; font-weight: 650; letter-spacing: .04em; }
+.cuoti-similar-preview-body .cuoti-md { color: var(--cuoti-text); font-size: 15px; line-height: 1.78; }
+.cuoti-similar-preview-body .cuoti-md > :first-child { margin-top: 0; }
+.cuoti-similar-preview-body .cuoti-md > :last-child { margin-bottom: 0; }
+.cuoti-similar-preview-body .cuoti-md p { margin: 6px 0; }
+.cuoti-similar-preview-body .cuoti-md ul, .cuoti-similar-preview-body .cuoti-md ol { margin: 6px 0; padding-left: 21px; }
+.cuoti-similar-preview-similarity { display: flex; gap: 8px; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--cuoti-green) 7%, transparent); color: var(--cuoti-muted); font-size: 13px; line-height: 1.65; }
+.cuoti-similar-preview-similarity b { flex: none; color: var(--cuoti-green); }
+.cuoti-similar-preview-source { color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-similar-preview-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 28px 20px; border-top: 1px solid var(--cuoti-border); background: var(--cuoti-surface); }
+.cuoti-similar-preview-actions > div { display: flex; gap: 8px; }
+.cuoti-similar-preview-count { color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-similar-preview-count b { color: var(--cuoti-text); }
+@media (max-width: 700px) {
+  .cuoti-similar-preview-modal { width: calc(100vw - 20px); max-height: 94vh; }
+  .cuoti-similar-preview-head { padding: 18px 18px 14px; }
+  .cuoti-similar-preview-scroll { padding: 14px 14px 8px; }
+  .cuoti-similar-preview-item { padding: 14px; }
+  .cuoti-similar-preview-actions { flex-direction: column; align-items: stretch; padding: 12px 16px 16px; }
+  .cuoti-similar-preview-actions > div { justify-content: flex-end; }
+}
