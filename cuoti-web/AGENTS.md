@@ -253,6 +253,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 5. 新增配置时“测试连接”必须能直接测当前未保存的草稿；缺少字段要给出明确错误，不能静默无反应。
 6. 顶栏“刷新”刷新当前视图的数据；“已刷新”提示持续 0.5 秒。
 7. AI 设置页与弹窗的说明文案、按钮文案和空状态尽量一致；中文界面不要混入开发调试文案。
+8. 帮助中心：搜索框固定在页面顶部（页面内不再显示“帮助中心”大标题）；左侧目录随右侧正文滚动实时高亮（scrollspy），目录自身保持当前项可见；搜索必须支持中文输入法（composition 期间不能整页重绘）、相关词/多关键词和相关度排序，结果可点击打开完整章节并高亮命中内容。
 
 ## 8. 修改后的验证清单
 
@@ -317,6 +318,7 @@ GET /api/analysis/scenarios
 - 最终预览：`composePromptWithStandard()`、`composeRunPrompt()`、`settingsFinalPromptText()`、`refreshSettingsPromptPreview()`、`data-ai*-preview-toggle`；
 - 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
+- 帮助中心：`helpHtml()`、`helpData()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`；
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
 - AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；

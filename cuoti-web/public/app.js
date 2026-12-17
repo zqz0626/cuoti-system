@@ -40,6 +40,8 @@ function savedPageSizes() {
 }
 
 const initialPageSizes = savedPageSizes()
+let helpComposing = false
+let helpSpyFrame = 0
 
 function savePageSizes() {
   try {
@@ -1493,18 +1495,221 @@ function splitHelpDoc(doc) {
 }
 
 function helpData() {
-  const query = state.helpQuery.trim().toLowerCase()
-  return (state.help?.docs || []).map(splitHelpDoc).map(doc => {
-    if (!query) return doc
-    const introMatch = [doc.title, doc.intro].join(' ').toLowerCase().includes(query)
-    const sections = doc.sections.filter(section => [section.title, section.content].join(' ').toLowerCase().includes(query))
-    if (!introMatch && sections.length === 0) return null
-    return { ...doc, sections, introMatch }
-  }).filter(Boolean)
+  const rawDocs = state.help?.docs || []
+  const query = state.helpQuery.trim()
+  if (!query) return rawDocs.map(splitHelpDoc)
+  const info = helpSearchInfo(query)
+  return rawDocs.map(splitHelpDoc).map(doc => {
+    const introScore = helpScoreText(info, doc.title, doc.intro)
+    const sections = doc.sections
+      .map((section, order) => ({
+        ...section,
+        score: helpScoreText(info, section.title, helpPlainText(section.content)),
+        order,
+      }))
+      .filter(section => section.score > 0)
+      .sort((left, right) => right.score - left.score || left.order - right.order)
+      .map(({ order, ...section }) => section)
+    if (!introScore && !sections.length) return null
+    return { ...doc, sections, introMatch: introScore > 0, introScore }
+  }).filter(Boolean).sort((left, right) => (
+    right.introScore + (right.sections[0]?.score || 0)
+    - left.introScore - (left.sections[0]?.score || 0)
+  ))
 }
 
 function helpSectionTitle(title) {
   return String(title || '').replace(/^\d+\.\s*/, '')
+}
+
+const HELP_SEARCH_RELATIONS = [
+  ['录入', '录题', '添加错题', '新增错题', '拍照录入', '保存错题'],
+  ['api key', 'apikey', 'api密钥', '密钥', 'key'],
+  ['模型配置', '模型', '大模型', 'api', 'api 地址'],
+  ['大纲', '提示词', '模板'],
+  ['标准', '分析标准'],
+  ['组卷', '试卷', '出卷', '打印', 'pdf', '导出'],
+  ['备份', '数据', '数据库', '迁移', '换电脑', '隐私'],
+  ['刷新', '不更新', '没反应', '卡住'],
+  ['常见问题', '报错', '错误', '失败'],
+  ['当前年级', '错题年级', '年级'],
+  ['手机', '局域网', 'wi-fi', 'wifi'],
+  ['帮助', '使用说明'],
+]
+const HELP_SEARCH_STOP_BIGRAMS = new Set(['怎么', '如何', '什么', '怎样', '哪里', '哪个', '是否', '可以', '需要', '为什么', '为什', '么是', '能否', '请问'])
+const HELP_SEARCH_STOP_WORDS = new Set(['怎么', '如何', '什么', '怎样', '哪里', '哪个', '是否', '可以', '需要', '为什么', '请问', '能否'])
+const HELP_SEARCH_RELATION_MAP = new Map()
+for (const group of HELP_SEARCH_RELATIONS) {
+  const terms = [...new Set(group.map(helpCompact).filter(Boolean))]
+  for (const term of terms) {
+    if (!HELP_SEARCH_RELATION_MAP.has(term)) HELP_SEARCH_RELATION_MAP.set(term, new Set())
+    for (const item of terms) HELP_SEARCH_RELATION_MAP.get(term).add(item)
+  }
+}
+
+function helpNormalize(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase()
+}
+
+function helpCompact(value) {
+  return helpNormalize(value).replace(/[\s\u3000\p{P}\p{S}]+/gu, '')
+}
+
+function helpPlainText(value) {
+  return String(value || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/[*_~`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function helpSearchInfo(query) {
+  const normalized = helpNormalize(query).trim()
+  const compact = helpCompact(normalized)
+  const chunks = normalized.match(/[\u3400-\u9fff]+|[a-z0-9_]+/g) || []
+  const tokens = new Set()
+  const related = new Set()
+  const bigrams = new Set()
+  for (const chunk of chunks) {
+    if (!chunk) continue
+    if (HELP_SEARCH_STOP_WORDS.has(chunk)) continue
+    tokens.add(chunk)
+    if (/^[\u3400-\u9fff]{4,}$/.test(chunk)) {
+      for (let index = 0; index < chunk.length - 1; index++) {
+        const bigram = chunk.slice(index, index + 2)
+        if (!HELP_SEARCH_STOP_BIGRAMS.has(bigram)) bigrams.add(bigram)
+      }
+    }
+  }
+  for (const token of tokens) {
+    for (const item of HELP_SEARCH_RELATION_MAP.get(token) || []) related.add(item)
+  }
+  for (const bigram of bigrams) {
+    for (const item of HELP_SEARCH_RELATION_MAP.get(bigram) || []) related.add(item)
+  }
+  return { normalized, compact, tokens, related, bigrams }
+}
+
+function helpScoreText(info, title, content) {
+  const titleCompact = helpCompact(title)
+  const contentCompact = helpCompact(content)
+  if (!info.compact) return 0
+  let score = 0
+  let compactHit = false
+  let tokenHits = 0
+  let relatedHit = false
+  let bigramMatches = 0
+  if (info.compact.length >= 2) {
+    if (titleCompact.includes(info.compact)) { score += 70; compactHit = true }
+    if (contentCompact.includes(info.compact)) { score += 32; compactHit = true }
+  }
+  for (const token of info.tokens) {
+    let hit = false
+    if (titleCompact.includes(token)) { score += 16; hit = true }
+    if (contentCompact.includes(token)) { score += 8; hit = true }
+    if (hit) tokenHits++
+  }
+  for (const term of info.related) {
+    if (info.tokens.has(term)) continue
+    if (titleCompact.includes(term)) { score += 7; relatedHit = true }
+    if (contentCompact.includes(term)) { score += 3; relatedHit = true }
+  }
+  for (const bigram of info.bigrams) {
+    if (titleCompact.includes(bigram)) { score += 2; bigramMatches++ }
+    else if (contentCompact.includes(bigram)) { score += 1; bigramMatches++ }
+  }
+  const tokenCount = info.tokens.size
+  const tokenCoverage = tokenCount ? tokenHits / tokenCount : 0
+  const bigramCoverage = info.bigrams.size ? bigramMatches / info.bigrams.size : 0
+  if (!compactHit && !tokenHits && !relatedHit && !bigramMatches) return 0
+  const accepted = compactHit || (tokenCount > 1
+    ? tokenCoverage >= 0.6
+    : (tokenHits > 0 || relatedHit || bigramCoverage >= 0.5))
+  if (!accepted) return 0
+  if (info.bigrams.size && bigramMatches) score += Math.round(8 * bigramMatches / info.bigrams.size)
+  return score
+}
+
+function helpHighlightTerms(info) {
+  return [...new Set([info.compact, ...info.tokens, ...info.related, ...info.bigrams].filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+}
+
+function helpRegexEscape(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function helpBuildHighlightRegex(info) {
+  const terms = helpHighlightTerms(info)
+  if (!terms.length) return null
+  const patterns = terms.map(term => [...term].map(char => helpRegexEscape(char)).join('\\s*'))
+  return new RegExp(`(?:${patterns.join('|')})`, 'gi')
+}
+
+function helpHighlightText(text, info) {
+  const source = String(text || '')
+  const regex = helpBuildHighlightRegex(info)
+  if (!regex) return esc(source)
+  let out = ''
+  let last = 0
+  let match
+  while ((match = regex.exec(source))) {
+    out += esc(source.slice(last, match.index)) + `<mark>${esc(match[0])}</mark>`
+    last = match.index + match[0].length
+    if (match[0] === '') regex.lastIndex++
+  }
+  return out + esc(source.slice(last))
+}
+
+function helpSnippet(text, info) {
+  const plain = helpPlainText(text).replace(/\s+/g, ' ').trim()
+  if (!plain) return ''
+  const regex = helpBuildHighlightRegex(info)
+  const match = regex ? regex.exec(plain) : null
+  const index = match ? match.index : 0
+  const start = Math.max(0, index - 36)
+  const end = Math.min(plain.length, start + 150)
+  return `${start > 0 ? '…' : ''}${plain.slice(start, end)}${end < plain.length ? '…' : ''}`
+}
+
+function helpSearchItems(docs, query) {
+  const info = helpSearchInfo(query)
+  const items = []
+  for (const doc of docs) {
+    if (doc.introMatch && doc.intro) {
+      items.push({ target: `${doc.id}-intro`, docTitle: doc.title, title: '文档简介', snippet: helpSnippet(doc.intro, info), score: doc.introScore || 0 })
+    }
+    for (const section of doc.sections) {
+      items.push({
+        target: section.id,
+        docTitle: doc.title,
+        title: helpSectionTitle(section.title),
+        snippet: helpSnippet(section.content, info),
+        score: section.score || 0,
+      })
+    }
+  }
+  items.sort((left, right) => right.score - left.score)
+  return items
+}
+
+function helpSearchResultsHtml(docs, query) {
+  const info = helpSearchInfo(query)
+  const items = helpSearchItems(docs, query)
+  if (!items.length) return '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'
+  return `<div class="cuoti-help-search-results">${items.map(item => `<button type="button" class="cuoti-help-result" data-help-open="${esc(item.target)}">
+    <span class="cuoti-help-result-top"><span>${esc(item.docTitle)}</span><span class="cuoti-help-result-arrow">查看完整章节 →</span></span>
+    <span class="cuoti-help-result-title">${esc(item.title)}</span>
+    <span class="cuoti-help-result-snippet">${helpHighlightText(item.snippet, info)}</span>
+  </button>`).join('')}</div>`
 }
 
 function helpTocHtml(docs) {
@@ -1515,9 +1720,51 @@ function helpTocHtml(docs) {
   </div>`).join('')
 }
 
+function syncHelpTocFromScroll() {
+  if (state.view !== 'help' || state.helpQuery.trim()) return
+  const page = document.querySelector('.cuoti-help-page')
+  if (!page) return
+  const sections = [...page.querySelectorAll('.cuoti-help-section')]
+  if (!sections.length) return
+  const pageTop = page.getBoundingClientRect().top
+  const searchBar = page.querySelector('.cuoti-help-search-bar')
+  const offset = (searchBar?.getBoundingClientRect().height || 0) + 24
+  let active = sections[0]
+  for (const section of sections) {
+    if (section.getBoundingClientRect().top - pageTop <= offset) active = section
+    else break
+  }
+  if (page.scrollTop + page.clientHeight >= page.scrollHeight - 3) active = sections[sections.length - 1]
+  if (state.helpActive === active.id) return
+  state.helpActive = active.id
+  page.querySelectorAll('[data-help-target]').forEach(button => {
+    button.dataset.active = button.dataset.helpTarget === state.helpActive ? 'true' : 'false'
+  })
+  const toc = page.querySelector('.cuoti-help-toc')
+  const activeLink = toc?.querySelector(`[data-help-target="${active.id}"]`)
+  if (!toc || !activeLink) return
+  const linkRect = activeLink.getBoundingClientRect()
+  const tocRect = toc.getBoundingClientRect()
+  if (getComputedStyle(toc).flexDirection === 'row') {
+    if (linkRect.left < tocRect.left + 8) toc.scrollLeft -= tocRect.left + 8 - linkRect.left
+    else if (linkRect.right > tocRect.right - 8) toc.scrollLeft += linkRect.right - tocRect.right + 8
+  } else {
+    if (linkRect.top < tocRect.top + 8) toc.scrollTop -= tocRect.top + 8 - linkRect.top
+    else if (linkRect.bottom > tocRect.bottom - 8) toc.scrollTop += linkRect.bottom - tocRect.bottom + 8
+  }
+}
+
+function scheduleHelpSpy() {
+  if (helpSpyFrame) return
+  helpSpyFrame = requestAnimationFrame(() => {
+    helpSpyFrame = 0
+    syncHelpTocFromScroll()
+  })
+}
+
 function helpDocHtml(doc) {
   return `<section class="cuoti-help-doc" id="${doc.id}">
-    ${doc.intro && doc.introMatch !== false ? `<div class="cuoti-help-intro cuoti-md">${markdown(doc.intro)}</div>` : ''}
+    ${doc.intro && doc.introMatch !== false ? `<div class="cuoti-help-intro cuoti-md" id="${doc.id}-intro">${markdown(doc.intro)}</div>` : ''}
     ${doc.sections.map(section => `<section class="cuoti-help-section" id="${section.id}"><h2>${esc(helpSectionTitle(section.title))}</h2><div class="cuoti-md">${markdown(section.content)}</div></section>`).join('')}
   </section>`
 }
@@ -1528,7 +1775,7 @@ function helpHtml() {
   const docs = helpData()
   const hasQuery = Boolean(state.helpQuery.trim())
   const sectionCount = docs.reduce((count, doc) => count + doc.sections.length, 0)
-  const matchCount = docs.reduce((count, doc) => count + doc.sections.length + (hasQuery && doc.introMatch ? 1 : 0), 0)
+  const searchResults = hasQuery ? helpSearchItems(docs, state.helpQuery) : []
   if (!state.helpActive && docs[0]?.sections[0]) state.helpActive = docs[0].sections[0].id
   return `<div class="cuoti-help-page">
     <div class="cuoti-help-shell">
@@ -1541,8 +1788,10 @@ function helpHtml() {
       <div class="cuoti-help-layout${hasQuery ? ' cuoti-help-layout-search' : ''}">
         ${!hasQuery && docs.length ? `<nav class="cuoti-help-toc" aria-label="帮助目录"><div class="cuoti-help-toc-label">目录</div>${helpTocHtml(docs)}</nav>` : ''}
         <main class="cuoti-help-content">
-          ${hasQuery ? `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · 找到 ${matchCount} 个相关主题</div>` : ''}
-          <div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>'}</div>
+          ${hasQuery ? `<div class="cuoti-help-search-result">搜索「${esc(state.helpQuery.trim())}」 · 找到 ${searchResults.length} 个相关主题 · 点击结果查看完整章节</div>` : ''}
+          ${hasQuery
+            ? (searchResults.length ? helpSearchResultsHtml(docs, state.helpQuery) : '<div class="cuoti-empty-mini">没有匹配的帮助内容，换个关键词试试。</div>')
+            : `<div class="cuoti-help-doc-list">${docs.length ? docs.map(helpDocHtml).join('') : '<div class="cuoti-empty-mini">没有可用的帮助内容。</div>'}</div>`}
         </main>
       </div>
     </div>
@@ -3291,7 +3540,7 @@ function render() {
     searchSlot.hidden = true
     searchSlot.innerHTML = ''
   }
-  if (state.view === 'help') { content.innerHTML = helpHtml(); return }
+  if (state.view === 'help') { content.innerHTML = helpHtml(); scheduleHelpSpy(); return }
   if (state.view === 'settings') {
     if (!state.aiSettings && !state.aiSettingsLoading && !state.aiSettingsError) loadAiSettings()
     content.innerHTML = aiSettingsPageHtml()
@@ -4007,6 +4256,7 @@ content.addEventListener('input', event => {
     return
   }
   if (event.target.id !== 'help-search') return
+  if (helpComposing || event.isComposing || event.target.value === state.helpQuery) return
   state.helpQuery = event.target.value
   render()
   const next = document.getElementById('help-search')
@@ -4015,6 +4265,26 @@ content.addEventListener('input', event => {
     next.setSelectionRange(next.value.length, next.value.length)
   }
 })
+
+content.addEventListener('compositionstart', event => {
+  if (event.target.id === 'help-search') helpComposing = true
+})
+
+content.addEventListener('compositionend', event => {
+  if (event.target.id !== 'help-search') return
+  helpComposing = false
+  state.helpQuery = event.target.value
+  render()
+  const next = document.getElementById('help-search')
+  if (next) {
+    next.focus()
+    next.setSelectionRange(next.value.length, next.value.length)
+  }
+})
+
+content.addEventListener('scroll', event => {
+  if (event.target?.classList?.contains('cuoti-help-page')) scheduleHelpSpy()
+}, true)
 
 content.addEventListener('change', event => {
   if (event.target.matches('[data-report-student]')) {
@@ -4381,6 +4651,18 @@ content.addEventListener('click', event => {
       button.dataset.active = button.dataset.helpTarget === state.helpActive ? 'true' : 'false'
     })
     document.getElementById(helpTarget.dataset.helpTarget)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    return
+  }
+  const helpOpen = event.target.closest('[data-help-open]')
+  if (helpOpen) {
+    const targetId = helpOpen.dataset.helpOpen
+    state.helpQuery = ''
+    state.helpActive = targetId
+    render()
+    requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ block: 'start' })
+      scheduleHelpSpy()
+    })
     return
   }
   if (event.target.closest('[data-compose-recommend]')) {
