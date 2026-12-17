@@ -357,10 +357,13 @@ function cardRow(card, options = {}) {
 
 function recentHtml(cards, limit, title = '最近错题', options = {}) {
   const list = limit ? cards.slice(0, limit) : cards
+  const headActions = options.showType
+    ? `<div class="cuoti-bank-head-actions"><button type="button" class="cuoti-review-toggle" data-review-toggle title="同时开启复习次数和状态改动" aria-label="同时开启复习次数和状态改动">${state.reviewEdit ? '锁定' : '开启改动'}</button><span>点一行看题卡</span></div>`
+    : '<span>点一行看题卡</span>'
   return `<div class="cuoti-panel">
-    <div class="cuoti-panel-head"><h3>${esc(title)}</h3><span>点一行看题卡</span></div>
+    <div class="cuoti-panel-head"><h3>${esc(title)}</h3>${headActions}</div>
     ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
-      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习<button type="button" class="cuoti-review-toggle" data-review-toggle title="同时开启复习次数和状态改动" aria-label="同时开启复习次数和状态改动">${state.reviewEdit ? '锁定' : '开启改动'}</button></th><th>状态</th></tr></thead>
+      <thead><tr><th>日期</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th><th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
       <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
   </div>`

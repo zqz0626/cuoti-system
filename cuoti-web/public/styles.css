@@ -3529,3 +3529,7 @@ select option { background-color: var(--cuoti-surface); color: var(--cuoti-text)
   .cuoti-report-edit-row .cuoti-btn { justify-self: flex-start; }
   .cuoti-report-edit-section-head { align-items: flex-start; }
 }
+
+/* Bank: move the edit toggle to the panel header, left of "点一行看题卡" */
+.cuoti-bank-head-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.cuoti-bank-head-actions .cuoti-review-toggle { margin-left: 0; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 11px; }
