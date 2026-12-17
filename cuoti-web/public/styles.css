@@ -3724,3 +3724,9 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-report-viewer-modal, .cuoti-paper-viewer-modal { padding: 18px 16px; }
   .cuoti-paper-viewer-bar { align-items: flex-start; flex-direction: column; }
 }
+
+/* Report generator: balance the picker and preview columns on desktop */
+@media (min-width: 1000px) {
+  .cuoti-report-layout { grid-template-columns: minmax(400px, 0.9fr) minmax(0, 1.1fr); }
+}
+.cuoti-report-placeholder p { max-width: 420px; }

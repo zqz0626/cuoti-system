@@ -271,7 +271,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 16. 题库日期排序：`state.bankSort` 只有 `desc`（默认）/ `asc`，`bankCards()` 按 `date` 应用方向并保留学生、专题的稳定次级排序。题库表头“日期”右侧的 `<button data-bank-sort>` ↑/↓ 切换排序并重置 `errorPage`；总览最近错题表不显示排序按钮。
 17. 二级导航：侧栏“组卷”组只包含“开始组卷 / 组卷历史”两个子项，“报告”组只包含“生成报告 / 报告历史”两个子项。分组标题是 `<button data-nav-toggle>`（`aria-expanded` / `aria-controls`），点击切换 `state.navCollapsed[group]`，子菜单 `[data-nav-sub]` 用 `hidden` 收起，状态存 `localStorage` 的 `cuoti-nav-collapsed-v1`；默认展开。`render()` 同时设置 `.cuoti-nav-group` 的 `data-active` 和 `data-collapsed`，折叠时保留当前子项的激活判断与组高亮。组卷开始页不再有“历史”按钮和行内历史面板；报告生成页不再内嵌报告列表。历史页的查看都是独立弹窗，不切换主视图：组卷历史每行只有“查看 / 删除”，`viewHistoryPaper()` 设置 `state.paperViewer` 并调用 `refreshPaperViewerModal()`（`.cuoti-paper-viewer-modal`）；弹窗里的“编辑试卷”调用 `loadHistoryPaper()` 回到 `compose`，也可导出或删除。报告历史点一份由 `loadSavedReport(id)` 在 `reportHistory` 上打开 `.cuoti-report-viewer-modal`（`state.reportViewerOpen = true`，复用 `state.reportResult`），不显示生成器选择面板，可编辑、导出或删除；报告历史行还可直接“修改”（`loadSavedReport(id, { edit: true })` 后打开编辑弹窗）和“删除”。查看弹窗支持右上角 ×、点击遮罩、Esc 关闭；从查看弹窗点“编辑报告”会关闭查看弹窗并打开编辑弹窗。删除都必须先 `window.confirm`；`deleteSavedPaper()` 走 `DELETE /api/paper?path=...`，`deleteSavedReport()` 走 `DELETE /api/reports/saved?id=...`，成功后更新本地列表、关闭对应弹窗。已删除“更新到报告库”“载入编辑”等旧按钮文案。
 18. 学生页不显示底部汇总（原 `.cuoti-page-summary`：“N 位学生 · N 道错题 · N 道待分析 · 累计复习 N 次”）；`studentsHtml()` 只渲染学生列表和详情布局。
-19. 宽屏布局：`intake`、AI 设置、报告生成、组卷历史和报告历史的最大宽度已放宽到 **1480px**；查看报告/查看试卷弹窗宽 **1180px**（小屏为视口减 32px），弹窗内部滚动；查看报告里的报告纸张铺满弹窗宽度，试卷纸张最大 1000px 居中。
+19. 宽屏布局：`intake`、AI 设置、报告生成、组卷历史和报告历史的最大宽度已放宽到 **1480px**；查看报告/查看试卷弹窗宽 **1180px**（小屏为视口减 32px），弹窗内部滚动；查看报告里的报告纸张铺满弹窗宽度，试卷纸张最大 1000px 居中。报告生成页在 `min-width: 1000px` 时左右两栏改为 `minmax(400px, 0.9fr) minmax(0, 1.1fr)`（约 9:11），空状态说明最大宽度 420px；900px 以下仍为单栏。
 
 ## 8. 修改后的验证清单
 
