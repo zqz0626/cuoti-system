@@ -2938,3 +2938,54 @@ button, input, select, textarea { transition: border-color .16s ease, box-shadow
   background-clip: padding-box;
 }
 #content::-webkit-scrollbar-thumb:hover, .cuoti-modal::-webkit-scrollbar-thumb:hover, .cuoti-ai-run-pool::-webkit-scrollbar-thumb:hover, .cuoti-ai-standard-list::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--cuoti-muted) 62%, transparent); }
+
+/* AI analysis model dropdown */
+.cuoti-ai-run-config-field { position: relative; }
+.cuoti-ai-config-select, .cuoti-ai-select { position: relative; }
+.cuoti-ai-select-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 56px; padding: 10px 13px 10px 15px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 24%, var(--cuoti-border));
+  border-radius: 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cuoti-surface) 38%, var(--cuoti-surface-2)), var(--cuoti-surface-2));
+  color: var(--cuoti-text); text-align: left; font: inherit; cursor: pointer;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--cuoti-accent) 6%, transparent), inset 0 1px 0 color-mix(in srgb, var(--cuoti-surface) 65%, transparent);
+}
+.cuoti-ai-select-trigger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--cuoti-accent) 48%, var(--cuoti-border)); }
+.cuoti-ai-select-trigger:focus-visible, .cuoti-ai-select-trigger[aria-expanded="true"] {
+  border-color: var(--cuoti-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 12%, transparent);
+  outline: none;
+}
+.cuoti-ai-select-trigger:disabled { opacity: .65; cursor: not-allowed; }
+.cuoti-ai-select-value { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cuoti-ai-select-name { overflow: hidden; color: var(--cuoti-text); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.cuoti-ai-select-meta { overflow: hidden; color: var(--cuoti-muted); font-size: 12px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.cuoti-ai-select-chevron {
+  display: grid; place-items: center; width: 28px; height: 28px; flex: none;
+  border: 1px solid var(--cuoti-border); border-radius: 9px;
+  background: var(--cuoti-surface); color: var(--cuoti-accent);
+  font-size: 16px; line-height: 1; transition: transform .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.cuoti-ai-select-trigger:hover:not(:disabled) .cuoti-ai-select-chevron { border-color: var(--cuoti-accent); background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)); }
+.cuoti-ai-select-trigger[aria-expanded="true"] .cuoti-ai-select-chevron { transform: rotate(180deg); }
+.cuoti-ai-select-menu {
+  position: absolute; top: calc(100% + 7px); right: 0; left: 0; z-index: 60;
+  display: flex; flex-direction: column; gap: 4px; max-height: 280px; padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 20%, var(--cuoti-border));
+  border-radius: 14px; background: var(--cuoti-surface);
+  box-shadow: 0 18px 40px color-mix(in srgb, #000 14%, transparent), 0 2px 8px color-mix(in srgb, var(--cuoti-accent) 6%, transparent);
+  overflow: auto;
+}
+.cuoti-ai-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 10px 11px;
+  border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--cuoti-text); text-align: left; font: inherit; cursor: pointer;
+}
+.cuoti-ai-select-option:hover { background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)); border-color: color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border)); }
+.cuoti-ai-select-option[data-selected="true"] { background: color-mix(in srgb, var(--cuoti-accent) 10%, var(--cuoti-surface)); border-color: color-mix(in srgb, var(--cuoti-accent) 32%, var(--cuoti-border)); }
+.cuoti-ai-select-option-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cuoti-ai-select-option-name { overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.cuoti-ai-select-option-meta { overflow: hidden; color: var(--cuoti-muted); font-size: 11px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.cuoti-ai-select-option-check { flex: none; color: var(--cuoti-accent); font-size: 13px; font-weight: 700; }

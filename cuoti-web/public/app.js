@@ -2386,12 +2386,25 @@ function renderAiRunModal() {
   const runDefaultStandardId = state.aiPrompts?.scenarioDefaults?.[run.scenario] || ''
   const previewOpen = Boolean(run.previewOpen)
   const finalPrompt = composeRunPrompt(run)
+  const currentConfig = (run.configs || []).find(config => config.id === run.configId) || run.configs?.[0] || null
   const standardCard = (standard) => `<article class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span>${standard.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-standard="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-standard="${esc(standard.id)}">删除</button></span>`}</article>`
   const outlineCard = (template) => `<article class="cuoti-ai-standard-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(template.name)}</b>${template.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt, 160))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span>${template.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-template="${esc(template.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-template="${esc(template.id)}">删除</button></span>`}</article>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
     <div class="cuoti-ai-run-head"><div class="cuoti-ai-run-head-copy"><div class="cuoti-ai-run-kicker">AI 分析</div><div class="cuoti-ai-run-title">${esc(run.title || 'AI 分析')}</div><div class="cuoti-ai-run-sub">${esc(run.context?.label || run.description || '')}</div></div><button class="cuoti-close" type="button" data-close-ai-run aria-label="关闭">×</button></div>
     <div class="cuoti-ai-run-fields">
-      <label class="cuoti-ai-run-field"><span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span><select data-ai-run-config>${run.configs?.length ? run.configs.map(config => `<option value="${esc(config.id)}"${config.id === run.configId ? ' selected' : ''}>${esc(config.name)} · ${esc(config.model || '未填模型')}${config.active ? '（当前）' : ''}</option>`).join('') : '<option value="">还没有模型配置</option>'}</select></label>
+      <div class="cuoti-ai-run-field cuoti-ai-run-config-field">
+        <span>模型配置 <small>只对这一次分析生效，默认使用当前配置</small></span>
+        <div class="cuoti-ai-select" data-ai-run-config-dropdown>
+          <button class="cuoti-ai-select-trigger" type="button" data-ai-run-config-toggle aria-haspopup="listbox" aria-expanded="${run.configMenuOpen ? 'true' : 'false'}"${currentConfig ? '' : ' disabled'}>
+            <span class="cuoti-ai-select-value">
+              <span class="cuoti-ai-select-name">${esc(currentConfig?.name || '还没有模型配置')}</span>
+              ${currentConfig ? `<span class="cuoti-ai-select-meta">${esc(currentConfig.model || '未填模型')}${currentConfig.active ? ' · 当前使用' : ''}</span>` : ''}
+            </span>
+            <span class="cuoti-ai-select-chevron" aria-hidden="true">⌄</span>
+          </button>
+          ${run.configMenuOpen && (run.configs || []).length ? `<div class="cuoti-ai-select-menu" role="listbox">${run.configs.map(config => `<button type="button" class="cuoti-ai-select-option" data-ai-run-config-option="${esc(config.id)}" role="option" aria-selected="${config.id === currentConfig?.id ? 'true' : 'false'}" data-selected="${config.id === currentConfig?.id ? 'true' : 'false'}"><span class="cuoti-ai-select-option-copy"><span class="cuoti-ai-select-option-name">${esc(config.name)}</span><span class="cuoti-ai-select-option-meta">${esc(config.model || '未填模型')}${config.active ? ' · 当前使用' : ''}</span></span><span class="cuoti-ai-select-option-check">${config.id === currentConfig?.id ? '✓' : ''}</span></button>`).join('')}</div>` : ''}
+        </div>
+      </div>
       <div class="cuoti-ai-run-workspace">
         <section class="cuoti-ai-run-pane">
           <div class="cuoti-ai-run-pane-head"><div><b>分析标准</b><span>点卡片查看；确认后点“使用这个标准”</span></div><div class="cuoti-ai-run-pane-tools"><span>${run.standards?.length || 0} 套</span><button class="cuoti-btn" type="button" data-ai-run-new-standard>+ 新增标准</button></div></div>
@@ -2638,6 +2651,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     templateEditPrompt: '',
     configId: activeConfig?.id || '',
     configs,
+    configMenuOpen: false,
     notice: '',
     previewOpen: false,
     running: false,
@@ -4453,6 +4467,24 @@ modalRoot.addEventListener('click', event => {
   }
   const zoom = event.target.closest('[data-zoom-src]')
   if (zoom) { openLightbox(zoom.dataset.zoomSrc, zoom.dataset.zoomAlt || ''); return }
+  if (state.aiRun?.configMenuOpen && !event.target.closest('[data-ai-run-config-dropdown]')) {
+    state.aiRun.configMenuOpen = false
+    renderAiRunModal()
+    return
+  }
+  if (event.target.closest('[data-ai-run-config-toggle]') && state.aiRun) {
+    if (!state.aiRun.configs?.length) return
+    state.aiRun.configMenuOpen = !state.aiRun.configMenuOpen
+    renderAiRunModal()
+    return
+  }
+  const configOption = event.target.closest('[data-ai-run-config-option]')
+  if (configOption && state.aiRun) {
+    state.aiRun.configId = configOption.dataset.aiRunConfigOption
+    state.aiRun.configMenuOpen = false
+    renderAiRunModal()
+    return
+  }
   const runStandard = event.target.closest('[data-ai-run-standard]')
   if (runStandard && state.aiRun && !event.target.closest('button')) {
     const pool = modalRoot.querySelectorAll('.cuoti-ai-run-pool')[0]
@@ -4712,10 +4744,6 @@ modalRoot.addEventListener('input', event => {
   refreshCardNav()
 })
 modalRoot.addEventListener('change', event => {
-  if (event.target.matches('[data-ai-run-config]')) {
-    if (state.aiRun) state.aiRun.configId = event.target.value
-    return
-  }
   if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
 })
 lightboxRoot.addEventListener('click', event => {
@@ -4724,6 +4752,7 @@ lightboxRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (lightboxRoot.childElementCount) closeLightbox()
+    else if (state.aiRun?.configMenuOpen) { state.aiRun.configMenuOpen = false; renderAiRunModal() }
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
