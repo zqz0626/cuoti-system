@@ -3567,3 +3567,60 @@ select option { background-color: var(--cuoti-surface); color: var(--cuoti-text)
   color: var(--cuoti-accent); border-color: color-mix(in srgb, var(--cuoti-accent) 30%, var(--cuoti-border));
   background: color-mix(in srgb, var(--cuoti-accent) 9%, transparent);
 }
+
+/* Sidebar secondary navigation */
+.cuoti-nav-group { display: flex; flex-direction: column; gap: 2px; margin: 2px 0; }
+.cuoti-side-parent {
+  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 11px;
+  color: var(--cuoti-muted); font-size: 13px; font-weight: 600;
+}
+.cuoti-side-parent > svg { width: 18px; height: 18px; flex: none; }
+.cuoti-side-parent .cuoti-nav-caret { width: 13px; height: 13px; margin-left: auto; opacity: .55; }
+.cuoti-nav-group[data-active="true"] > .cuoti-side-parent { color: var(--cuoti-text); }
+.cuoti-nav-group[data-active="true"] .cuoti-nav-caret { color: var(--cuoti-accent); opacity: 1; }
+.cuoti-side-subnav {
+  display: flex; flex-direction: column; gap: 3px; margin: 0 0 5px 20px; padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--cuoti-border) 80%, transparent);
+}
+.cuoti-side-link.cuoti-side-sublink { height: 31px; padding: 0 10px; border-radius: 8px; font-size: 12px; gap: 8px; }
+.cuoti-side-sublink::before { content: ""; width: 4px; height: 4px; flex: none; border-radius: 50%; background: currentColor; opacity: .5; }
+.cuoti-side-link.cuoti-side-sublink[data-active="true"] {
+  color: var(--cuoti-text); font-weight: 650;
+  background: color-mix(in srgb, var(--cuoti-accent) 10%, var(--cuoti-surface-2));
+  border-color: color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border));
+}
+.cuoti-side-sublink[data-active="true"]::before { background: var(--cuoti-accent); opacity: 1; }
+
+/* History pages */
+.cuoti-page-intro { margin: 0 0 18px; max-width: 820px; color: var(--cuoti-muted); font-size: 13px; line-height: 1.75; }
+.cuoti-compose-history-page, .cuoti-report-history-page { max-width: 1180px; padding-bottom: 24px; }
+.cuoti-history-panel { padding: 20px 22px; }
+.cuoti-history-head { margin-bottom: 12px; }
+.cuoti-history-head > div { display: flex; align-items: baseline; gap: 10px; }
+.cuoti-history-head h2 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+.cuoti-history-head span { color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-history-list { display: flex; flex-direction: column; }
+.cuoti-history-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border-top: 1px solid var(--cuoti-border); }
+.cuoti-history-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cuoti-history-main b { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cuoti-history-main span { color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
+.cuoti-history-row .cuoti-btn { flex: none; height: 30px; padding: 0 12px; font-size: 12px; }
+.cuoti-history-error { margin-bottom: 12px; }
+.cuoti-history-error .cuoti-btn { height: 28px; margin-left: 8px; padding: 0 10px; font-size: 12px; }
+.cuoti-report-history-head { margin-bottom: 10px; color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-report-history-list { display: flex; flex-direction: column; gap: 9px; }
+.cuoti-report-history-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%;
+  padding: 14px 16px; border: 1px solid var(--cuoti-border); border-radius: 14px;
+  background: var(--cuoti-surface); color: var(--cuoti-text); font: inherit; text-align: left; cursor: pointer;
+}
+.cuoti-report-history-item:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 35%, var(--cuoti-border)); background: var(--cuoti-field-bg-hover); }
+.cuoti-report-history-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cuoti-report-history-student { color: var(--cuoti-accent); font-size: 11px; font-weight: 650; }
+.cuoti-report-history-item b { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cuoti-report-history-meta { color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
+.cuoti-report-history-open { flex: none; color: var(--cuoti-accent); font-size: 12px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .cuoti-history-row { align-items: flex-start; }
+  .cuoti-report-history-item { align-items: flex-start; }
+}
