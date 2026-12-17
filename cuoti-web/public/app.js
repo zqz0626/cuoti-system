@@ -180,6 +180,7 @@ const state = {
   reportKey: '',
   reportSelected: [],
   reportResult: null,
+  reportViewerOpen: false,
   savedReports: null,
   savedReportsLoading: false,
   savedReportsError: '',
@@ -1336,7 +1337,7 @@ function composeHistoryPageHtml() {
   const papers = state.paperHistory || []
   if (state.paperHistoryLoading) return '<div class="cuoti-compose-history-page"><div class="cuoti-loading">正在读取组卷历史…</div></div>'
   return `<div class="cuoti-compose-history-page">
-    <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”进入只读试卷页；需要修改、导出 PDF 或记录本次结果时，在试卷页点“编辑试卷”。</p>
+    <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”会在弹窗里打开试卷；需要修改、导出 PDF 或记录本次结果时，在弹窗里点“编辑试卷”。</p>
     ${state.paperHistoryError ? `<div class="cuoti-error cuoti-history-error">${esc(state.paperHistoryError)} <button class="cuoti-btn" type="button" data-history-retry>重试</button></div>` : ''}
     <section class="cuoti-panel cuoti-history-panel">
       <div class="cuoti-history-head"><div><h2>已保存试卷</h2><span>共 ${papers.length} 份</span></div></div>
@@ -1416,6 +1417,10 @@ async function hydrateHistoryPaper(paper) {
 async function loadHistoryPaper(path) {
   const paper = (state.paperHistory || []).find(item => item.path === path)
   if (!paper) return
+  if (state.paperViewer) {
+    state.paperViewer = null
+    modalRoot.innerHTML = ''
+  }
   composePreviewRequest += 1
   clearTimeout(composePreviewTimer)
   state.composeStudent = paper.scope === 'all' ? 'all' : (paper.student || state.composeStudent)
@@ -1446,15 +1451,14 @@ async function viewHistoryPaper(path) {
   if (!paper) return
   const viewer = { loading: true, error: '', exporting: false, answerMode: paper.answerMode || 'end', path: paper.path, paper: null }
   state.paperViewer = viewer
-  state.view = 'paperView'
-  render()
+  refreshPaperViewerModal()
   try {
     viewer.paper = await hydrateHistoryPaper(paper)
   } catch (error) {
     viewer.error = error.message || String(error)
   } finally {
     viewer.loading = false
-    if (state.paperViewer === viewer) render()
+    if (state.paperViewer === viewer) refreshPaperViewerModal()
   }
 }
 
@@ -1465,48 +1469,61 @@ async function deleteSavedPaper(path) {
   if (!window.confirm(`确定删除试卷「${title}」吗？删除后无法恢复。`)) return
   state.paperDeletePending = path
   render()
+  refreshPaperViewerModal()
   try {
     const response = await fetch(`/api/paper?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.paperHistory = (state.paperHistory || []).filter(item => item.path !== path)
     state.paperHistoryError = ''
-    if (state.paperViewer?.path === path) state.paperViewer = null
+    if (state.paperViewer?.path === path) {
+      state.paperViewer = null
+      modalRoot.innerHTML = ''
+    }
     if (state.paper?.savedPath === path) state.paper = null
-    if (state.view === 'paperView') state.view = 'composeHistory'
   } catch (error) {
-    if (state.view === 'paperView' && state.paperViewer) state.paperViewer.error = error.message || String(error)
+    if (state.paperViewer) state.paperViewer.error = error.message || String(error)
     else state.paperHistoryError = error.message || String(error)
   } finally {
     state.paperDeletePending = ''
     render()
+    refreshPaperViewerModal()
   }
 }
 
-function paperViewerPageHtml() {
+function paperViewerModalHtml() {
   const viewer = state.paperViewer
-  const back = '<button class="cuoti-btn cuoti-viewer-back" type="button" data-paper-back-history>← 返回组卷历史</button>'
-  if (!viewer) return `<div class="cuoti-paper-view-page"><div class="cuoti-paper-view-top">${back}</div><div class="cuoti-empty-mini">还没有打开试卷，请从组卷历史选择一份试卷。</div></div>`
-  if (viewer.loading) return `<div class="cuoti-paper-view-page"><div class="cuoti-paper-view-top">${back}</div><div class="cuoti-loading">正在读取试卷…</div></div>`
+  if (!viewer) return ''
+  const close = '<button class="cuoti-close" type="button" data-close-paper-viewer aria-label="关闭">×</button>'
+  const wrap = (subtitle, body) => `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-paper-viewer-modal" role="dialog" aria-modal="true" aria-label="查看试卷">
+    <header class="cuoti-modal-viewer-head"><div><div class="cuoti-modal-kicker">SAVED PAPER</div><div class="cuoti-modal-title">查看试卷</div><div class="cuoti-modal-sub">${esc(subtitle)}</div></div>${close}</header>
+    ${body}
+  </section></div>`
+  if (viewer.loading) return wrap('正在读取试卷…', '<div class="cuoti-paper-viewer-body"><div class="cuoti-loading">正在读取试卷…</div></div>')
   const paper = viewer.paper
-  if (!paper) return `<div class="cuoti-paper-view-page"><div class="cuoti-paper-view-top">${back}</div><div class="cuoti-error">${esc(viewer.error || '试卷读取失败')}</div></div>`
+  if (!paper) return wrap('读取失败', `<div class="cuoti-paper-viewer-body"><div class="cuoti-error">${esc(viewer.error || '试卷读取失败')}</div></div>`)
   const answerLabel = { end: '答案放最后', hints: '只给提示', none: '不带答案' }[viewer.answerMode] || '答案放最后'
-  return `<div class="cuoti-paper-view-page">
-    <div class="cuoti-paper-view-top">
-      ${back}
-      <span class="cuoti-paper-view-state">${paper.completedAt ? '已录入结果' : '未录入结果'}</span>
-    </div>
-    <section class="cuoti-paper-view-head">
-      <div class="cuoti-paper-view-title"><b>${esc(paper.title || '错题重组卷')}</b><span>${paper.items.length} 道题 · ${esc(answerLabel)} · 生成于 ${esc(paper.generatedAt)}</span></div>
+  return wrap(`${paper.title || '错题重组卷'} · ${paper.items.length} 道题`, `<div class="cuoti-paper-viewer-body">
+    <div class="cuoti-paper-viewer-bar">
+      <div class="cuoti-paper-viewer-meta"><span class="cuoti-paper-view-state">${paper.completedAt ? '已录入结果' : '未录入结果'}</span><span>${esc(answerLabel)} · 生成于 ${esc(paper.generatedAt)}</span></div>
       <div class="cuoti-paper-view-actions">
         <button class="cuoti-btn" type="button" data-history-load="${esc(viewer.path || '')}">编辑试卷</button>
         <button class="cuoti-btn cuoti-primary" type="button" data-paper-view-export ${viewer.exporting ? 'disabled' : ''}>${viewer.exporting ? '导出中…' : '导出 PDF'}</button>
         <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-paper-delete="${esc(viewer.path || '')}" ${state.paperDeletePending === viewer.path ? 'disabled' : ''}>${state.paperDeletePending === viewer.path ? '删除中…' : '删除试卷'}</button>
       </div>
-    </section>
+    </div>
     ${viewer.error ? `<div class="cuoti-error cuoti-paper-view-error">${esc(viewer.error)}</div>` : ''}
     <div class="cuoti-paper-view-sheet">${paperSheetHtml(paper, viewer.answerMode || 'end', { editable: false })}</div>
-  </div>`
+  </div>`)
+}
+
+function refreshPaperViewerModal() {
+  if (state.paperViewer) modalRoot.innerHTML = paperViewerModalHtml()
+}
+
+function closePaperViewer() {
+  state.paperViewer = null
+  modalRoot.innerHTML = ''
 }
 
 async function exportPaperViewerPdf() {
@@ -1524,13 +1541,13 @@ async function exportPaperViewerPdf() {
     } catch (error) {
       if (error?.name === 'AbortError') return
       viewer.error = error.message || String(error)
-      render()
+      refreshPaperViewerModal()
       return
     }
   }
   viewer.exporting = true
   viewer.error = ''
-  render()
+  refreshPaperViewerModal()
   try {
     const html = await paperExportHtml(viewer.paper, viewer.answerMode || 'end')
     const response = await fetch('/api/export/pdf', {
@@ -1572,7 +1589,7 @@ async function exportPaperViewerPdf() {
     viewer.error = error.message || String(error)
   } finally {
     viewer.exporting = false
-    render()
+    refreshPaperViewerModal()
   }
 }
 
@@ -2920,7 +2937,7 @@ async function loadSavedReports(force = false) {
   if (state.savedReportsLoading || (!force && state.savedReports !== null)) return
   state.savedReportsLoading = true
   state.savedReportsError = ''
-  if (state.view === 'report' || state.view === 'reportHistory' || state.view === 'reportView') render()
+  if (state.view === 'report' || state.view === 'reportHistory') render()
   try {
     const response = await fetch('/api/reports/saved', { cache: 'no-store' })
     if (response.status === 401) { location.href = '/login'; return }
@@ -2931,7 +2948,7 @@ async function loadSavedReports(force = false) {
     state.savedReportsError = error.message || String(error)
   } finally {
     state.savedReportsLoading = false
-    if (state.view === 'report' || state.view === 'reportHistory' || state.view === 'reportView') render()
+    if (state.view === 'report' || state.view === 'reportHistory') render()
   }
 }
 
@@ -2945,7 +2962,7 @@ function reportHistoryPageHtml() {
   const reports = (state.savedReports || []).slice().sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
   if (state.savedReportsLoading && state.savedReports === null) return '<div class="cuoti-report-history-page"><div class="cuoti-loading">正在读取报告历史…</div></div>'
   return `<div class="cuoti-report-history-page">
-    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告进入查看报告页；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。报告查看页顶部同样提供编辑、更新和删除。</p>
+    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告会在弹窗里查看；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。查看弹窗顶部同样提供编辑和删除。</p>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
     ${reports.length === 0
       ? '<div class="cuoti-empty-mini">还没有保存过报告。在“生成报告”里生成后点“保存报告”，这里就会出现报告历史。</div>'
@@ -2987,9 +3004,14 @@ function loadSavedReport(id, options = {}) {
   }
   state.reportMessage = ''
   state.reportError = ''
-  state.view = 'reportView'
   render()
-  if (options.edit) openReportEditor()
+  if (options.edit) {
+    state.reportViewerOpen = false
+    openReportEditor()
+  } else {
+    state.reportViewerOpen = true
+    refreshReportViewerModal()
+  }
 }
 
 async function deleteSavedReport(id) {
@@ -2999,6 +3021,7 @@ async function deleteSavedReport(id) {
   if (!window.confirm(`确定删除报告「${title}」吗？删除后无法恢复。`)) return
   state.reportDeletePending = id
   render()
+  refreshReportViewerModal()
   try {
     const response = await fetch(`/api/reports/saved?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
     const body = await response.json()
@@ -3007,14 +3030,17 @@ async function deleteSavedReport(id) {
     state.savedReportsError = ''
     state.reportError = ''
     state.reportMessage = ''
-    if (state.reportResult?.savedReportId === id) state.reportResult = null
-    if (state.view === 'reportView') state.view = 'reportHistory'
+    if (state.reportResult?.savedReportId === id) {
+      state.reportResult = null
+      if (state.reportViewerOpen) closeReportViewer()
+    }
   } catch (error) {
-    if (state.view === 'reportView') state.reportError = error.message || String(error)
+    if (state.reportViewerOpen) state.reportError = error.message || String(error)
     else state.savedReportsError = error.message || String(error)
   } finally {
     state.reportDeletePending = ''
     render()
+    refreshReportViewerModal()
   }
 }
 
@@ -3057,7 +3083,7 @@ function reportPageHtml() {
   </div>`
 }
 
-function reportResultToolbarHtml(currentReport) {
+function reportResultToolbarHtml(currentReport, options = {}) {
   const canSaveReport = Array.isArray(state.data?.similarQuestions)
   const showSave = !currentReport.savedReportId || currentReport.dirty || state.reportSaving
   const statusText = currentReport.dirty ? '有未保存的修改' : currentReport.savedReportId ? '' : '尚未保存'
@@ -3067,22 +3093,36 @@ function reportResultToolbarHtml(currentReport) {
       <button class="cuoti-btn" type="button" data-report-edit>编辑报告</button>
       ${showSave ? `<button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存报告' : '保存报告需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '保存修改' : '保存报告'}</button>` : ''}
       <button class="cuoti-btn" type="button" data-report-export${state.reportExporting ? ' disabled' : ''}>${state.reportExporting ? '导出中…' : '导出 PDF'}</button>
-      ${state.view === 'reportView' && currentReport.savedReportId ? `<button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(currentReport.savedReportId)}" ${state.reportDeletePending === currentReport.savedReportId ? 'disabled' : ''}>${state.reportDeletePending === currentReport.savedReportId ? '删除中…' : '删除报告'}</button>` : ''}
+      ${options.allowDelete && currentReport.savedReportId ? `<button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(currentReport.savedReportId)}" ${state.reportDeletePending === currentReport.savedReportId ? 'disabled' : ''}>${state.reportDeletePending === currentReport.savedReportId ? '删除中…' : '删除报告'}</button>` : ''}
     </div>
   </div>`
 }
 
-function reportViewPageHtml() {
+function reportViewerModalHtml() {
   const currentReport = state.reportResult
-  if (!currentReport?.result) return reportHistoryPageHtml()
-  return `<div class="cuoti-report-view-page">
-    <div class="cuoti-report-view-top"><button class="cuoti-btn cuoti-viewer-back" type="button" data-report-back-history>← 返回报告历史</button></div>
-    ${reportResultToolbarHtml(currentReport)}
+  if (!currentReport?.result) return ''
+  return `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-report-viewer-modal" role="dialog" aria-modal="true" aria-label="查看报告">
+    <header class="cuoti-modal-viewer-head">
+      <div><div class="cuoti-modal-kicker">SAVED REPORT</div><div class="cuoti-modal-title">查看报告</div><div class="cuoti-modal-sub">${esc(currentReport.studentName || '')} · 基于 ${currentReport.count} 道错题</div></div>
+      <button class="cuoti-close" type="button" data-close-report-viewer aria-label="关闭">×</button>
+    </header>
+    ${reportResultToolbarHtml(currentReport, { allowDelete: true })}
     ${state.reportError ? `<div class="cuoti-error cuoti-report-action-message">${esc(state.reportError)}</div>` : ''}
     ${state.reportMessage ? `<div class="cuoti-report-action-success">${esc(state.reportMessage)}</div>` : ''}
-    <div class="cuoti-report-view-sheet">${reportResultHtml(currentReport.result)}</div>
-    <div class="cuoti-report-view-meta">学生：${esc(currentReport.studentName || '')} · 基于 ${currentReport.count} 道错题 · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}</div>
-  </div>`
+    <div class="cuoti-report-viewer-body">
+      <div class="cuoti-report-view-sheet">${reportResultHtml(currentReport.result)}</div>
+      <div class="cuoti-report-view-meta">学生：${esc(currentReport.studentName || '')} · 基于 ${currentReport.count} 道错题 · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}</div>
+    </div>
+  </section></div>`
+}
+
+function refreshReportViewerModal() {
+  if (state.reportViewerOpen) modalRoot.innerHTML = reportViewerModalHtml()
+}
+
+function closeReportViewer() {
+  state.reportViewerOpen = false
+  modalRoot.innerHTML = ''
 }
 
 function reportEditorMetricRow(item = {}) {
@@ -3108,6 +3148,7 @@ function reportEditorFindingRow(item = {}) {
 function openReportEditor() {
   const current = state.reportResult
   if (!current?.result) return
+  state.reportViewerOpen = false
   const result = current.result
   const period = result.period || {}
   const confidence = reportConfidenceKey(result.confidence)
@@ -3197,12 +3238,14 @@ async function saveReportToLibrary(message = '报告已保存') {
   if (!Array.isArray(state.data?.similarQuestions)) {
     state.reportError = '保存报告需要 MongoDB'
     render()
+    refreshReportViewerModal()
     return
   }
   state.reportSaving = true
   state.reportError = ''
   state.reportMessage = ''
   render()
+  refreshReportViewerModal()
   try {
     const response = await fetch('/api/reports/saved', {
       method: 'POST',
@@ -3236,6 +3279,7 @@ async function saveReportToLibrary(message = '报告已保存') {
   } finally {
     state.reportSaving = false
     render()
+    refreshReportViewerModal()
   }
 }
 
@@ -3289,6 +3333,7 @@ async function exportReportPdf() {
       if (error?.name === 'AbortError') return
       state.reportError = error.message || String(error)
       render()
+      refreshReportViewerModal()
       return
     }
   }
@@ -3296,6 +3341,7 @@ async function exportReportPdf() {
   state.reportError = ''
   state.reportMessage = ''
   render()
+  refreshReportViewerModal()
   try {
     const html = await reportExportHtml()
     const response = await fetch('/api/export/pdf', {
@@ -3339,6 +3385,7 @@ async function exportReportPdf() {
   } finally {
     state.reportExporting = false
     render()
+    refreshReportViewerModal()
   }
 }
 
@@ -4405,7 +4452,7 @@ function resetIntake() {
 function render() {
   const data = state.data
   content.dataset.view = state.view
-  const activeNavView = state.view === 'paperView' ? 'composeHistory' : state.view === 'reportView' ? 'reportHistory' : state.view
+  const activeNavView = state.view
   document.querySelectorAll('[data-view]').forEach(button => {
     button.dataset.active = button.dataset.view === activeNavView ? 'true' : 'false'
   })
@@ -4418,7 +4465,7 @@ function render() {
     const subnav = group.querySelector('[data-nav-sub]')
     if (subnav) subnav.hidden = collapsed
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '题库', intake: '录入', compose: '开始组卷', composeHistory: '组卷历史', paperView: '查看试卷', report: '生成报告', reportHistory: '报告历史', reportView: '查看报告', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = { overview: '总览', students: '学生', recent: '题库', intake: '录入', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
@@ -4437,12 +4484,12 @@ function render() {
     content.innerHTML = aiSettingsPageHtml()
     return
   }
-  if ((state.view === 'report' || state.view === 'reportHistory' || state.view === 'reportView') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
+  if ((state.view === 'report' || state.view === 'reportHistory') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
   if (state.view === 'intake' && !state.taxonomy && !state.taxonomyLoading && !state.taxonomyError) loadTaxonomy()
   if (state.loading) { content.innerHTML = '<div class="cuoti-loading">正在读取错题库…</div>'; return }
   if (state.error) { content.innerHTML = `<div class="cuoti-error">${esc(state.error)}</div><button class="cuoti-btn" type="button" id="retry">重试</button>`; return }
   if (!data?.configured) { content.innerHTML = emptyHtml(); return }
-  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'intake' ? intakePageHtml() : state.view === 'compose' ? composePageHtml() : state.view === 'composeHistory' ? composeHistoryPageHtml() : state.view === 'paperView' ? paperViewerPageHtml() : state.view === 'report' ? reportPageHtml() : state.view === 'reportHistory' ? reportHistoryPageHtml() : state.view === 'reportView' ? reportViewPageHtml() : overviewHtml(data)
+  content.innerHTML = state.view === 'students' ? studentsHtml() : state.view === 'recent' ? errorsPageHtml() : state.view === 'intake' ? intakePageHtml() : state.view === 'compose' ? composePageHtml() : state.view === 'composeHistory' ? composeHistoryPageHtml() : state.view === 'report' ? reportPageHtml() : state.view === 'reportHistory' ? reportHistoryPageHtml() : overviewHtml(data)
   const search = document.getElementById('page-search')
   if (search) {
     search.addEventListener('input', event => {
@@ -5286,7 +5333,7 @@ refreshButton.addEventListener('click', async () => {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
       if (state.view === 'help') await loadHelp()
-      if (state.view === 'report' || state.view === 'reportHistory' || state.view === 'reportView') await loadSavedReports(true)
+      if (state.view === 'report' || state.view === 'reportHistory') await loadSavedReports(true)
       if (state.view === 'composeHistory') await loadPaperHistory()
       failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError)) || (state.view === 'reportHistory' && Boolean(state.savedReportsError)) || (state.view === 'composeHistory' && Boolean(state.paperHistoryError))
     }
@@ -5623,7 +5670,6 @@ content.addEventListener('click', event => {
   if (savedReportEditButton) { loadSavedReport(savedReportEditButton.dataset.reportEditSaved, { edit: true }); return }
   const reportDeleteButton = event.target.closest('[data-report-delete]')
   if (reportDeleteButton) { deleteSavedReport(reportDeleteButton.dataset.reportDelete); return }
-  if (event.target.closest('[data-report-back-history]')) { state.view = 'reportHistory'; render(); return }
   const bankSortButton = event.target.closest('[data-bank-sort]')
   if (bankSortButton) {
     const direction = bankSortButton.dataset.bankSort === 'asc' ? 'asc' : 'desc'
@@ -5922,7 +5968,6 @@ content.addEventListener('click', event => {
     loadHistoryPaper(historyLoad.dataset.historyLoad)
     return
   }
-  if (event.target.closest('[data-paper-back-history]')) { state.view = 'composeHistory'; render(); return }
   if (event.target.closest('[data-paper-view-export]')) { exportPaperViewerPdf(); return }
   const move = event.target.closest('[data-compose-move]')
   if (move) {
@@ -6021,6 +6066,18 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-close-report-viewer]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-report-viewer-modal'))) { closeReportViewer(); return }
+  if (event.target.closest('[data-close-paper-viewer]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-paper-viewer-modal'))) { closePaperViewer(); return }
+  if (event.target.closest('[data-report-edit]')) { openReportEditor(); return }
+  if (event.target.closest('[data-report-save]')) { saveReportToLibrary(); return }
+  if (event.target.closest('[data-report-export]')) { exportReportPdf(); return }
+  const viewerReportDelete = event.target.closest('[data-report-delete]')
+  if (viewerReportDelete) { deleteSavedReport(viewerReportDelete.dataset.reportDelete); return }
+  if (event.target.closest('[data-paper-view-export]')) { exportPaperViewerPdf(); return }
+  const viewerPaperDelete = event.target.closest('[data-paper-delete]')
+  if (viewerPaperDelete) { deleteSavedPaper(viewerPaperDelete.dataset.paperDelete); return }
+  const viewerHistoryLoad = event.target.closest('[data-history-load]')
+  if (viewerHistoryLoad) { loadHistoryPaper(viewerHistoryLoad.dataset.historyLoad); return }
   if (event.target.closest('[data-close-report-edit]')) { closeReportEditor(); return }
   if (event.target.closest('[data-report-metric-add]')) {
     modalRoot.querySelector('[data-report-metrics-editor]')?.insertAdjacentHTML('beforeend', reportEditorMetricRow())
@@ -6392,6 +6449,8 @@ window.addEventListener('keydown', event => {
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
     else if (state.aiRun) closeAiRunModal()
+    else if (modalRoot.querySelector('.cuoti-report-viewer-modal')) closeReportViewer()
+    else if (modalRoot.querySelector('.cuoti-paper-viewer-modal')) closePaperViewer()
     else if (modalRoot.querySelector('[data-report-edit-form]')) closeReportEditor()
     else if (state.similarAnalysisPreview) closeSimilarAnalysisPreview()
     else if (state.similarPreview) closeSimilarPreview()

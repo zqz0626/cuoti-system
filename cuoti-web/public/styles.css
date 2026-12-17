@@ -3700,3 +3700,27 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-nav-caret { transition: transform .16s ease; }
 .cuoti-nav-group[data-collapsed="true"] .cuoti-nav-caret { transform: rotate(-90deg); }
 .cuoti-side-subnav[hidden] { display: none !important; }
+
+/* Wider page boxes on large screens */
+.cuoti-intake, .cuoti-ai-page, .cuoti-report-page, .cuoti-compose-history-page, .cuoti-report-history-page { max-width: 1480px; }
+
+/* Read-only viewers as modal dialogs */
+.cuoti-modal-viewer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex: none; margin-bottom: 14px; }
+.cuoti-modal-viewer-head > div { min-width: 0; }
+.cuoti-report-viewer-modal, .cuoti-paper-viewer-modal {
+  width: min(1180px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column; overflow: hidden; padding: 22px 24px;
+}
+.cuoti-report-viewer-body, .cuoti-paper-viewer-body { min-height: 0; overflow: auto; padding-right: 4px; }
+.cuoti-report-viewer-modal .cuoti-report-result-toolbar { flex: none; margin: 0 0 14px; }
+.cuoti-report-viewer-modal .cuoti-report-view-sheet { max-width: none; margin: 0; box-shadow: none; }
+.cuoti-report-viewer-modal .cuoti-report-view-meta { max-width: none; }
+.cuoti-paper-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex: none; margin-bottom: 12px; }
+.cuoti-paper-viewer-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--cuoti-muted); font-size: 12px; line-height: 1.5; }
+.cuoti-paper-viewer-modal .cuoti-paper-view-actions { flex-wrap: wrap; }
+.cuoti-paper-viewer-modal .cuoti-paper-view-sheet { padding: 0 0 4px; }
+.cuoti-paper-viewer-modal .cuoti-paper-sheet { max-width: 1000px; }
+@media (max-width: 700px) {
+  .cuoti-report-viewer-modal, .cuoti-paper-viewer-modal { padding: 18px 16px; }
+  .cuoti-paper-viewer-bar { align-items: flex-start; flex-direction: column; }
+}
