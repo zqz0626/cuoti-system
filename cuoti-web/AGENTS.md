@@ -229,7 +229,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
   - 预览组合逻辑在前端 `composePromptWithStandard()`；后端真正发送时在 `analysis-prompts.js` 做完整替换，改逻辑要同时看两处。
 - 刷新按钮（`#refresh`）不是整页 `location.reload()`：它重载当前视图依赖的数据（AI 设置→重载设置+看板；录入→看板+taxonomy；帮助→看板+帮助文档），按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
 - 题库（原侧栏“错题”）：视图 id 仍是 `recent`，但 UI 标题/侧栏叫“题库”；列表 `bankCards()` 合并错题与 `state.data.similarQuestions`，有“类型”列和 `data-bank-type` 筛选。错题题卡提供“AI 找同类型题”；同类型题题卡展示“关联错题”并可在编辑器里多选关联错题。界面新增功能以 `Array.isArray(state.data.similarQuestions)` 判断 Mongo 同类型题可用性。
-- 录入（`state.intakeKind` 为 `wrong | similar`）：左侧“录入”二级导航包含“错题 / 同类型题”两个子项（`data-view="intake"` + `data-intake-kind`），切换统一走 `setIntakeKind()`，当前项按 `state.intakeKind` 高亮；录入页内不再有重复的切换按钮。同类型题学生可为空（通用），`relatedWrongIds` 可为空，走 `/api/similar/save` 直接保存，题目/解答图片用 `question/solution` 角色。录入页的“分析并填入”对同类型题调用 `similar_analysis` 草稿分析（`/api/similar/analyze` 不带 path）；错题仍走原录入分析。
+- 录入（`state.intakeKind` 为 `wrong | similar`）：左侧“录入”二级导航包含“错题 / 同类型题”两个子项（`data-view="intake"` + `data-intake-kind`），切换统一走 `setIntakeKind()`，当前项按 `state.intakeKind` 高亮；录入页内不再有重复的切换按钮。**类型区分只在顶栏标题**：`render()` 对 `state.view === 'intake'` 显示“错题录入 / 同类型题录入”，内容区不再渲染 `.cuoti-intake-head` 大标题/类型说明。同类型题学生可为空（通用），`relatedWrongIds` 可为空，走 `/api/similar/save` 直接保存，题目/解答图片用 `question/solution` 角色。录入页的“分析并填入”对同类型题调用 `similar_analysis` 草稿分析（`/api/similar/analyze` 不带 path）；错题仍走原录入分析。
 - 顶栏 `#page-search-slot` 由 `render()` 按视图插入；卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
 
 ### 6.3 样式

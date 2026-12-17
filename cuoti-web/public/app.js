@@ -4139,10 +4139,6 @@ function intakePageHtml() {
   const answerImage = state.intakeAnswerImage
   const displayTopic = state.intakeCustomTopic.trim() || topic?.name || '待分类'
   return `<div class="cuoti-intake">
-    <header class="cuoti-intake-head">
-      <div class="cuoti-intake-heading"><div class="cuoti-intake-kicker">${isSimilarKind ? 'NEW SIMILAR QUESTION' : 'NEW MISTAKE'}</div><h1>${isSimilarKind ? '录入一道同类型题' : '记录一道错题'}</h1><p>${isSimilarKind ? '可以直接录入同类型题；学生和关联错题都不是必填。' : '先保存题目，分类和解析可以以后再补。'}</p></div>
-      <div class="cuoti-intake-head-actions"><div class="cuoti-intake-head-note">${state.intakeSaved ? '刚刚已保存' : '直接录入，不需要先分析'}</div></div>
-    </header>
     ${state.intakeSaved ? `<div class="cuoti-intake-success"><div><b>${state.intakeSaved.kind === 'similar' ? '已保存到题库' : '已保存到错题本'}</b><span>${esc(state.intakeSaved.path || '')}</span></div><div><button class="cuoti-btn" type="button" data-intake-again>继续录入</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-view>${state.intakeSaved.kind === 'similar' ? '查看同类型题' : '查看错题'}</button></div></div>` : ''}
     <div class="cuoti-intake-layout">
       <section class="cuoti-intake-panel">
@@ -4493,7 +4489,9 @@ function render() {
     const subnav = group.querySelector('[data-nav-sub]')
     if (subnav) subnav.hidden = collapsed
   })
-  viewTitle.textContent = { overview: '总览', students: '学生', recent: '题库', intake: '录入', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
+  viewTitle.textContent = state.view === 'intake'
+    ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
