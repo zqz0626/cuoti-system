@@ -250,13 +250,18 @@ POST /api/settings/ai/delete
 {"id":"cfg_abc"}
 ```
 
-测试连接（可选 `configId`，不传则测试当前配置）：
+测试连接（可选 `configId`；可同时传未保存的 `baseUrl`、`model`、`apiKey` 作为草稿测试。编辑已有配置时，`apiKey` 留空会沿用已保存的密钥；新增配置时需填写 `apiKey`）：
 
 ```http
 POST /api/settings/ai/test
 content-type: application/json
 
-{"configId":"cfg_abc"}
+{
+  "configId": "cfg_abc",
+  "baseUrl": "https://api.deepseek.com",
+  "model": "deepseek-flash",
+  "apiKey": ""
+}
 ```
 
 清除页面保存的连接配置：

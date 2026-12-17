@@ -2731,7 +2731,7 @@ function aiSettingsPageHtml() {
         ${state.aiSettingsMessage ? `<div class="cuoti-settings-success">${esc(state.aiSettingsMessage)}</div>` : ''}
         <div class="cuoti-ai-actions">
           <button class="cuoti-btn cuoti-primary" type="button" data-ai-save${state.aiSettingsSaving || draftIsEnv ? ' disabled' : ''}>${state.aiSettingsSaving ? '保存中…' : (state.aiConfigId ? '保存配置' : '保存新配置')}</button>
-          <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting || draftIsEnv || !state.aiConfigId ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
+          <button class="cuoti-btn" type="button" data-ai-test${state.aiSettingsTesting || draftIsEnv ? ' disabled' : ''}>${state.aiSettingsTesting ? '测试中…' : '测试连接'}</button>
           <button class="cuoti-btn" type="button" data-ai-config-cancel>${state.aiConfigCreating ? '取消' : '关闭'}</button>
         </div>
       </div>` : ''}
@@ -2839,6 +2839,21 @@ async function saveAiSettings() {
 
 async function testAiConnection() {
   if (state.aiSettingsTesting) return
+  const baseUrl = String(state.aiBaseUrl || '').trim()
+  const model = String(state.aiModel || '').trim()
+  const apiKey = String(state.aiKey || '').trim()
+  if (!baseUrl || !model) {
+    state.aiSettingsError = '请先填写 API 地址和模型名'
+    state.aiSettingsMessage = ''
+    render()
+    return
+  }
+  if (!apiKey && !state.aiConfigHasKey) {
+    state.aiSettingsError = '请先填写 API Key'
+    state.aiSettingsMessage = ''
+    render()
+    return
+  }
   state.aiSettingsTesting = true
   state.aiSettingsError = ''
   state.aiSettingsMessage = ''
@@ -2847,7 +2862,7 @@ async function testAiConnection() {
     const response = await fetch('/api/settings/ai/test', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ configId: state.aiConfigId || '' }),
+      body: JSON.stringify({ configId: state.aiConfigId || '', baseUrl, model, apiKey }),
     })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json()

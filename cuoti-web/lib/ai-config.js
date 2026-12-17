@@ -437,14 +437,23 @@ export function resetAiPrompts() {
   return publicAiConfig()
 }
 
-export async function testAiConfig(configId = '') {
-  const value = aiConfig(configId)
-  if (!value.enabled) throw new Error('请先补全并保存所选 AI 配置')
-  const response = await fetch(`${value.baseUrl}/chat/completions`, {
+export async function testAiConfig(configId = '', draft = {}) {
+  const saved = configId ? aiConfig(configId) : null
+  const hasDraft = (key) => draft && Object.prototype.hasOwnProperty.call(draft, key)
+  const baseUrlRaw = hasDraft('baseUrl') ? draft.baseUrl : saved?.baseUrl || ''
+  const modelRaw = hasDraft('model') ? draft.model : saved?.model || ''
+  const apiKey = String(draft?.apiKey || '').trim() || saved?.apiKey || ''
+  if (!String(baseUrlRaw || '').trim() || !String(modelRaw || '').trim()) {
+    throw new Error('请先填写 API 地址和模型名')
+  }
+  const baseUrl = cleanBaseUrl(baseUrlRaw)
+  const model = String(modelRaw).trim()
+  if (!apiKey) throw new Error('请填写 API Key')
+  const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${value.apiKey}` },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model: value.model,
+      model,
       messages: [{ role: 'user', content: '回复 OK' }],
       max_tokens: 8,
       temperature: 0,
@@ -468,7 +477,7 @@ export async function testAiConfig(configId = '') {
   const body = await response.json().catch(() => ({}))
   return {
     ok: true,
-    model: value.model,
+    model,
     reply: String(body.choices?.[0]?.message?.content || '').slice(0, 40),
   }
 }

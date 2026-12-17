@@ -437,7 +437,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/settings/ai/test') {
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: await testAiConfig(payload.configId || '') })
+      json(res, 200, { ok: true, data: await testAiConfig(payload.configId || '', payload) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/taxonomy') {
