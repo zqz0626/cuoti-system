@@ -50,23 +50,23 @@
           <span>录入</span>
         </button>
         <div class="cuoti-nav-group" data-nav-group="compose">
-          <div class="cuoti-side-parent">
+          <button class="cuoti-side-parent" type="button" data-nav-toggle="compose" aria-expanded="true" aria-controls="cuoti-nav-compose">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 13h8M8 16.5h5"/></svg>
             <span>组卷</span>
             <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </div>
-          <div class="cuoti-side-subnav" role="group" aria-label="组卷">
+          </button>
+          <div class="cuoti-side-subnav" id="cuoti-nav-compose" data-nav-sub="compose" role="group" aria-label="组卷">
             <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="compose"><span>开始组卷</span></button>
             <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="composeHistory"><span>组卷历史</span></button>
           </div>
         </div>
         <div class="cuoti-nav-group" data-nav-group="report">
-          <div class="cuoti-side-parent">
+          <button class="cuoti-side-parent" type="button" data-nav-toggle="report" aria-expanded="true" aria-controls="cuoti-nav-report">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h4"/><path d="M15 3v4h4"/></svg>
             <span>报告</span>
             <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </div>
-          <div class="cuoti-side-subnav" role="group" aria-label="报告">
+          </button>
+          <div class="cuoti-side-subnav" id="cuoti-nav-report" data-nav-sub="report" role="group" aria-label="报告">
             <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="report"><span>生成报告</span></button>
             <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="reportHistory"><span>报告历史</span></button>
           </div>

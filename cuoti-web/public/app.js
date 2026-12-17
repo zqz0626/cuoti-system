@@ -53,11 +53,30 @@ function savePageSizes() {
   } catch (_) {}
 }
 
+function savedNavCollapsed() {
+  try {
+    const value = JSON.parse(localStorage.getItem('cuoti-nav-collapsed-v1') || '{}')
+    return { compose: Boolean(value.compose), report: Boolean(value.report) }
+  } catch (_) {
+    return { compose: false, report: false }
+  }
+}
+
+function saveNavCollapsed() {
+  try {
+    localStorage.setItem('cuoti-nav-collapsed-v1', JSON.stringify({
+      compose: Boolean(state.navCollapsed?.compose),
+      report: Boolean(state.navCollapsed?.report),
+    }))
+  } catch (_) {}
+}
+
 const state = {
   data: null,
   error: '',
   loading: true,
   view: 'overview',
+  navCollapsed: savedNavCollapsed(),
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -4392,6 +4411,12 @@ function render() {
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
     group.dataset.active = group.querySelector('[data-view][data-active="true"]') ? 'true' : 'false'
+    const collapsed = Boolean(state.navCollapsed?.[group.dataset.navGroup])
+    group.dataset.collapsed = collapsed ? 'true' : 'false'
+    const toggle = group.querySelector('[data-nav-toggle]')
+    if (toggle) toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true')
+    const subnav = group.querySelector('[data-nav-sub]')
+    if (subnav) subnav.hidden = collapsed
   })
   viewTitle.textContent = { overview: '总览', students: '学生', recent: '题库', intake: '录入', compose: '开始组卷', composeHistory: '组卷历史', paperView: '查看试卷', report: '生成报告', reportHistory: '报告历史', reportView: '查看报告', settings: 'AI 设置', help: '帮助' }[state.view] || '总览'
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
@@ -5223,6 +5248,14 @@ themeButton.addEventListener('click', () => {
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', false)
 
 sidebar.addEventListener('click', event => {
+  const navToggle = event.target.closest('[data-nav-toggle]')
+  if (navToggle) {
+    const group = navToggle.dataset.navToggle
+    state.navCollapsed = { ...(state.navCollapsed || {}), [group]: !state.navCollapsed?.[group] }
+    saveNavCollapsed()
+    render()
+    return
+  }
   const button = event.target.closest('[data-view]')
   if (!button) return
   state.view = button.dataset.view
