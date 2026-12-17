@@ -2649,7 +2649,7 @@ function reportPageHtml() {
   const rangeLabel = state.reportRange === 'all' ? '全部时间' : `最近 ${state.reportRange} 天`
   return `<div class="cuoti-report-page">
     <header class="cuoti-report-head">
-      <div><div class="cuoti-intake-kicker">STUDENT REPORT</div><h1>生成报告</h1><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
+      <div><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
     </header>
     <div class="cuoti-report-layout">
       <section class="cuoti-report-pick">
@@ -3072,7 +3072,7 @@ function aiSettingsPageHtml() {
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
-    <div><div class="cuoti-intake-kicker">AI SETTINGS</div><h1>AI 设置</h1><p>模型连接、分析标准和提示词大纲都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
+    <div><p>模型连接、分析标准和提示词大纲都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
       <div class="cuoti-ai-head-actions"><span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span></div>
     </header>
 

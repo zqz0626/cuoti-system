@@ -3368,3 +3368,7 @@ select option { background-color: var(--cuoti-surface); color: var(--cuoti-text)
   border-color: color-mix(in srgb, var(--cuoti-accent) 32%, var(--cuoti-border)) !important;
   background-color: color-mix(in srgb, var(--cuoti-accent) 8%, var(--cuoti-field-bg)) !important;
 }
+
+/* Page title lives in the top bar; page intros don't repeat it */
+.cuoti-ai-head, .cuoti-report-head { align-items: center; }
+.cuoti-ai-head > div:first-child, .cuoti-report-head > div:first-child { min-width: 0; }
