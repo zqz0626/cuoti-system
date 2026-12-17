@@ -2101,7 +2101,6 @@ async function saveAiTemplateForm(form) {
       if (created) {
         run.templateId = created.id
         run.prompt = created.prompt
-        run.name = created.name
         run.notice = id ? `大纲已更新：${created.name}` : `已新增大纲：${created.name}`
       }
       run.templateSearch = ''
@@ -2368,24 +2367,6 @@ function refreshSettingsPromptPreview() {
   if (preview) preview.textContent = settingsFinalPromptText()
 }
 
-function isRunOutlineSaved(run) {
-  return (run.templates || []).some(template => (
-    !template.isDefault
-    && String(template.name).trim() === String(run.name || '').trim()
-    && String(template.prompt).trim() === String(run.prompt || '').trim()
-  ))
-}
-
-function refreshAiRunOutlineSaveButton() {
-  const run = state.aiRun
-  if (!run) return
-  const button = modalRoot.querySelector('[data-ai-run-save-outline]')
-  if (!button) return
-  const saved = isRunOutlineSaved(run)
-  button.disabled = Boolean(run.savingOutline || saved)
-  button.textContent = run.savingOutline ? '保存中…' : (saved ? '已保存' : '保存为大纲')
-}
-
 function renderAiRunModal() {
   const run = state.aiRun
   if (!run) return
@@ -2407,7 +2388,6 @@ function renderAiRunModal() {
   const templateEditing = (run.templates || []).find(template => template.id === run.templateEditId) || null
   const runDefaultStandardId = state.aiPrompts?.scenarioDefaults?.[run.scenario] || ''
   const previewOpen = Boolean(run.previewOpen)
-  const outlineSaved = isRunOutlineSaved(run)
   const standardCard = (standard) => `<article class="cuoti-ai-standard-card" data-ai-run-standard="${esc(standard.id)}" data-active="${standard.id === run.standardId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(standard.name)}</b>${standard.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(standard.value, 160))}</span><span class="cuoti-ai-template-radio">${standard.id === run.standardId ? '已选中' : '选择'}</span>${standard.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-standard="${esc(standard.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-standard="${esc(standard.id)}">删除</button></span>`}</article>`
   const outlineCard = (template) => `<article class="cuoti-ai-standard-card" data-ai-run-template="${esc(template.id)}" data-active="${template.id === run.templateId ? 'true' : 'false'}"><span class="cuoti-ai-standard-top"><b>${esc(template.name)}</b>${template.isDefault ? '<span class="cuoti-ai-current">本场景默认</span>' : ''}</span><span class="cuoti-ai-template-preview">${esc(templatePreview(template.prompt, 160))}</span><span class="cuoti-ai-template-radio">${template.id === run.templateId ? '已选中' : '选择'}</span>${template.isDefault ? '' : `<span class="cuoti-ai-standard-actions"><button type="button" data-ai-run-edit-template="${esc(template.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-run-delete-template="${esc(template.id)}">删除</button></span>`}</article>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-run-modal"><form data-ai-run-form>
@@ -2432,11 +2412,7 @@ function renderAiRunModal() {
       </div>
       <section class="cuoti-ai-run-prompt-section">
         <div class="cuoti-ai-run-prompt-head">
-          <div class="cuoti-ai-run-prompt-title"><b>最终提示词</b><span>${changed ? '已修改，仅本次使用，不会覆盖原大纲' : '可以继续修改；要保留就保存为大纲'}</span></div>
-          <div class="cuoti-ai-run-outline-save">
-            <input data-ai-run-template-name value="${esc(run.name || '')}" placeholder="大纲名称" aria-label="大纲名称">
-            <button class="cuoti-btn" type="button" data-ai-run-save-outline${run.savingOutline || outlineSaved ? ' disabled' : ''}>${run.savingOutline ? '保存中…' : (outlineSaved ? '已保存' : '保存为大纲')}</button>
-          </div>
+          <div class="cuoti-ai-run-prompt-title"><b>最终提示词</b><span>${changed ? '已修改，仅本次使用，不会覆盖原大纲' : '可以继续修改；要保留请点上方“+ 新增大纲”'}</span></div>
         </div>
         <textarea data-ai-run-prompt rows="10" spellcheck="false" placeholder="在这里编写提示词，或从上面选择一个已保存的大纲。">${esc(run.prompt || '')}</textarea>
         <div class="cuoti-ai-placeholders"><b>可用占位符</b>${placeholders.map(key => `<code>{{${key}}}</code>`).join('')}</div>
@@ -2456,55 +2432,6 @@ function renderAiRunModal() {
     ${run.error ? `<div class="cuoti-error">${esc(run.error)}</div>` : ''}
     <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-run>取消</button><button class="cuoti-btn cuoti-primary" type="submit"${run.running ? ' disabled' : ''}>${run.running ? '分析中…' : '开始分析'}</button></div>
   </form></div></div>`
-}
-
-async function saveAiRunOutline() {
-  const run = state.aiRun
-  if (!run || run.savingOutline) return
-  const name = String(run.name || '').trim()
-  const prompt = String(run.prompt || '').trim()
-  if (!name) {
-    run.error = '先填大纲名称'
-    run.notice = ''
-    renderAiRunModal()
-    return
-  }
-  if (!prompt) {
-    run.error = '先写提示词，或者选择一个大纲'
-    run.notice = ''
-    renderAiRunModal()
-    return
-  }
-  run.savingOutline = true
-  run.error = ''
-  run.notice = ''
-  renderAiRunModal()
-  try {
-    const response = await fetch('/api/settings/ai/templates', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ scenario: run.scenario, name, prompt }),
-    })
-    const body = await response.json()
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.aiSettings = body.data
-    state.aiPrompts = cloneAiPrompts(body.data.prompts)
-    const scenario = state.aiPrompts?.scenarios?.[run.scenario]
-    const list = scenario?.templates || run.templates || []
-    run.templates = list
-    const created = list.filter(template => !template.isDefault).at(-1)
-    if (created) {
-      run.templateId = created.id
-      run.prompt = created.prompt
-      run.name = created.name
-      run.notice = `已保存为大纲：${created.name}`
-    }
-  } catch (error) {
-    run.error = error.message || String(error)
-  } finally {
-    run.savingOutline = false
-    if (state.aiRun === run) renderAiRunModal()
-  }
 }
 
 async function saveAiRunStandardEdit() {
@@ -2564,7 +2491,6 @@ async function saveAiRunTemplateEdit() {
     run.templates = scenario?.templates || run.templates || []
     if (run.templateId === run.templateEditId) {
       run.prompt = prompt
-      run.name = name
     }
     run.templateEditId = ''
     run.templateView = ''
@@ -2626,9 +2552,6 @@ async function deleteAiRunTemplate(id) {
       if (fallback) {
         run.templateId = fallback.id
         run.prompt = fallback.prompt
-        run.name = fallback.isDefault
-          ? nextOutlineName(run.templates, `${run.title || '我的'}大纲`)
-          : fallback.name
       }
     }
     if (run.templateEditId === id) run.templateEditId = ''
@@ -2724,9 +2647,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
     templateEditPrompt: '',
     configId: activeConfig?.id || '',
     configs,
-    name: nextOutlineName(templates, `${definition.label || '自定义'}大纲`),
     notice: '',
-    savingOutline: false,
     previewOpen: false,
     running: false,
     error: '',
@@ -4573,9 +4494,6 @@ modalRoot.addEventListener('click', event => {
     if (template) {
       state.aiRun.templateId = template.id
       state.aiRun.prompt = template.prompt
-      state.aiRun.name = template.isDefault
-        ? nextOutlineName(state.aiRun.templates, `${state.aiRun.title || '我的'}大纲`)
-        : template.name
       state.aiRun.notice = ''
       state.aiRun.error = ''
       renderAiRunModal()
@@ -4647,10 +4565,6 @@ modalRoot.addEventListener('click', event => {
   }
   if (event.target.closest('[data-ai-run-new-outline]') && state.aiRun) {
     openAiTemplateEditor(state.aiRun.scenario, '', true)
-    return
-  }
-  if (event.target.closest('[data-ai-run-save-outline]')) {
-    saveAiRunOutline()
     return
   }
   if (event.target.closest('[data-ai-run-new-standard]') && state.aiRun) {
@@ -4805,16 +4719,7 @@ modalRoot.addEventListener('input', event => {
       state.aiRun.notice = ''
       state.aiRun.error = ''
       modalRoot.querySelector('.cuoti-ai-run-notice')?.remove()
-      refreshAiRunOutlineSaveButton()
       refreshAiPromptPreview()
-    }
-    return
-  }
-  if (event.target.matches('[data-ai-run-template-name]')) {
-    if (state.aiRun) {
-      state.aiRun.name = event.target.value
-      state.aiRun.error = ''
-      refreshAiRunOutlineSaveButton()
     }
     return
   }
