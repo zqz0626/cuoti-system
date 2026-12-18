@@ -88,7 +88,7 @@ CUOTI_AI_MODEL=支持图片输入的模型名
 
 不填这三项时，手机录入仍然可用，只是“分析题目”走本地关键词规则，分类可以手动改；只上传图片不填文字时必须配置多模态模型。
 
-也可以部署后在手机「录入 → 模型设置」里直接填 API 地址、模型名和密钥。密钥会写进数据目录的 `ai-settings.json`，不会显示在页面里。
+也可以部署后在「AI 设置」里直接填 API 地址、模型名和密钥。密钥会写进数据目录的 `ai-settings.json`，不会显示在页面里。
 
 图片会发给你配置的模型服务商，请用可信的 API 地址。
 
@@ -109,15 +109,25 @@ MONGODB_URI=mongodb+srv://用户:密码@集群/cuoti
 MONGODB_DB=cuoti
 ```
 
-DSH Skill 在服务器上也可以读同一个 `mongo.json`，或设置 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
+数据库可以放在内置 `mongo` 容器，也可以换成云 MongoDB/自建 MongoDB：只要让 `MONGODB_URI`（以及 `MONGODB_DB`）指向它，并允许 `cuoti` 容器访问。**不要把 MongoDB 的 27017 端口直接暴露到公网**；使用 Atlas 时配置数据库用户、IP 白名单和 TLS。
 
-空库首次启动会把旧 Markdown 题卡导入 MongoDB 一次；之后学生、题卡、题图、学生文档、组卷记录和复习次数都直接写 Mongo。迁移完成后数据目录可以保持为空，备份以 Mongo 导出为主。
+空库启动且自动同步开启（当前 `docker compose` 默认 `CUOTI_MONGO_AUTOSYNC: "1"`）时，系统会从容器 `/data/错题库` 导入文件模式题卡。这是覆盖式初始化，**不是普通的数据库迁移工具**：已有真实数据时不要用 `/api/mongo/sync` 或 `?force=1`，也不要把错误/不完整的 `错题库` 放进 `/data`。
 
-手动强制同步：
+从本机现有 Mongo 迁移到服务器时，推荐用 `mongodump` / `mongorestore`：
 
 ```bash
-curl -X POST https://你的域名/api/mongo/sync
+# 在本机导出当前库（按本机实际 URI/库名调整）
+mongodump --uri="mongodb://127.0.0.1:27017/cuoti" --archive=cuoti.archive --gzip
+# 把 cuoti.archive 上传到服务器的 /opt/cuoti
+
+# 在服务器导入内置 mongo 容器（容器名以 docker compose ps 为准）
+docker compose exec -T mongo mongorestore --archive --gzip < cuoti.archive
+
+# 然后启动/重启应用
+docker compose up -d
 ```
+
+迁移前先备份，迁移后检查 `/api/mongo/status` 的 `ready` 和 `/api/dashboard` 的学生/题卡数量。若希望完全禁止启动时从文件自动导入，可在 `docker-compose.yml` 中把 `CUOTI_MONGO_AUTOSYNC` 改为 `"0"`。DSH Skill 在服务器上也可以读同一个 `mongo.json`，或使用 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
 ## 4. 启动
 
