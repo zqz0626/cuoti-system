@@ -3947,22 +3947,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-ai-preview-grid, .cuoti-similar-edit-grid, .cuoti-profile-viewer-edit-grid { grid-template-columns: 1fr; }
 }
 
-/* Student detail tabs + compact AI analysis tab */
-.cuoti-detail-tabs {
-  flex: none; display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%;
-  margin: 14px 0 0; padding: 4px; overflow-x: auto;
-  border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2);
-}
-.cuoti-detail-tabs button {
-  padding: 7px 15px 8px; border: 0; border-bottom: 0; border-radius: 8px;
-  color: var(--cuoti-muted); background: transparent; font-size: 12px; line-height: 1.35; white-space: nowrap; cursor: pointer;
-  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
-}
-.cuoti-detail-tabs button:hover { color: var(--cuoti-text); background: color-mix(in srgb, var(--cuoti-surface) 58%, transparent); }
-.cuoti-detail-tabs button[data-active="true"] {
-  color: var(--cuoti-text); border-bottom-color: transparent; background: var(--cuoti-surface);
-  box-shadow: 0 1px 5px color-mix(in srgb, var(--cuoti-text) 12%, transparent); font-weight: 700;
-}
+/* Compact AI analysis tab */
 .cuoti-analysis-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
   padding: 30px 16px; border: 1px dashed var(--cuoti-border); border-radius: 14px;
@@ -4020,7 +4005,6 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-ai-analysis .cuoti-profile-history-list { max-height: 320px; gap: 7px; }
 .cuoti-ai-analysis .cuoti-profile-history-select { padding: 9px 11px; border-radius: 10px; background: var(--cuoti-surface-2); }
 @media (max-width: 700px) {
-  .cuoti-detail-tabs { width: 100%; }
   .cuoti-ai-hero { flex-wrap: wrap; align-items: flex-start; }
   .cuoti-ai-hero-copy { flex-basis: calc(100% - 58px); }
   .cuoti-ai-hero .cuoti-ai-profile-btn { width: 100%; }
