@@ -3731,10 +3731,33 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 }
 .cuoti-report-placeholder p { max-width: 420px; }
 
-/* Page search moved into the content area */
-.cuoti-content-search { flex: none; width: min(100%, 560px); margin-bottom: 12px; }
-.cuoti-content-search .cuoti-search { width: 100%; min-width: 0; }
-@media (max-width: 700px) { .cuoti-content-search { width: 100%; } }
+/* Page searches live inside the student list and question-bank toolbar */
+.cuoti-student-list-search { flex: none; width: 100%; }
+.cuoti-student-list-search .cuoti-search { width: 100%; min-width: 0; }
+.cuoti-student-list-search .cuoti-search input { height: 34px; padding: 0 10px; font-size: 12px; }
+.cuoti-student-list-search .cuoti-search button { height: 34px; padding: 0 9px; font-size: 11px; }
+.cuoti-student-index-toolbar { gap: 9px; }
+.cuoti-student-index-toolbar-extra { display: flex; flex-direction: column; gap: 8px; }
+
+/* Question bank: unified filter panel with search beside the grade chips */
+.cuoti-error-toolbar {
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 14px;
+  background: var(--cuoti-surface); margin-bottom: 12px;
+}
+.cuoti-bank-toolbar-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cuoti-bank-toolbar-main .cuoti-filter-chips { flex: 1 1 auto; }
+.cuoti-bank-search { flex: 0 1 330px; width: 100%; min-width: 230px; margin-left: auto; }
+.cuoti-bank-search .cuoti-search { width: 100%; min-width: 0; }
+.cuoti-bank-search .cuoti-search input { height: 34px; padding: 0 10px; font-size: 12px; }
+.cuoti-bank-search .cuoti-search button { height: 34px; padding: 0 10px; font-size: 11px; }
+.cuoti-error-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-start; }
+.cuoti-bank-filter-caption { color: var(--cuoti-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.cuoti-error-tools .cuoti-error-count { margin-left: auto; }
+@media (max-width: 900px) {
+  .cuoti-bank-search { flex-basis: 100%; min-width: 0; }
+  .cuoti-error-tools .cuoti-error-count { margin-left: 0; }
+}
 
 /* Student grade filter: tidy 2-column grid */
 .cuoti-student-filter-label {

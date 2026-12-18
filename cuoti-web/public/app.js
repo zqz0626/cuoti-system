@@ -599,23 +599,31 @@ function pagerHtml(kind, page, pages, size, sizes, unit) {
 }
 
 function pageSearchFieldHtml(placeholder) {
-  return `<div class="cuoti-content-search"><div class="cuoti-search"><input id="page-search" type="search" value="${esc(state.query)}" placeholder="${esc(placeholder)}" aria-label="检索"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div></div>`
+  return `<div class="cuoti-search"><input id="page-search" type="search" value="${esc(state.query)}" placeholder="${esc(placeholder)}" aria-label="检索"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div>`
 }
 
-function studentIndexHtml(list, active, searchMode, matchCount, page, pages) {
+function studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount) {
+  if (searchMode) return `<div class="cuoti-student-search-mode"><b>搜索结果</b><span>${matchCount} 道</span></div>`
   const filters = studentFilters()
-  return `<aside class="cuoti-student-index">
-    <div class="cuoti-student-index-toolbar">
-      ${searchMode
-        ? `<div class="cuoti-student-search-mode"><b>搜索结果</b><span>${matchCount} 道</span></div>`
-        : `<div class="cuoti-student-filter-label"><span>年级</span><span>${list.length} / ${state.data.students.length} 人</span></div>
-          <div class="cuoti-filter-chips cuoti-student-grade-grid">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>`}
-    </div>
-    ${searchMode ? `<div class="cuoti-student-index-count">${matchCount} 道匹配</div>` : ''}
+  return `<div class="cuoti-student-filter-label"><span>年级</span><span>${list.length} / ${visibleCount} 人</span></div>
+    <div class="cuoti-filter-chips cuoti-student-grade-grid">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>`
+}
+
+function studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages) {
+  return `${searchMode ? `<div class="cuoti-student-index-count">${matchCount} 道匹配</div>` : ''}
     <div class="cuoti-student-index-list">
       ${list.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的学生</div>' : list.map(student => studentIndexItem(student, !searchMode && student.name === active)).join('')}
     </div>
-    ${pagerHtml('student', page, pages, state.studentPageSize, STUDENT_PAGE_SIZES, '人')}
+    ${pagerHtml('student', page, pages, state.studentPageSize, STUDENT_PAGE_SIZES, '人')}`
+}
+
+function studentIndexHtml(list, active, searchMode, matchCount, page, pages, visibleCount) {
+  return `<aside class="cuoti-student-index">
+    <div class="cuoti-student-index-toolbar">
+      <div class="cuoti-student-list-search">${pageSearchFieldHtml('搜索学生、专题或错因…')}</div>
+      <div id="student-index-toolbar-extra" class="cuoti-student-index-toolbar-extra">${studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount)}</div>
+    </div>
+    <div id="student-index-body">${studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages)}</div>
   </aside>`
 }
 
@@ -785,7 +793,7 @@ function refreshStudentDetail() {
 }
 
 function searchPanelHtml(matches, query) {
-  return `<section class="cuoti-student-detail">
+  return `<section class="cuoti-student-detail" id="student-detail">
     <div class="cuoti-search-summary"><div><h2>搜索结果</h2><p>关键词「${esc(query.trim())}」 · ${matches.length} 道错题</p></div></div>
     ${matches.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的错题，换个学生名、专题或错因试试。</div>' : `<div class="cuoti-search-list">${matches.map(({ student, card }) => `<button class="cuoti-search-row" type="button" data-card="${esc(card.relPath)}">
       <span class="cuoti-avatar" data-tone="${nameTone(student.name)}">${esc(student.name.slice(0, 1))}</span>
@@ -795,7 +803,7 @@ function searchPanelHtml(matches, query) {
   </section>`
 }
 
-function studentLayoutHtml() {
+function studentLayoutData() {
   const size = state.studentPageSize
   const query = state.query.trim()
   if (query) {
@@ -805,7 +813,7 @@ function studentLayoutHtml() {
     const pages = pageCount(list.length, size)
     state.studentPage = clampPage(state.studentPage, list.length, size)
     const pageList = list.slice((state.studentPage - 1) * size, state.studentPage * size)
-    return studentIndexHtml(pageList, '', true, matches.length, state.studentPage, pages) + searchPanelHtml(matches, query)
+    return { pageList, active: '', searchMode: true, matchCount: matches.length, pages, visibleCount: list.length, detailHtml: searchPanelHtml(matches, query) }
   }
   const list = visibleStudents()
   const pages = pageCount(list.length, size)
@@ -813,11 +821,26 @@ function studentLayoutHtml() {
   const pageList = list.slice((state.studentPage - 1) * size, state.studentPage * size)
   if (!pageList.some(student => student.name === state.selectedStudent)) state.selectedStudent = pageList[0]?.name || ''
   const selected = pageList.find(student => student.name === state.selectedStudent) || pageList[0] || null
-  return studentIndexHtml(pageList, selected?.name || '', false, 0, state.studentPage, pages) + studentDetailHtml(selected)
+  return { pageList, active: selected?.name || '', searchMode: false, matchCount: 0, pages, visibleCount: list.length, detailHtml: studentDetailHtml(selected) }
+}
+
+function studentLayoutHtml() {
+  const data = studentLayoutData()
+  return studentIndexHtml(data.pageList, data.active, data.searchMode, data.matchCount, state.studentPage, data.pages, data.visibleCount) + data.detailHtml
+}
+
+function refreshStudentSearchResults() {
+  const data = studentLayoutData()
+  const toolbarExtra = document.getElementById('student-index-toolbar-extra')
+  if (toolbarExtra) toolbarExtra.innerHTML = studentIndexToolbarExtraHtml(data.searchMode, data.pageList, data.matchCount, data.visibleCount)
+  const body = document.getElementById('student-index-body')
+  if (body) body.innerHTML = studentIndexBodyHtml(data.pageList, data.active, data.searchMode, data.matchCount, state.studentPage, data.pages)
+  const detail = document.getElementById('student-detail')
+  if (detail) detail.outerHTML = data.detailHtml
 }
 
 function studentsHtml() {
-  return `${pageSearchFieldHtml('检索学生、专题、知识点、错因、标签…')}<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>`
+  return `<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>`
 }
 
 function errorFilters() {
@@ -940,10 +963,12 @@ function errorsPageHtml() {
   const causeOptions = bankFilterOptions(all, 'cause')
   const emptyText = hasActiveBankFilters() ? '没有符合筛选条件的题目' : '题库还是空的'
   return `<div class="cuoti-errors-page">
-    ${pageSearchFieldHtml('检索学生、专题、题干、错因、标签…')}
     <div class="cuoti-error-toolbar">
-      <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
-      <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">状态<select data-bank-status>${bankFilterOptionsHtml(statusOptions, state.bankStatus, '全部状态')}</select></label><label class="cuoti-error-tag-filter">专题<select data-bank-topic>${bankFilterOptionsHtml(topicOptions, state.bankTopic, '全部专题')}</select></label><label class="cuoti-error-tag-filter">知识点<select data-bank-point>${bankFilterOptionsHtml(pointOptions, state.bankPoint, '全部知识点')}</select></label><label class="cuoti-error-tag-filter">错因<select data-bank-cause>${bankFilterOptionsHtml(causeOptions, state.bankCause, '全部错因')}</select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
+      <div class="cuoti-bank-toolbar-main">
+        <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
+        <div class="cuoti-bank-search">${pageSearchFieldHtml('检索题目、学生、专题、错因…')}</div>
+      </div>
+      <div class="cuoti-error-tools"><span class="cuoti-bank-filter-caption">筛选</span><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">状态<select data-bank-status>${bankFilterOptionsHtml(statusOptions, state.bankStatus, '全部状态')}</select></label><label class="cuoti-error-tag-filter">专题<select data-bank-topic>${bankFilterOptionsHtml(topicOptions, state.bankTopic, '全部专题')}</select></label><label class="cuoti-error-tag-filter">知识点<select data-bank-point>${bankFilterOptionsHtml(pointOptions, state.bankPoint, '全部知识点')}</select></label><label class="cuoti-error-tag-filter">错因<select data-bank-cause>${bankFilterOptionsHtml(causeOptions, state.bankCause, '全部错因')}</select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
     </div>
     <div class="cuoti-errors-body" id="errors-content">${recentHtml(statePage.pageList, null, '全部题目', { showType: true, empty: emptyText })}</div>
     <div class="cuoti-errors-pager" id="errors-pager">${pagerHtml('error', statePage.page, statePage.pages, state.errorPageSize, ERROR_PAGE_SIZES, '题')}</div>
@@ -4613,8 +4638,7 @@ function render() {
       state.studentRecordPage = 1
       state.errorPage = 1
       if (state.view === 'students') {
-        const layout = document.getElementById('student-layout')
-        if (layout) layout.innerHTML = studentLayoutHtml()
+        refreshStudentSearchResults()
       } else if (state.view === 'recent') {
         renderErrorsResults()
       }
