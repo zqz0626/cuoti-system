@@ -69,6 +69,8 @@ DOMAIN=你的域名
 CUOTI_USERNAME=admin
 CUOTI_PASSWORD=一个长密码
 CUOTI_SESSION_SECRET=随机字符串
+# 注册模式：approval（管理员审批，默认）/ open（注册后直接可用）/ disabled（关闭注册）
+CUOTI_REGISTRATION_MODE=approval
 ```
 
 建议把 `.env` 权限收紧，只有部署用户能读：
@@ -82,6 +84,10 @@ chmod 600 .env
 ```bash
 openssl rand -hex 32
 ```
+
+`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**。账号创建后会以密码哈希保存到 `/data/.cuoti-system/users.json`；之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。请同时备份 `/opt/cuoti/data`，里面还保存账号和 AI 设置。
+
+默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
 
 如果要在手机录入时用多模态 AI 分析，再填：
 
@@ -136,6 +142,14 @@ docker compose up -d
 
 迁移前先备份，迁移后检查 `/api/mongo/status` 的 `ready` 和 `/api/dashboard` 的学生/题卡数量。若希望完全禁止启动时从文件自动导入，可在 `docker-compose.yml` 中把 `CUOTI_MONGO_AUTOSYNC` 改为 `"0"`。DSH Skill 在服务器上也可以读同一个 `mongo.json`，或使用 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
+如果要把本机现有账号（包括已注册但尚未审批的申请）一起迁移，把本机的 `~/.cuoti-system/users.json` 复制到服务器的：
+
+```text
+/opt/cuoti/data/.cuoti-system/users.json
+```
+
+并执行 `sudo chown -R 1000:1000 /opt/cuoti/data`。如果没有复制该文件，服务器会用 `.env` 里的初始管理员配置重新创建一个只有管理员的新账号库。
+
 ## 4. 启动
 
 ```bash
@@ -178,6 +192,12 @@ docker compose exec -T mongo mongodump --archive --gzip > cuoti-mongo-$(date +%F
 ```
 
 `/opt/cuoti/data` 现在只需保留配置和迁移归档；确认数据都在 Mongo 后，可以不再依赖 Markdown。
+
+账号文件 `/opt/cuoti/data/.cuoti-system/users.json` 和 `ai-settings.json` 不在 Mongo 里，也要定期备份；它们丢失后管理员密码和模型配置需要重新设置：
+
+```bash
+tar -czf cuoti-config-$(date +%F).tar.gz -C /opt/cuoti/data .cuoti-system
+```
 
 ## 本机验证登录
 

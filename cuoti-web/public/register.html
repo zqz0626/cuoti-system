@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#345f88">
+  <title>注册账户 · 错题系统</title>
+  <style>
+    :root { color-scheme: light; --ink:#202733; --muted:#706b62; --line:#d7cfc0; --paper:#f5f1e9; --card:#fffdf8; --accent:#345f88; --danger:#a55151; }
+    * { box-sizing: border-box; }
+    [hidden] { display:none !important; }
+    body { min-height:100vh; margin:0; display:grid; place-items:center; padding:24px; color:var(--ink); background:var(--paper); font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif; }
+    .login { width:min(100%,480px); padding:28px 26px 24px; border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 16px 40px rgba(49,43,34,.08); }
+    .mark { width:44px; height:44px; display:grid; place-items:center; border-radius:13px; color:#fffdf8; background:var(--accent); font-size:20px; font-weight:700; }
+    .eyebrow { margin:18px 0 5px; color:var(--accent); font-size:9px; letter-spacing:.16em; }
+    h1 { margin:0; font-size:24px; letter-spacing:-.03em; }
+    p { margin:8px 0 18px; color:var(--muted); font-size:11px; line-height:1.7; }
+    label { display:block; margin-bottom:7px; color:var(--muted); font-size:10px; }
+    input, textarea { width:100%; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--ink); font:inherit; font-size:15px; outline:none; }
+    input { height:40px; }
+    input:focus, textarea:focus { border-color:var(--accent); }
+    .field { margin-bottom:13px; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    button { width:100%; height:42px; margin-top:10px; border:0; border-radius:9px; background:var(--accent); color:#fffdf8; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .error { min-height:18px; margin-top:10px; color:var(--danger); font-size:11px; }
+    .note { margin:0 0 16px; padding:9px 11px; border-radius:9px; background:#eef3f8; color:var(--accent); font-size:11px; line-height:1.7; }
+    .success { display:grid; gap:12px; }
+    .success strong { font-size:16px; }
+    .success p { margin:0; }
+    .success a { display:inline-flex; align-items:center; justify-content:center; height:40px; border-radius:9px; background:var(--accent); color:#fffdf8; font-size:13px; font-weight:600; text-decoration:none; }
+    .foot { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:10px; line-height:1.7; }
+    .foot a { color:var(--accent); font-weight:600; text-decoration:none; }
+    .foot a:hover { text-decoration:underline; }
+    @media (max-width:440px) { .row { grid-template-columns:1fr; gap:0; } }
+  </style>
+</head>
+<body>
+  <form class="login" id="register-form">
+    <div class="mark">错</div>
+    <div class="eyebrow">ACCOUNT REGISTRATION</div>
+    <h1>注册账户</h1>
+    <p>注册后可以在「个人资料」里完善学校、学科和联系方式。</p>
+    <div class="note" id="mode-note">正在读取注册设置…</div>
+    <div class="field">
+      <label for="username">用户名</label>
+      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+    </div>
+    <div class="field">
+      <label for="displayName">显示名 / 姓名</label>
+      <input id="displayName" name="displayName" type="text" autocomplete="name" maxlength="40" required>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="password">密码（至少 8 位）</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </div>
+      <div class="field">
+        <label for="confirmPassword">确认密码</label>
+        <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="school">学校 / 单位（可选）</label>
+        <input id="school" name="school" type="text" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="subject">任教学科 / 年级（可选）</label>
+        <input id="subject" name="subject" type="text" maxlength="60">
+      </div>
+    </div>
+    <div class="field">
+      <label for="contact">联系方式（可选）</label>
+      <input id="contact" name="contact" type="text" maxlength="80" placeholder="手机或邮箱">
+    </div>
+    <button id="submit" type="submit">提交注册</button>
+    <div class="error" id="error"></div>
+    <div class="foot">已有账号？<a href="/login">返回登录</a></div>
+  </form>
+  <section class="login success" id="success" hidden>
+    <div class="mark">错</div>
+    <div class="eyebrow">REGISTRATION SUBMITTED</div>
+    <strong id="success-title">注册申请已提交</strong>
+    <p id="success-message"></p>
+    <a href="/login">返回登录</a>
+  </section>
+  <script>
+    const form = document.getElementById('register-form')
+    const note = document.getElementById('mode-note')
+    const error = document.getElementById('error')
+    const button = document.getElementById('submit')
+    const success = document.getElementById('success')
+    let registrationEnabled = true
+
+    fetch('/api/auth/config', { cache: 'no-store' })
+      .then(response => response.json())
+      .then(body => {
+        if (!body.ok || !body.data.registrationEnabled) {
+          registrationEnabled = false
+          note.textContent = body.data?.registrationMode === 'disabled'
+            ? '当前未开放注册，请联系管理员。'
+            : '当前无法注册，请联系管理员。'
+          form.querySelectorAll('input, button').forEach(el => { el.disabled = true })
+          return
+        }
+        note.textContent = body.data.registrationMode === 'open'
+          ? '注册后可直接登录使用。'
+          : '注册后需要管理员批准，批准后才能登录。'
+      })
+      .catch(() => { note.textContent = '正在读取注册设置…' })
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault()
+      error.textContent = ''
+      if (!registrationEnabled) return
+      const data = Object.fromEntries(new FormData(form).entries())
+      if (data.password !== data.confirmPassword) {
+        error.textContent = '两次输入的密码不一致'
+        return
+      }
+      if (data.password.length < 8) {
+        error.textContent = '密码至少需要 8 个字符'
+        return
+      }
+      delete data.confirmPassword
+      button.disabled = true
+      button.textContent = '提交中…'
+      try {
+        const response = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(data),
+        })
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok || !body.ok) throw new Error(body.error || '注册失败')
+        form.hidden = true
+        success.hidden = false
+        document.getElementById('success-title').textContent = body.data?.pending ? '注册申请已提交' : '注册成功'
+        document.getElementById('success-message').textContent = body.data?.message || (body.data?.pending ? '等待管理员批准后即可登录。' : '现在可以登录使用。')
+      } catch (err) {
+        error.textContent = err.message || '注册失败'
+        button.disabled = false
+        button.textContent = '提交注册'
+      }
+    })
+  </script>
+</body>
+</html>

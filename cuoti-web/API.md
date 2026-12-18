@@ -27,6 +27,55 @@ cuoti_session=...
 GET /logout
 ```
 
+## 注册与账号
+
+`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`。
+
+```http
+POST /api/register
+content-type: application/json
+
+{"username":"zhang","displayName":"张老师","password":"至少8位","school":"...","subject":"...","contact":"..."}
+```
+
+- 成功返回 `201` 和 `{ pending, message }`；默认模式下 `pending: true`，账号需管理员批准。用户名包含文字/数字/下划线/点/短横线，2–32 个字符；密码 8–128 个字符。
+- 用户名重复返回 409；关闭注册或不可用时返回 403；同一来源注册请求过多返回 429。
+
+登录成功后返回 `{ ok: true, data: { user } }`，并设置 `cuoti_session` Cookie。只有状态为 `active` 的账号能登录；待审批账号返回 403，已拒绝/不可用账号返回 401。
+
+登录后：
+
+```http
+GET /api/account
+PATCH /api/account
+content-type: application/json
+
+{"displayName":"张老师","school":"...","subject":"...","contact":"...","bio":"..."}
+```
+
+`GET` 返回当前账号（含 `username/displayName/role/status/profile/createdAt/updatedAt`）；`PATCH` 只能改自己的资料。
+
+```http
+POST /api/account/password
+content-type: application/json
+
+{"currentPassword":"...","newPassword":"至少8位"}
+```
+
+验证当前密码后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号数据不在 Mongo 中，保存在数据目录 `users.json`（密码为 scrypt 哈希）。
+
+管理员额外接口（普通账号返回 403）：
+
+```http
+GET /api/admin/users
+POST /api/admin/users/review
+content-type: application/json
+
+{"id":"账号id","action":"approve"}
+```
+
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请。`POST /api/mongo/sync` 也只允许管理员调用。
+
 ## 大纲
 
 ```http

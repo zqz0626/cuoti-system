@@ -59,6 +59,7 @@ cuoti-web/
 │  ├─ data.js                 文件模式：读题卡、看板、帮助文档、题卡图片
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
+│  ├─ accounts.js             账号、scrypt 密码哈希、注册审批（users.json）
 │  ├─ analysis.js             调用 OpenAI 兼容 /chat/completions
 │  ├─ analysis-prompts.js     六种场景、默认标准/大纲、占位符、消息拼装
 │  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
@@ -96,8 +97,9 @@ cuoti-web/
 | `config.json` | `{ "root": "<错题库目录>" }` | 文件模式下用来找题卡；Mongo 模式下仍可能用于辅助路径 |
 | `mongo.json` | `{ "uri": "mongodb://...", "db": "cuoti" }` | 没有 `MONGODB_URI` 时据此启用 Mongo |
 | `ai-settings.json` | `configs`、`activeConfigId`、`prompts` | **含明文 API Key，绝不能输出到日志、提交到 Git 或返回给前端** |
+| `users.json` | 账号：用户名/显示名/资料/角色/状态、密码哈希、`sessionVersion` | 不在 Mongo；首次无管理员时由 env 创建；不返回哈希 |
 
-相关环境变量：`CUOTI_HOME`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_USERNAME`、`CUOTI_PASSWORD`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
+相关环境变量：`CUOTI_HOME`、`CUOTI_USERS_FILE`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_USERNAME`、`CUOTI_PASSWORD`、`CUOTI_REGISTRATION_MODE`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
 
 > 直接运行 `node server.js` 不会自动读取 `.env`；`start.ps1` / `start-lan.ps1` 会读取并注入，Docker Compose 也使用它。
 
@@ -155,7 +157,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 | 范围 | 路由 |
 |---|---|
-| 登录 / 退出 | `POST /api/login`、`GET /logout`（重定向）、`GET /api/logout`（JSON） |
+| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register`、`POST /api/login`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`GET /api/admin/users`、`POST /api/admin/users/review` |
 | 看板 / 帮助 / 状态 | `GET /api/dashboard`、`GET /api/help`、`GET /api/mongo/status`、`POST /api/mongo/sync`、`GET /api/taxonomy` |
 | AI 设置 | `GET/POST /api/settings/ai`、`POST /api/settings/ai/activate`、`POST /api/settings/ai/delete`、`POST /api/settings/ai/prompts`、`POST /api/settings/ai/standards`、`POST /api/settings/ai/standards/restore-defaults`、`POST /api/settings/ai/scenario-default`、`POST /api/settings/ai/templates`、`POST /api/settings/ai/test`（另有两个默认大纲 delete/restore 兼容路由，见 5.3） |
 | AI 分析 / 同类型题 | `GET /api/analysis/scenarios`、`POST /api/analysis`、`POST /api/analyze`、`POST /api/similar/find`、`POST /api/similar/save`、`POST /api/similar/analyze` |
@@ -166,8 +168,9 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.2 鉴权与安全
 
-- 设置 `CUOTI_PASSWORD` 后，除 `/api/login` 外所有 `/api/*` 都要求已签名会话 Cookie；登录需 `CUOTI_USERNAME`（默认 `admin`）和密码，错误统一 401；无密码时本地开发直接可用。`start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。
-- Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC，会话有效期 7 天；未设置 `CUOTI_SESSION_SECRET` 时每次启动随机生成，重启后旧登录失效，需要重新登录。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。登录有按 IP 的频率限制。
+- 账号存 `lib/accounts.js` + `CUOTI_HOME/users.json`（不在 Mongo；`CUOTI_USERS_FILE` 可覆盖），密码为 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建管理员并写入哈希；之后 env 不再覆盖账号密码。
+- 启用账号时（设置 `CUOTI_PASSWORD` 或 users.json 有账号），除 `/api/login`、`/api/register`、`/api/auth/config`、`/login`、`/register` 外所有 API/页面要求有效会话；token 含用户 id 与 `sessionVersion`，7 天，改密码递增版本使旧会话失效；登录/注册有按 IP 限流。管理员可访问 `/api/admin/*`（审批注册）和 `/api/mongo/sync`，普通用户返回 403。
+- `start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；未设置时每次启动随机生成，重启后旧登录失效。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
 - 读文件必须走根目录内路径校验（`resolveInside` / `readAsset`）；只允许题卡图片扩展名。
 - 前端拼接 HTML 时对动态文本使用 `esc()`；不要把用户/模型返回内容直接当 HTML 拼进模板。
@@ -257,29 +260,18 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 | `reportHistory` | 报告历史 | `reportHistoryPageHtml()`；`loadSavedReports()`、`loadSavedReport()` |
 | `settings` | AI 设置 | `aiSettingsPageHtml()`；`loadAiSettings()`、`saveAiSettings()` |
 | `help` | 帮助 | `helpHtml()`；`loadHelp()` |
+| `account` | 账号与个人资料 | `accountPageHtml()`；`loadAccount()`、`openAccountView()`、`loadAdminUsers()` |
 
 - 侧栏“组卷”下是“开始组卷 / 组卷历史”，“报告”下是“生成报告 / 报告历史”；`render()` 维护 `data-active` 和组高亮。历史页不重复显示大标题；查看报告/试卷是 `modalRoot` 弹窗，不切换主视图，可在背景保留历史页。
 - 页面加载：`loadDashboard()` → `GET /api/dashboard` → `state.data`。
 - AI 设置：`loadAiSettings()` → `GET /api/settings/ai` → `state.aiSettings` + 可编辑副本 `state.aiPrompts`；不要直接把可编辑副本和服务器对象混用（保存后要用 `cloneAiPrompts` 刷新）。
 - AI 分析弹窗状态在 `state.aiRun`；配置选择、标准/大纲选择、查看、编辑、删除、新增、预览开关都在这里。顶部模型配置选择是自定义下拉（`data-ai-run-config-toggle` / `data-ai-run-config-option`），不再使用原生 `<select>`；点外部或 Esc 收起。
-- AI 弹窗和 AI 设置页的标准/大纲池要保持同样的交互和格式：
-  - 点卡片先只读查看；自定义项才有编辑/删除；
-  - 默认项只读，不能编辑/删除；
-  - 编辑区直接复用 `.cuoti-ai-standard-editor` / `.cuoti-ai-outline-editor` 的结构、文案和样式，不要再造一套新格式；
-  - 新增自定义项：名称/内容预填默认内容，保存后回到原弹窗/设置页并更新相关状态；
-  - 标准/大纲有 3 个及以上（`> 2`）时才显示池内搜索；只有一两个时隐藏。
-- **最终提示词预览**在 AI 设置页和 AI 弹窗都有：
-  - 默认收起（`state.aiSettingsPreviewOpen = false`、`run.previewOpen = false`）；
-  - 展开后只读显示“当前所选标准 + 当前大纲”的合并结果；
-  - 不提供可编辑最终提示词文本框，也不提供“保存为大纲”按钮（用户明确不要；但预览本身用户要求保留）；
-  - 预览组合逻辑在前端 `composePromptWithStandard()`；后端真正发送时在 `analysis-prompts.js` 做完整替换，改逻辑要同时看两处。
 - 刷新按钮（`#refresh`）不是整页 `location.reload()`：它先作废 `state.help` 缓存并重载当前视图依赖的数据——AI 设置→`loadDashboard()`+`loadAiSettings()`；录入→看板+taxonomy；帮助→看板+`loadHelp()`；报告/报告历史→`loadSavedReports(true)`；组卷历史→`loadPaperHistory()`；学生 AI 页签→强制重载当前学生的画像历史。按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
 - 搜索：学生页 `searchMatches()` 搜学生姓名/年级/分组 + 该学生错题的年级/分组/日期/专题/知识点/错因/来源/难度/状态/标签，不搜题干/答案/解析；搜索模式隐藏年级/分组筛选且不参与过滤。题库 `bankSearchText()` 搜学生/专题/知识点/错因/来源/日期/状态/标签/类型 + 同类型题的题目/答案/解析；错题摘要没有题干字段；不按分组/年级文字搜索。
 - 报告生成：`reportPageHtml()` 以 `${student.name}|${state.reportRange}` 作为 `reportKey`；学生或时间范围改变会重置 `reportSelected` 为当前范围全部错题并清空 `reportResult`；至少 1 道才能点生成。报告只使用所选学生在时间范围内的**错题**（不含同类型题）。生成后直接写入 `reportResult` 并内联显示；编辑/保存/导出在报告底部 `reportResultToolbarHtml()`。
 - 题库（原侧栏“错题”）：视图 id 仍是 `recent`，但 UI 标题/侧栏叫“题库”；列表 `bankCards()` 合并错题与 `state.data.similarQuestions`，有“类型”列和 `data-bank-type` 筛选。错题题卡提供“AI 找同类型题”；同类型题题卡展示“关联错题”并可在编辑器里多选关联错题。界面新增功能以 `Array.isArray(state.data.similarQuestions)` 判断 Mongo 同类型题可用性。
 - 录入（`state.intakeKind` 为 `wrong | similar`）：左侧“录入”二级导航包含“错题 / 同类型题”两个子项（`data-view="intake"` + `data-intake-kind`），切换统一走 `setIntakeKind()`，当前项按 `state.intakeKind` 高亮；录入页内不再有重复的切换按钮。**类型区分只在顶栏标题**：`render()` 对 `state.view === 'intake'` 显示“错题录入 / 同类型题录入”，内容区不再渲染 `.cuoti-intake-head` 大标题/类型说明。同类型题学生可为空（通用），`relatedWrongIds` 可为空，走 `/api/similar/save` 直接保存，题目/解答图片用 `question/solution` 角色。录入页的“分析并填入”对同类型题调用 `similar_analysis` 草稿分析（`/api/similar/analyze` 不带 path）；错题仍走原录入分析。
 - 顶栏 `#page-search-slot` 始终隐藏；学生/题库的 `#page-search` 检索框由 `pageSearchFieldHtml()` 渲染：学生页放在左侧学生列表顶部的 `.cuoti-student-list-search` 里，题库页放在 `.cuoti-error-toolbar` 第一行左侧的 `.cuoti-bank-search` 里。搜索时不能替换检索框本身（学生搜索用 `refreshStudentSearchResults()` 只更新 `#student-index-toolbar-extra`、`#student-index-body`、`#student-detail`，输入法组合期间也不能重绘输入框）。卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
-- 学生分组/班级只能在“新增学生”时填写；当前没有编辑学生分组的页面入口，`PATCH /api/student` 只接收 `grade`。学生页分组筛选仅在存在命名分组时显示；搜索模式隐藏年级/分组筛选。
 - 键盘：全局 `keydown` 的 ←/→ 只在题卡查看器弹窗打开（`.cuoti-card-modal`）且焦点不在 input/textarea/select/contenteditable 时调用 `navigateCard()`；Esc 从最上层开始关闭（确认框、灯箱、AI/报告/试卷/编辑弹窗、题卡）。不要让方向键在编辑表单里切走题卡。
 - 刷新/重开后不保留：报告生成的选题和未保存草稿只存在 `state` 里（`state.reportGenerator` 仅跨本页面会话）；未保存的错题录入、AI 结果预览等都在当前页面内存，刷新页面会丢，先保存再刷新。
 
@@ -417,6 +409,7 @@ GET /api/help
 - 最终预览：`composePromptWithStandard()`、`composeRunPrompt()`、`settingsPreviewPrompt()`、`settingsFinalPromptText()`（仅内部 helper）、`refreshSettingsPromptPreview()`、`data-ai*-preview-toggle`；
 - 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
 - 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
+- 账号 / 注册：`lib/accounts.js`（`bootstrapAdmin`、`authenticate`、`createRegistration`、`updateProfile`、`changePassword`、`reviewUser`）；前端 `loadAccount()`、`accountPageHtml()`、`saveAccountProfile()`、`changeAccountPassword()`、`loadAdminUsers()`、`reviewAccount()`，独立页 `public/login.html` / `register.html`。
 - 帮助中心：`lib/data.js` 的 `helpDocs()` 读取 `lib/docs/HELP.md`（按 root 追加 `_系统/标准/*.md`）；前端 `helpHtml()`、`helpData()`、`splitHelpDoc()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`HELP_SEARCH_RELATIONS`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`。
 - 学生与分组：`studentFilters()`、`studentGroupFilters()`、`visibleStudents()`、`studentIndexHtml()`、`studentIndexToolbarExtraHtml()`、`searchMatches()`、`openNewStudentModal()`、`createIntakeStudent()`、`openStudentGradeEditor()`（只改年级）；后端 `mongoAddStudent()`、`addStudent()`。
 - 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；

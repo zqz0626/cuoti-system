@@ -22,6 +22,8 @@
     button:disabled { opacity:.6; cursor:wait; }
     .error { min-height:18px; margin-top:10px; color:#a55151; font-size:11px; }
     .foot { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:10px; line-height:1.7; }
+    .foot a { color:var(--accent); font-weight:600; text-decoration:none; }
+    .foot a:hover { text-decoration:underline; }
   </style>
 </head>
 <body>
@@ -36,7 +38,7 @@
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button id="submit" type="submit">进入系统</button>
     <div class="error" id="error"></div>
-    <div class="foot">只允许授权用户访问。登录状态会在当前浏览器保留 7 天。</div>
+    <div class="foot">只允许授权用户访问。登录状态会在当前浏览器保留 7 天。<br>还没有账号？<a href="/register">注册账户</a></div>
   </form>
   <script>
     const form = document.getElementById('login-form')

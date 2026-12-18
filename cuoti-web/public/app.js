@@ -5,6 +5,7 @@ const lightboxRoot = document.getElementById('lightbox-root')
 const sidebar = document.querySelector('.cuoti-sidebar')
 const viewTitle = document.getElementById('view-title')
 const helpButton = document.getElementById('help-button')
+const accountButton = document.getElementById('account-button')
 const themeButton = document.getElementById('theme-toggle')
 const themeLabel = document.getElementById('theme-label')
 const themeIcon = document.getElementById('theme-icon')
@@ -191,6 +192,17 @@ const state = {
   studentProfileSelected: {},
   studentProfileSaveError: {},
   studentProfileDeletePending: '',
+  account: null,
+  accountLoading: false,
+  accountError: '',
+  accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '' },
+  accountSaving: false,
+  accountNotice: null,
+  accountPasswordBusy: false,
+  adminUsers: null,
+  adminUsersLoading: false,
+  adminUsersError: '',
+  adminReviewing: '',
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -2233,6 +2245,7 @@ const HELP_SEARCH_RELATIONS = [
   ['分组', '学生分组', '小组', '组别', '分组筛选'],
   ['新增学生', '新学生', '添加学生', '创建学生'],
   ['登录', '密码', '退出', '会话', '重新登录'],
+  ['注册', '账号', '账户', '用户名', '个人信息', '个人资料', '审批', '管理员'],
   ['快捷键', '方向键', 'esc', '关闭弹窗', '键盘'],
   ['窄屏', '平板', '响应式', '横屏'],
 ]
@@ -4979,8 +4992,9 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
+  accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
   searchSlot.hidden = true
   searchSlot.innerHTML = ''
@@ -4988,6 +5002,11 @@ function render() {
   if (state.view === 'settings') {
     if (!state.aiSettings && !state.aiSettingsLoading && !state.aiSettingsError) loadAiSettings()
     content.innerHTML = aiSettingsPageHtml()
+    return
+  }
+  if (state.view === 'account') {
+    if (state.account?.role === 'admin' && state.adminUsers === null && !state.adminUsersLoading && !state.adminUsersError) loadAdminUsers()
+    content.innerHTML = accountPageHtml()
     return
   }
   if ((state.view === 'report' || state.view === 'reportHistory') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
@@ -5095,6 +5114,279 @@ async function loadHelp() {
   } finally {
     state.helpLoading = false
     render()
+  }
+}
+
+function accountFormFromUser(user) {
+  const profile = user?.profile || {}
+  return {
+    displayName: user?.displayName || '',
+    school: profile.school || '',
+    subject: profile.subject || '',
+    contact: profile.contact || '',
+    bio: profile.bio || '',
+  }
+}
+
+function applyAccount(user) {
+  state.account = user || null
+  state.accountForm = accountFormFromUser(user)
+  renderAccountButton()
+}
+
+function renderAccountButton() {
+  const label = state.account?.displayName || state.account?.username || '账号'
+  accountButton.textContent = label
+  accountButton.title = state.account ? `账号与个人资料：${label}` : '账号与个人资料'
+}
+
+async function loadAccount() {
+  if (state.accountLoading) return
+  state.accountLoading = true
+  state.accountError = ''
+  try {
+    const response = await fetch('/api/account', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    applyAccount(body.data)
+  } catch (error) {
+    state.accountError = error.message || String(error)
+  } finally {
+    state.accountLoading = false
+    if (state.view === 'account') render()
+  }
+}
+
+function openAccountView() {
+  state.view = 'account'
+  state.accountNotice = null
+  if (!state.account && !state.accountLoading) loadAccount()
+  render()
+}
+
+async function loadAdminUsers(force = false) {
+  if (state.adminUsersLoading || (state.adminUsers && !force)) return
+  if (!state.account || state.account.role !== 'admin') return
+  state.adminUsersLoading = true
+  state.adminUsersError = ''
+  try {
+    const response = await fetch('/api/admin/users', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.adminUsers = body.data.users || []
+  } catch (error) {
+    state.adminUsersError = error.message || String(error)
+  } finally {
+    state.adminUsersLoading = false
+    if (state.view === 'account') render()
+  }
+}
+
+function accountDateText(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', { hour12: false })
+}
+
+function accountRoleText(role) {
+  return role === 'admin' ? '管理员' : '教师'
+}
+
+function accountStatusText(status) {
+  return status === 'pending' ? '待审批' : status === 'rejected' ? '已拒绝' : '已启用'
+}
+
+function accountProfileSummary(user) {
+  const profile = user?.profile || {}
+  return [profile.school, profile.subject, profile.contact].filter(Boolean).join(' · ')
+}
+
+function adminUsersHtml() {
+  if (!state.account || state.account.role !== 'admin') return ''
+  const pending = (state.adminUsers || []).filter(user => user.status === 'pending')
+  const members = (state.adminUsers || []).filter(user => user.status !== 'pending')
+  const requests = pending.map(user => {
+    const busy = Boolean(state.adminReviewing)
+    const summary = accountProfileSummary(user)
+    return `<div class="cuoti-account-request">
+      <div class="cuoti-account-request-info">
+        <strong>${esc(user.displayName)} <span class="cuoti-account-handle">@${esc(user.username)}</span></strong>
+        <small>${esc(summary || '未填写学校 / 学科 / 联系方式')}</small>
+        ${user.profile?.bio ? `<small>${esc(user.profile.bio)}</small>` : ''}
+        <small>申请于 ${esc(accountDateText(user.createdAt) || '未知时间')}</small>
+      </div>
+      <div class="cuoti-account-request-actions">
+        <button class="cuoti-btn cuoti-primary" type="button" data-admin-review="${esc(user.id)}" data-admin-action="approve"${busy ? ' disabled' : ''}>批准</button>
+        <button class="cuoti-btn" type="button" data-admin-review="${esc(user.id)}" data-admin-action="reject"${busy ? ' disabled' : ''}>拒绝</button>
+      </div>
+    </div>`
+  }).join('')
+  const memberRows = members.map(user => `<div class="cuoti-account-member">
+    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">@${esc(user.username)}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
+    <small>${esc(accountProfileSummary(user) || '未填写补充资料')}</small>
+  </div>`).join('')
+  let body = ''
+  if (state.adminUsersLoading && state.adminUsers === null) body = '<div class="cuoti-account-note">正在读取账号列表…</div>'
+  else if (state.adminUsersError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.adminUsersError)}</div>`
+  else {
+    body = `<div class="cuoti-account-requests">${requests || '<div class="cuoti-account-note">暂无待审批的注册申请。</div>'}</div>
+      <div class="cuoti-account-members">
+        <h3>账号列表</h3>
+        ${memberRows || '<div class="cuoti-account-note">还没有其他账号。</div>'}
+      </div>`
+  }
+  return `<section class="cuoti-account-card cuoti-account-admin">
+    <h2>账号管理</h2>
+    <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。</p>
+    ${body}
+  </section>`
+}
+
+function accountPageHtml() {
+  if (!state.account) {
+    const loading = state.accountLoading
+    return `<div class="cuoti-account-page"><section class="cuoti-account-card">
+      <h2>账号与个人资料</h2>
+      <div class="cuoti-account-note">${loading ? '正在读取账号信息…' : esc(state.accountError || '当前未启用账号登录。请先在 .env 配置 CUOTI_PASSWORD 并重启服务。')}</div>
+      ${loading ? '' : '<button class="cuoti-btn cuoti-primary" type="button" data-account-retry>重试</button>'}
+    </section></div>`
+  }
+  const user = state.account
+  const form = state.accountForm || accountFormFromUser(user)
+  const notice = state.accountNotice
+    ? `<span class="cuoti-account-message" data-error="${state.accountNotice.error ? 'true' : 'false'}">${esc(state.accountNotice.text)}</span>`
+    : '<span class="cuoti-account-message"></span>'
+  const field = (name, label, maxlength, placeholder = '') => `<label class="cuoti-account-field"><span>${esc(label)}</span><input data-account-field="${name}" value="${esc(form[name] || '')}" maxlength="${maxlength}" placeholder="${esc(placeholder)}"></label>`
+  return `<div class="cuoti-account-page">
+    <div class="cuoti-account-grid">
+      <section class="cuoti-account-card">
+        <h2>个人信息</h2>
+        <div class="cuoti-account-identity">
+          <span>登录账号</span><strong>${esc(user.username)}</strong>
+          <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>
+          <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
+        </div>
+        <form data-account-profile-form>
+          ${field('displayName', '显示名 / 姓名', 40, '例如：张老师')}
+          ${field('school', '学校 / 单位', 80, '可选')}
+          ${field('subject', '任教学科 / 年级', 60, '可选，例如：七、八年级数学')}
+          ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
+          <label class="cuoti-account-field"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
+          <div class="cuoti-account-form-foot">
+            <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
+            ${notice}
+          </div>
+        </form>
+      </section>
+      <section class="cuoti-account-card">
+        <h2>修改密码</h2>
+        <p class="cuoti-account-note">修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。</p>
+        <form data-account-password-form>
+          <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+          <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+          <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+          <div class="cuoti-account-form-foot">
+            <button class="cuoti-btn cuoti-primary" type="submit">修改密码</button>
+            <span class="cuoti-account-message" data-account-password-message></span>
+          </div>
+        </form>
+      </section>
+    </div>
+    ${user.role === 'admin' ? adminUsersHtml() : ''}
+  </div>`
+}
+
+async function saveAccountProfile() {
+  if (state.accountSaving || !state.account) return
+  state.accountSaving = true
+  state.accountNotice = null
+  render()
+  try {
+    const response = await fetch('/api/account', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(state.accountForm),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    applyAccount(body.data)
+    state.accountNotice = { text: '个人资料已保存', error: false }
+  } catch (error) {
+    state.accountNotice = { text: error.message || String(error), error: true }
+  } finally {
+    state.accountSaving = false
+    render()
+  }
+}
+
+async function changeAccountPassword(form) {
+  if (state.accountPasswordBusy) return
+  const message = form.querySelector('[data-account-password-message]')
+  const button = form.querySelector('button[type="submit"]')
+  const currentPassword = form.elements.currentPassword.value
+  const newPassword = form.elements.newPassword.value
+  const confirmPassword = form.elements.confirmPassword.value
+  const showError = text => {
+    message.textContent = text
+    message.dataset.error = 'true'
+  }
+  message.textContent = ''
+  message.dataset.error = 'false'
+  if (!currentPassword) return showError('请输入当前密码')
+  if (newPassword.length < 8) return showError('新密码至少需要 8 个字符')
+  if (newPassword !== confirmPassword) return showError('两次输入的新密码不一致')
+  if (newPassword === currentPassword) return showError('新密码不能和当前密码相同')
+  state.accountPasswordBusy = true
+  button.disabled = true
+  button.textContent = '修改中…'
+  try {
+    const response = await fetch('/api/account/password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    form.reset()
+    message.textContent = '密码已修改，其他已登录的浏览器需要重新登录'
+    message.dataset.error = 'false'
+  } catch (error) {
+    showError(error.message || String(error))
+  } finally {
+    state.accountPasswordBusy = false
+    if (button.isConnected) {
+      button.disabled = false
+      button.textContent = '修改密码'
+    }
+  }
+}
+
+async function reviewAccount(userId, action) {
+  if (!state.account || state.account.role !== 'admin' || state.adminReviewing) return
+  state.adminReviewing = `${userId}:${action}`
+  state.adminUsersError = ''
+  render()
+  try {
+    const response = await fetch('/api/admin/users/review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: userId, action }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.accountNotice = { text: action === 'approve' ? '已批准该账号' : '已拒绝该注册申请', error: false }
+    state.adminUsers = null
+    await loadAdminUsers(true)
+  } catch (error) {
+    state.adminUsersError = error.message || String(error)
+  } finally {
+    state.adminReviewing = ''
+    if (state.view === 'account') render()
   }
 }
 
@@ -6400,6 +6692,7 @@ sidebar.addEventListener('click', event => {
 })
 
 helpButton.addEventListener('click', showHelp)
+accountButton.addEventListener('click', openAccountView)
 
 let refreshLabelTimer = 0
 const refreshButton = document.getElementById('refresh')
@@ -6414,6 +6707,10 @@ refreshButton.addEventListener('click', async () => {
     if (state.view === 'settings') {
       await Promise.all([loadDashboard(), loadAiSettings()])
       failed = Boolean(state.aiSettingsError)
+    } else if (state.view === 'account') {
+      await loadAccount()
+      if (state.account?.role === 'admin') await loadAdminUsers(true)
+      failed = Boolean(state.accountError) || Boolean(state.adminUsersError)
     } else {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
@@ -6435,7 +6732,24 @@ refreshButton.addEventListener('click', async () => {
   }
 })
 
+content.addEventListener('submit', event => {
+  if (event.target.matches('[data-account-profile-form]')) {
+    event.preventDefault()
+    saveAccountProfile()
+    return
+  }
+  if (event.target.matches('[data-account-password-form]')) {
+    event.preventDefault()
+    changeAccountPassword(event.target)
+  }
+})
+
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-account-field]')) {
+    if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
+    state.accountForm[event.target.dataset.accountField] = event.target.value
+    return
+  }
   if (event.target.matches('[data-student-profile-search]')) {
     state.studentProfileSearch = event.target.value
     refreshStudentProfileHistoryResults()
@@ -6748,6 +7062,16 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const accountRetry = event.target.closest('[data-account-retry]')
+  if (accountRetry) {
+    loadAccount()
+    return
+  }
+  const reviewButton = event.target.closest('[data-admin-review]')
+  if (reviewButton) {
+    reviewAccount(reviewButton.dataset.adminReview, reviewButton.dataset.adminAction)
+    return
+  }
   const historyClear = event.target.closest('[data-history-clear]')
   if (historyClear) {
     const scope = historyClear.dataset.historyClear === 'paper' ? 'paper' : 'report'
@@ -7737,4 +8061,5 @@ if ('serviceWorker' in navigator && location.protocol === 'http:') {
   })
 }
 
+loadAccount()
 loadDashboard()
