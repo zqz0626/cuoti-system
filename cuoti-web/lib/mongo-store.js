@@ -5,6 +5,7 @@ import path from 'node:path'
 import { buildDashboard, readCardDetail } from './data.js'
 import { buildSimilarBody, normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
 import { normalizeTags } from './tags.js'
+import { isNonQuestionMarkdown } from './cards.js'
 
 let client = null
 let db = null
@@ -74,6 +75,11 @@ export async function initMongo() {
     } catch (error) {
       console.error(`题卡状态迁移失败：${error.message || error}`)
     }
+    try {
+      await quarantineNonQuestionCards()
+    } catch (error) {
+      console.error(`非题卡文档清理失败：${error.message || error}`)
+    }
     return true
   } catch (error) {
     state.error = error.message || String(error)
@@ -87,6 +93,7 @@ export async function syncFromFiles() {
   if (!state.ready) throw new Error(state.error || 'MongoDB 未连接')
   const dashboard = buildDashboard()
   if (!dashboard.configured) throw new Error('错题库尚未配置，无法同步到 MongoDB')
+  await quarantineNonQuestionCards()
   const root = dashboard.root
   const cards = []
   for (const student of dashboard.students || []) {
@@ -158,6 +165,51 @@ function dateMs(value) {
 
 function isSimilarCard(card) {
   return card?.type === 'similar'
+}
+
+function isNonQuestionCardDoc(card) {
+  return isNonQuestionMarkdown(card?.relPath || card?._id)
+}
+
+/**
+ * Older file sync treated 周报_*.md and 重组卷_*.md as wrong cards.
+ * Preserve them in documents and remove only those definitely non-card docs.
+ */
+async function quarantineNonQuestionCards() {
+  if (!state.ready) return 0
+  const docs = await db.collection('cards').find({}).toArray()
+  let moved = 0
+  for (const card of docs) {
+    if (isSimilarCard(card) || !isNonQuestionCardDoc(card)) continue
+    const relPath = card.relPath || String(card._id)
+    const body = String(card.body || '')
+    const heading = body.split(/\r?\n/).find(line => /^#\s+/.test(line)) || ''
+    const title = heading.replace(/^#\s+/, '').trim() || relPath.split('/').pop() || relPath
+    const isPaper = /(^|\/)重组卷_/i.test(relPath)
+    const docId = `source:${relPath}`
+    await db.collection('documents').updateOne(
+      { _id: docId },
+      {
+        $setOnInsert: {
+          _id: docId,
+          type: isPaper ? '组卷快照' : '学情周报',
+          student: card.student || '',
+          title,
+          path: relPath,
+          date: card.date || '',
+          content: body,
+          source: '从错题卡片中移出的非题卡文档',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      },
+      { upsert: true },
+    )
+    await db.collection('cards').deleteOne({ _id: card._id, type: { $ne: 'similar' } })
+    moved += 1
+  }
+  if (moved) state.cards = await db.collection('cards').estimatedDocumentCount()
+  return moved
 }
 
 function wrongCardFilter(extra = {}) {
@@ -278,7 +330,7 @@ export async function buildMongoDashboard() {
   if (!state.ready) return null
   const students = await db.collection('students').find({}).toArray()
   const cardDocs = await db.collection('cards').find({}).toArray()
-  const wrongDocs = cardDocs.filter(card => !isSimilarCard(card))
+  const wrongDocs = cardDocs.filter(card => !isSimilarCard(card) && !isNonQuestionCardDoc(card))
   const similarDocs = cardDocs.filter(isSimilarCard)
   const wrongMap = new Map(wrongDocs.map(card => [String(card._id), card]))
   const similarQuestions = similarDocs

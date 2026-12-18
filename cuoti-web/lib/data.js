@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isNonQuestionMarkdown } from './cards.js'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -276,7 +277,7 @@ function readStudentCards(root, student) {
     if (!entry.isDirectory() || !DATE_RE.test(entry.name)) continue
     const dayDir = path.join(dir, entry.name)
     for (const file of fs.readdirSync(dayDir, { withFileTypes: true })) {
-      if (!file.isFile() || !file.name.endsWith('.md')) continue
+      if (!file.isFile() || !file.name.endsWith('.md') || isNonQuestionMarkdown(file.name)) continue
       const full = path.join(dayDir, file.name)
       const text = readText(full)
       if (!text) continue
@@ -411,5 +412,4 @@ export function buildDashboard() {
     recent,
   }
 }
-
 

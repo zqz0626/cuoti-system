@@ -1781,7 +1781,7 @@ function composePageHtml() {
 async function generatePaper() {
   // The default title follows the current selection until the user edits it.
 
-  const selected = composeAll(null).filter(item => state.composeSelected.includes(item.composeId))
+  const selected = selectedComposeItems(null)
   if (!selected.length) return
   const request = ++composePreviewRequest
   state.paperLoading = true
