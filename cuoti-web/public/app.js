@@ -1573,6 +1573,7 @@ function reportHistoryListHtml(reports, total) {
       </button>
       <div class="cuoti-report-history-actions">
         <button class="cuoti-btn cuoti-history-edit-btn" type="button" data-report-edit-saved="${esc(item._id)}">修改</button>
+        <button class="cuoti-btn cuoti-history-export-btn" type="button" data-report-export-saved="${esc(item._id)}"${state.reportExporting ? ' disabled' : ''}>${state.reportExporting ? '导出中…' : '导出 PDF'}</button>
         <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(item._id)}" ${state.reportDeletePending === item._id ? 'disabled' : ''}>${state.reportDeletePending === item._id ? '删除中…' : '删除'}</button>
       </div>
     </div>`
@@ -3236,7 +3237,7 @@ function reportHistoryPageHtml() {
   if (state.savedReportsLoading && state.savedReports === null) return '<div class="cuoti-report-history-page"><div class="cuoti-loading">正在读取报告历史…</div></div>'
   const reports = filteredReportHistory()
   return `<div class="cuoti-report-history-page">
-    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告会在弹窗里查看；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。查看弹窗顶部同样提供编辑和删除。</p>
+    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告会在弹窗里查看；需要修改、导出 PDF 或删除时，点这一行的“修改”“导出 PDF”“删除”。查看弹窗只用来查看内容。</p>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
     <div class="cuoti-report-history-head"><span>共 ${allReports.length} 份报告</span></div>
     ${historyFiltersHtml('report', '搜索报告名称、学生、周期、报告内容…', reports.length, allReports.length)}
@@ -3266,7 +3267,10 @@ function loadSavedReport(id, options = {}) {
   state.reportMessage = ''
   state.reportError = ''
   render()
-  if (options.edit) {
+  if (options.export) {
+    state.reportViewerOpen = false
+    exportReportPdf()
+  } else if (options.edit) {
     state.reportViewerOpen = false
     openReportEditor()
   } else {
@@ -3371,12 +3375,13 @@ function reportResultToolbarHtml(currentReport, options = {}) {
 function reportViewerModalHtml() {
   const currentReport = state.reportResult
   if (!currentReport?.result) return ''
+  const savedReportView = Boolean(currentReport.savedReportId)
   return `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-report-viewer-modal" role="dialog" aria-modal="true" aria-label="查看报告">
     <header class="cuoti-modal-viewer-head">
-      <div><div class="cuoti-modal-kicker">SAVED REPORT</div><div class="cuoti-modal-title">查看报告</div><div class="cuoti-modal-sub">${esc(currentReport.studentName || '')} · 基于 ${currentReport.count} 道错题</div></div>
+      <div><div class="cuoti-modal-kicker">${savedReportView ? 'SAVED REPORT' : 'AI REPORT'}</div><div class="cuoti-modal-title">查看报告</div><div class="cuoti-modal-sub">${esc(currentReport.studentName || '')} · 基于 ${currentReport.count} 道错题</div></div>
       <button class="cuoti-close" type="button" data-close-report-viewer aria-label="关闭">×</button>
     </header>
-    ${reportResultToolbarHtml(currentReport, { allowDelete: true })}
+    ${savedReportView ? '' : reportResultToolbarHtml(currentReport, { allowDelete: true })}
     ${state.reportError ? `<div class="cuoti-error cuoti-report-action-message">${esc(state.reportError)}</div>` : ''}
     ${state.reportMessage ? `<div class="cuoti-report-action-success">${esc(state.reportMessage)}</div>` : ''}
     <div class="cuoti-report-viewer-body">
@@ -6717,6 +6722,8 @@ content.addEventListener('click', event => {
   if (savedReportButton) { loadSavedReport(savedReportButton.dataset.reportLoad); return }
   const savedReportEditButton = event.target.closest('[data-report-edit-saved]')
   if (savedReportEditButton) { loadSavedReport(savedReportEditButton.dataset.reportEditSaved, { edit: true }); return }
+  const savedReportExportButton = event.target.closest('[data-report-export-saved]')
+  if (savedReportExportButton) { loadSavedReport(savedReportExportButton.dataset.reportExportSaved, { export: true }); return }
   const reportDeleteButton = event.target.closest('[data-report-delete]')
   if (reportDeleteButton) { requestDeleteSavedReport(reportDeleteButton.dataset.reportDelete); return }
   const bankSortButton = event.target.closest('[data-bank-sort]')

@@ -4046,3 +4046,10 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 }
 .cuoti-ai-analysis .cuoti-profile-history-head { align-items: center; }
 .cuoti-profile-history-head .cuoti-ai-profile-btn { flex: none; padding: 7px 13px; font-size: 12px; }
+
+/* Keep history search focus on the outer field, not a second ring on the inner input */
+.cuoti-history-search:focus-within { border-color: var(--cuoti-accent); }
+.cuoti-history-search input[type="search"],
+.cuoti-history-search input[type="search"]:focus {
+  border: 0 !important; outline: 0 !important; box-shadow: none !important; background-color: transparent !important;
+}
