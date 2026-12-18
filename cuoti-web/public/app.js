@@ -2230,6 +2230,11 @@ const HELP_SEARCH_RELATIONS = [
   ['当前年级', '错题年级', '年级'],
   ['手机', '局域网', 'wi-fi', 'wifi'],
   ['帮助', '使用说明'],
+  ['分组', '学生分组', '小组', '组别', '分组筛选'],
+  ['新增学生', '新学生', '添加学生', '创建学生'],
+  ['登录', '密码', '退出', '会话', '重新登录'],
+  ['快捷键', '方向键', 'esc', '关闭弹窗', '键盘'],
+  ['窄屏', '平板', '响应式', '横屏'],
 ]
 const HELP_SEARCH_STOP_BIGRAMS = new Set(['怎么', '如何', '什么', '怎样', '哪里', '哪个', '是否', '可以', '需要', '为什么', '为什', '么是', '能否', '请问'])
 const HELP_SEARCH_STOP_WORDS = new Set(['怎么', '如何', '什么', '怎样', '哪里', '哪个', '是否', '可以', '需要', '为什么', '请问', '能否'])
@@ -2840,7 +2845,7 @@ function openAiDeleteModal(target) {
     template: '删除后，这个提示词大纲不会再出现在 AI 弹窗里；其他大纲不受影响。',
     'outline-default': '删除后，当前场景不再有默认大纲；如果还有其他大纲，会优先使用第一个。可以随时用“恢复默认大纲”找回。',
     config: '删除后，这套 API 地址、模型和密钥都会从本机配置里移除，无法恢复。',
-    'reset-prompts': '会恢复四套默认分析标准和四种场景提示词，并删除已保存的提示词大纲。自定义标准不会删除。',
+    'reset-prompts': '会恢复六套默认分析标准和六种场景提示词，并删除已保存的提示词大纲。自定义标准不会删除。',
     'clear-configs': '会清除页面保存的全部模型配置；服务器环境变量配置不受影响。',
   }[target.type] || '确定要继续吗？'
   const label = labels[target.type] || { kicker: 'CONFIRM', title: '确认操作', button: '确认' }
@@ -4140,7 +4145,7 @@ function aiSettingsPageHtml() {
   const placeholders = ['standard', 'student', 'grade', 'question', 'answer', 'correctAnswer', 'note', 'point', 'cause', 'source', 'count', 'start', 'end', 'topics', 'data', 'images']
   return `<div class="cuoti-settings cuoti-ai-page">
     <header class="cuoti-ai-head">
-    <div><p>模型连接、分析标准和提示词大纲都可以在这里透明地查看和修改。默认值会一直保留，可随时恢复。</p></div>
+    <div><p>模型连接、分析标准和提示词大纲都可以在这里透明地查看和修改。默认项只读保留；需要调整时请新增自定义标准或大纲。</p></div>
       <div class="cuoti-ai-head-actions"><span class="cuoti-ai-status" data-enabled="${config.enabled ? 'true' : 'false'}">${config.enabled ? '模型已启用' : '模型未启用'}</span></div>
     </header>
 
@@ -7721,7 +7726,7 @@ window.addEventListener('keydown', event => {
     return
   }
   if (state.confirmDialog) return
-  if (!modalRoot.childElementCount || event.target.tagName === 'SELECT' || event.target.tagName === 'INPUT') return
+  if (!modalRoot.querySelector('.cuoti-card-modal') || ['SELECT', 'INPUT', 'TEXTAREA'].includes(event.target.tagName) || event.target.isContentEditable) return
   if (event.key === 'ArrowLeft') { event.preventDefault(); navigateCard(-1) }
   if (event.key === 'ArrowRight') { event.preventDefault(); navigateCard(1) }
 })

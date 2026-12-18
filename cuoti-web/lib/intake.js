@@ -40,7 +40,7 @@ export function taxonomyData() {
       '时间不够',
     ],
     difficulty: ['易', '中', '难'],
-    statuses: ['已分析', '待分析', '拓展'],
+      statuses: ['已分析', '待分析'],
     aiEnabled: aiConfig().enabled,
   }
 }

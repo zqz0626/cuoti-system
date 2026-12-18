@@ -381,7 +381,7 @@ export function saveAiPromptTemplate(input = {}) {
   const scenario = String(input.scenario || '').trim()
   const name = String(input.name || '').trim()
   const prompt = String(input.prompt || '').trim()
-  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('只能给四种内置场景保存模板')
+  if (!DEFAULT_SCENARIOS[scenario]) throw new Error('只能给六种内置场景保存模板')
   if (!name || !prompt) throw new Error('请填写模板名称和提示词')
   current.prompts = current.prompts && typeof current.prompts === 'object' ? current.prompts : {}
   current.prompts.templates = current.prompts.templates && typeof current.prompts.templates === 'object' ? current.prompts.templates : {}

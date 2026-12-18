@@ -307,7 +307,8 @@ function readStudentCards(root, student) {
   return cards
 }
 
-export function buildDashboard() {
+export function buildDashboard(options = {}) {
+  const cardLimit = options.cardLimit === undefined ? 60 : Math.max(0, Number(options.cardLimit) || 0)
   const file = configPath()
   if (!fs.existsSync(file)) {
     return {
@@ -358,7 +359,7 @@ export function buildDashboard() {
       reviewTotal,
       topics: sortedEntries(topics, 4),
       lastDate: cards.map(c => c.date).sort().at(-1) || '',
-      cards: cards.slice().sort((a, b) => b.ts - a.ts).slice(0, 60),
+      cards: cards.slice().sort((a, b) => b.ts - a.ts).slice(0, cardLimit),
       similar,
       similarCount: similar.length,
     }
@@ -412,4 +413,3 @@ export function buildDashboard() {
     recent,
   }
 }
-

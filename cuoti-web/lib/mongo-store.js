@@ -96,7 +96,8 @@ export async function initMongo() {
 
 export async function syncFromFiles() {
   if (!state.ready) throw new Error(state.error || 'MongoDB 未连接')
-  const dashboard = buildDashboard()
+  // 同步必须使用文件题库的全量题卡；看板摘要默认每名学生只保留最近 60 张。
+  const dashboard = buildDashboard({ cardLimit: Infinity })
   if (!dashboard.configured) throw new Error('错题库尚未配置，无法同步到 MongoDB')
   await quarantineNonQuestionCards()
   const root = dashboard.root

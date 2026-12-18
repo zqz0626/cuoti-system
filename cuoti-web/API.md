@@ -98,7 +98,7 @@ content-type: application/json
 ```
 
 - 未配置 AI：`mode` 为 `local`，用本地关键词规则；
-- 配置了 `CUOTI_AI_*`：`mode` 为 `ai`。
+- 配置了 `CUOTI_AI_*` 且模型请求成功：`mode` 为 `ai`；有题面文字但 AI 请求失败时，会回退本地规则草稿并带 `aiError`（只有图片时直接报错）。
 
 ## 保存错题卡
 
@@ -132,7 +132,7 @@ content-type: application/json
 - 不传 `point`、`cause` 留空/「待分析」；
 - 不传 `status` 默认「待分析」；
 - `tags` 会写入 frontmatter，`notes` 写入「补充备注」；
-- `image` 可选，最大 8MB；题图会直接存入 Mongo；
+- `image` 可选；文件模式校验单张题图不超过 8MB（支持 png/jpeg/jpg/webp/gif），Mongo 模式直接把 Data URL 存入题卡、受整个请求 12MB 上限约束；
 - `answerImage` 可选，学生错误答案/草稿照片，也会存入 Mongo 的题卡图片里；
 - `question` 和 `image` 至少给一个：只有题图也可以直接录入，不需要先调用分析模型。
 - 只上传 `answerImage` 不能单独保存，还需要原题或题图。
@@ -157,7 +157,7 @@ GET  /api/mongo/status
 POST /api/mongo/sync
 ```
 
-`MONGODB_URI` 未配置时，状态为文件模式；配置后，题卡、学生、题图、学生文档和组卷记录都在 MongoDB。Mongo 已有题卡时，`/api/mongo/sync` 默认拒绝文件覆盖；确需重建必须加 `?force=1`。
+`MONGODB_URI` 未配置时，状态为文件模式；配置后，题卡、学生、题图、学生文档和组卷记录以 MongoDB 为主。`mongoEnabled` 只表示已配置，是否连上要看 `/api/mongo/status` 的 `ready`；即使 `ready=true`，部分接口仍会检查 `config.json` 的 `root`，并在 Mongo 读取失败时尝试回退文件。`POST /api/mongo/sync` 是覆盖式重建（会删除文件中没有的错题并重写学生），Mongo 已有题卡时默认拒绝，确需重建必须加 `?force=1`；先备份，不要对真实数据随意执行。
 
 ## 新增学生
 
@@ -173,7 +173,7 @@ content-type: application/json
 }
 ```
 
-`name` 和 `grade` 必填；`className`、`group` 可选。直接写入 Mongo，不改历史错题的年级。
+`name` 和 `grade` 必填；`className`、`group` 可选。Mongo 模式直接写入 Mongo，文件模式写入学生 Markdown；不改历史错题的年级。
 
 修改学生当前年级（不改历史错题的年级）：
 
@@ -288,7 +288,7 @@ content-type: application/json
 
 场景提示词支持占位符：`{{standard}}`、`{{student}}`、`{{grade}}`、`{{question}}`、`{{answer}}`、`{{correctAnswer}}`、`{{note}}`、`{{point}}`、`{{cause}}`、`{{source}}`、`{{count}}`、`{{start}}`、`{{end}}`、`{{topics}}`、`{{data}}`、`{{images}}`。`{{standard}}` 会被替换成选中的分析标准（类似提示词里的技能块）；如果模板没有这个占位符，分析标准会自动加在提示词最前面。
 
-保存自定义分析标准（`id` 省略表示在当前场景新建；`id` 表示修改已有自定义标准。内置默认标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`，不能修改或删除）：
+保存自定义分析标准（`id` 省略表示在当前场景新建；`id` 表示修改已有自定义标准。内置默认标准的 `id` 为 `std_intake`、`std_question`、`std_profile`、`std_report`、`std_similar`、`std_similar_analysis`，不能修改或删除）：
 
 ```http
 POST /api/settings/ai/standards
@@ -315,13 +315,13 @@ POST /api/settings/ai/scenario-default
 {"id":"std_xxx","delete":true}
 ```
 
-恢复四套内置默认标准（自定义标准保留）：
+恢复六套内置默认标准（自定义标准保留）：
 
 ```http
 POST /api/settings/ai/standards/restore-defaults
 ```
 
-保存一个自定义提示词大纲（供 AI 弹窗选择；场景只能是四种内置场景之一；带 `id` 表示修改已有自定义大纲；默认大纲的 `id` 为 `default`，不能修改）：
+保存一个自定义提示词大纲（供 AI 弹窗选择；场景只能是六种内置场景之一；带 `id` 表示修改已有自定义大纲；默认大纲的 `id` 为 `default`，不能修改）：
 
 ```http
 POST /api/settings/ai/templates
@@ -473,6 +473,8 @@ DELETE /api/reports/saved?id=<报告编号>
 
 `GET /api/reports/saved` 返回 `documents` 集合中 `type: "学习报告"` 的文档，按更新时间倒序；文档包含 `student`、`title`、`range`、`count`、`cardIds`、`period`、`data`、`createdAt`、`updatedAt`。
 
+保存（不带 `id` 新建）或更新（带 `id`）都要求 `student` 已存在且 `result` 是对象；带 `id` 时该报告必须已存在，`cardIds` 会去重。
+
 保存新报告（`id` 省略时自动创建）：
 
 ```json
@@ -533,12 +535,13 @@ DELETE /api/students/profile-analyses?id=<画像分析编号>
 }
 ```
 
-`PATCH` 可改已保存画像的内容或名称，请求体带 `id`。带 `result`（结构与 `POST` 的 `result` 相同）时更新 `result`、`summary`、`confidence` 和 `updatedAt`；若同时带 `title`，会标记 `titleCustomized: true`，否则未自定义名称的记录会按新置信度自动更新默认名称，自定义名称保持不变。只带 `title` 时只重命名并标记 `titleCustomized: true`。返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容、编号，或名称为空/编号不存在时返回错误。
+`PATCH` 可改已保存画像的内容或名称，请求体带 `id`。带 `result`（结构与 `POST` 的 `result` 相同）时整份替换 `result`，并更新 `summary`、`confidence` 和 `updatedAt`；若同时带 `title`，会标记 `titleCustomized: true`，否则未自定义名称的记录会按新置信度自动更新默认名称，自定义名称保持不变。只带 `title` 时只重命名并标记 `titleCustomized: true`。返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容、编号，或名称为空/编号不存在时返回错误。
 
 ## 其他已有接口
 
 ```text
 GET  /api/dashboard
+GET  /api/help
 GET  /api/card?path=...
 POST /api/card/review            # body: { "path": "学生/日期/题卡.md", "delta": 1 | -1 }，增减复习次数（不低于 0）
 GET  /api/papers
