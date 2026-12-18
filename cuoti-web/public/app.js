@@ -53,39 +53,12 @@ function savePageSizes() {
   } catch (_) {}
 }
 
-function savedNavCollapsed() {
-  const collapsed = { intake: true, compose: true, report: true }
-  try {
-    const raw = localStorage.getItem('cuoti-nav-collapsed-v2')
-    if (!raw) return collapsed
-    const value = JSON.parse(raw)
-    if (!value || typeof value !== 'object') return collapsed
-    return {
-      intake: typeof value.intake === 'boolean' ? value.intake : true,
-      compose: typeof value.compose === 'boolean' ? value.compose : true,
-      report: typeof value.report === 'boolean' ? value.report : true,
-    }
-  } catch (_) {
-    return collapsed
-  }
-}
-
-function saveNavCollapsed() {
-  try {
-    localStorage.setItem('cuoti-nav-collapsed-v2', JSON.stringify({
-      intake: Boolean(state.navCollapsed?.intake),
-      compose: Boolean(state.navCollapsed?.compose),
-      report: Boolean(state.navCollapsed?.report),
-    }))
-  } catch (_) {}
-}
-
 const state = {
   data: null,
   error: '',
   loading: true,
   view: 'overview',
-  navCollapsed: savedNavCollapsed(),
+  navCollapsed: { intake: true, compose: true, report: true },
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -5325,7 +5298,6 @@ sidebar.addEventListener('click', event => {
   if (navToggle) {
     const group = navToggle.dataset.navToggle
     state.navCollapsed = { ...(state.navCollapsed || {}), [group]: !state.navCollapsed?.[group] }
-    saveNavCollapsed()
     render()
     return
   }
