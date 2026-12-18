@@ -704,7 +704,7 @@ function studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount
 function studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages) {
   return `${searchMode ? `<div class="cuoti-student-index-count">${matchCount} 道匹配</div>` : ''}
     <div class="cuoti-student-index-list">
-      ${list.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的学生</div>' : list.map(student => studentIndexItem(student, !searchMode && student.name === active)).join('')}
+      ${list.length === 0 ? `<div class="cuoti-empty-mini">${state.data?.students?.length ? '没有匹配的学生' : '还没有学生，可以用上方“+ 新学生”添加。'}</div>` : list.map(student => studentIndexItem(student, !searchMode && student.name === active)).join('')}
     </div>
     ${pagerHtml('student', page, pages, state.studentPageSize, STUDENT_PAGE_SIZES, '人')}`
 }
@@ -849,7 +849,7 @@ function studentAiAnalysisHtml(student) {
 }
 
 function studentDetailHtml(student) {
-  if (!student) return '<div class="cuoti-empty-mini">当前筛选没有学生，换个筛选条件试试。</div>'
+  if (!student) return `<div class="cuoti-empty-mini">${state.data?.students?.length ? '当前筛选没有学生，换个筛选条件试试。' : '还没有学生，点上方“+ 新学生”添加第一个学生。'}</div>`
   const analyzed = Math.max(0, student.count - student.unanalyzed)
   const progress = student.count ? Math.round(analyzed / student.count * 100) : 100
   const records = student.cards || []
@@ -3357,7 +3357,7 @@ function restoreReportGeneratorState() {
 
 function reportPageHtml() {
   const student = reportStudentData()
-  if (!student) return '<div class="cuoti-empty-mini">还没有学生，先去“录入”新增学生。</div>'
+  if (!student) return '<div class="cuoti-empty-mini">还没有学生，先到“学生”页点“+ 新学生”添加。</div>'
   const key = `${student.name}|${state.reportRange}`
   if (state.reportKey !== key) {
     state.reportKey = key
@@ -6146,8 +6146,11 @@ function openNewStudentModal() {
   state.newStudentOpen = true
   state.newStudentError = ''
   const grades = state.taxonomy?.grades || ['七上', '七下', '八上', '八下', '九上', '九下']
+  const description = state.view === 'students'
+    ? '创建后会自动选中并显示这个学生。'
+    : '创建后自动选中，可以直接开始录入错题。'
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-student-create-modal"><form data-new-student-form>
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STUDENT</div><div class="cuoti-modal-title">新增学生</div><div class="cuoti-modal-sub">创建后自动选中，可以直接开始录入错题。</div></div><button class="cuoti-close" type="button" data-close-new-student aria-label="关闭">×</button></div>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">NEW STUDENT</div><div class="cuoti-modal-title">新增学生</div><div class="cuoti-modal-sub">${description}</div></div><button class="cuoti-close" type="button" data-close-new-student aria-label="关闭">×</button></div>
     <div class="cuoti-student-create-grid">
       <label class="cuoti-student-create-field cuoti-student-create-full"><span>姓名 <em>必填</em></span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="例如 王小明" autofocus></label>
       <label class="cuoti-student-create-field"><span>当前年级 <em>必填</em></span><select data-new-student-grade>${grades.map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
