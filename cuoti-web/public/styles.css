@@ -3821,3 +3821,9 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 @media (max-width: 900px) {
   .cuoti-search-detail .cuoti-search-list { flex: none; overflow: visible; padding-right: 0; }
 }
+
+/* Keep the student list scrollable after adding the stable search-results wrapper */
+#student-index-body {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+}
+#student-index-body .cuoti-student-index-list { flex: 1 1 auto; min-height: 0; overflow: auto; }
