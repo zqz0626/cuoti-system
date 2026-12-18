@@ -3809,3 +3809,15 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-history-search { flex-basis: 100%; }
   .cuoti-history-count { margin-left: 0; }
 }
+
+/* Search results: keep breathing room under the last row and scroll when many results */
+.cuoti-search-detail { padding-bottom: 20px; }
+.cuoti-search-detail .cuoti-search-summary { flex: none; }
+.cuoti-search-detail .cuoti-search-list {
+  flex: 1 1 auto; min-height: 0; overflow: auto; align-content: start;
+  padding-right: 2px; padding-bottom: 2px;
+}
+.cuoti-student-index .cuoti-pager-row { padding-bottom: 12px; }
+@media (max-width: 900px) {
+  .cuoti-search-detail .cuoti-search-list { flex: none; overflow: visible; padding-right: 0; }
+}

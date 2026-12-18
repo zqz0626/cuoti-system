@@ -793,7 +793,7 @@ function refreshStudentDetail() {
 }
 
 function searchPanelHtml(matches, query) {
-  return `<section class="cuoti-student-detail" id="student-detail">
+  return `<section class="cuoti-student-detail cuoti-search-detail" id="student-detail">
     <div class="cuoti-search-summary"><div><h2>搜索结果</h2><p>关键词「${esc(query.trim())}」 · ${matches.length} 道错题</p></div></div>
     ${matches.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的错题，换个学生名、专题或错因试试。</div>' : `<div class="cuoti-search-list">${matches.map(({ student, card }) => `<button class="cuoti-search-row" type="button" data-card="${esc(card.relPath)}">
       <span class="cuoti-avatar" data-tone="${nameTone(student.name)}">${esc(student.name.slice(0, 1))}</span>
