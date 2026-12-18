@@ -183,6 +183,8 @@ const state = {
   reportExporting: false,
   reportMessage: '',
   reportError: '',
+  reportGenerator: { student: '', range: '30', key: '', selected: [], result: null, message: '', error: '' },
+  renderedView: '',
   studentAiResults: {},
   studentProfileHistory: {},
   studentProfileSelected: {},
@@ -3318,6 +3320,38 @@ async function deleteSavedReport(id) {
   }
 }
 
+function captureReportGeneratorState() {
+  const clone = value => {
+    if (value === null || value === undefined) return value
+    try { return JSON.parse(JSON.stringify(value)) } catch { return value }
+  }
+  state.reportGenerator = {
+    student: state.reportStudent,
+    range: state.reportRange,
+    key: state.reportKey,
+    selected: Array.isArray(state.reportSelected) ? [...state.reportSelected] : [],
+    result: clone(state.reportResult),
+    message: state.reportMessage,
+    error: state.reportError,
+  }
+}
+
+function restoreReportGeneratorState() {
+  const snapshot = state.reportGenerator
+  if (!snapshot) return
+  const clone = value => {
+    if (value === null || value === undefined) return value
+    try { return JSON.parse(JSON.stringify(value)) } catch { return value }
+  }
+  state.reportStudent = snapshot.student || ''
+  state.reportRange = ['7', '14', '30', 'all'].includes(String(snapshot.range)) ? String(snapshot.range) : '30'
+  state.reportKey = snapshot.key || ''
+  state.reportSelected = Array.isArray(snapshot.selected) ? [...snapshot.selected] : []
+  state.reportResult = clone(snapshot.result)
+  state.reportMessage = snapshot.message || ''
+  state.reportError = snapshot.error || ''
+}
+
 function reportPageHtml() {
   const student = reportStudentData()
   if (!student) return '<div class="cuoti-empty-mini">还没有学生，先去“录入”新增学生。</div>'
@@ -4866,6 +4900,12 @@ function resetIntake() {
 }
 
 function render() {
+  if (state.renderedView === 'report' && state.view !== 'report') {
+    captureReportGeneratorState()
+  } else if (state.renderedView !== 'report' && state.view === 'report') {
+    restoreReportGeneratorState()
+  }
+  state.renderedView = state.view
   const data = state.data
   content.dataset.view = state.view
   const activeNavView = state.view
