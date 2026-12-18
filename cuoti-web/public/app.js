@@ -178,6 +178,10 @@ const state = {
   reportMessage: '',
   reportError: '',
   studentAiResults: {},
+  studentProfileHistory: {},
+  studentProfileSelected: {},
+  studentProfileSaveError: {},
+  studentProfileDeletePending: '',
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -657,8 +661,19 @@ function analysisBars(entries, total, limit = 6) {
 }
 
 function studentAnalysisHtml(student) {
+  const profileBox = studentProfileHistoryBox(student.name)
+  const profileItems = Array.isArray(profileBox.items) ? profileBox.items : []
+  ensureStudentProfileAnalyses(student.name)
+  const selectedProfile = studentProfileSelectedRecord(student.name, profileItems)
+  const unsavedProfile = state.studentProfileSelected?.[student.name] === '__unsaved__'
+  const memoryResult = state.studentAiResults?.[student.name] || null
+  const aiResult = unsavedProfile ? memoryResult : (selectedProfile?.result || memoryResult)
+  const profileHistory = studentProfileHistoryHtml(student, profileBox, profileItems, selectedProfile)
+  const profileCaption = aiResult ? (selectedProfile && !unsavedProfile ? `这份画像生成于 ${reportSavedTime(selectedProfile.createdAt)}` : '本次分析结果（未保存）') : ''
   const cards = student.cards || []
-  if (!cards.length) return '<div class="cuoti-profile-analysis"><div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>'
+  if (!cards.length) {
+    return `<div class="cuoti-profile-analysis">${profileHistory}${aiResult ? `<div class="cuoti-profile-result-caption">${esc(profileCaption)}</div>${aiStudentResultHtml(aiResult)}` : ''}<div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>`
+  }
   const causes = countEntries(cards, 'cause')
   const topics = countEntries(cards, 'topic')
   const difficulties = countEntries(cards, 'difficulty')
@@ -698,10 +713,10 @@ function studentAnalysisHtml(student) {
   const maxWeek = Math.max(1, ...weeks.map(week => week.count))
   const headline = `${student.name} 目前有 ${cards.length} 道错题，主要集中在「${topTopic}」，最常见错因是「${topCause}」。`
 
-  const aiResult = state.studentAiResults?.[student.name]
   return `<div class="cuoti-profile-analysis">
-    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>可选用已保存模板，也可以直接修改提示词</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
-    ${aiResult ? aiStudentResultHtml(aiResult) : ''}
+    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>选用已保存模板或直接修改提示词；每次分析都会自动保存</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
+    ${profileHistory}
+    ${aiResult ? `<div class="cuoti-profile-result-caption">${esc(profileCaption)}</div>${aiStudentResultHtml(aiResult)}` : ''}
     <div class="cuoti-analysis-hero">
       <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
       <div class="cuoti-analysis-hero-score"><b>${reviewedPct}%</b><span>复习覆盖</span></div>
@@ -4875,6 +4890,180 @@ function aiStudentResultHtml(result) {
   </section>`
 }
 
+function studentProfileRecordId(item) {
+  return String(item?._id || item?.id || '')
+}
+
+function studentProfileHistoryBox(name) {
+  return state.studentProfileHistory?.[name] || { loading: false, loaded: false, error: '', items: [] }
+}
+
+function studentProfileSelectedRecord(name, items = studentProfileHistoryBox(name).items) {
+  const list = Array.isArray(items) ? items : []
+  const selected = String(state.studentProfileSelected?.[name] || '')
+  if (selected === '__unsaved__') return null
+  if (selected) {
+    const hit = list.find(item => studentProfileRecordId(item) === selected)
+    if (hit) return hit
+  }
+  return list[0] || null
+}
+
+function isStudentProfileActive(name) {
+  return state.view === 'students' && state.studentTab === 'profile' && state.selectedStudent === name
+}
+
+function ensureStudentProfileAnalyses(name) {
+  if (!name) return
+  const box = state.studentProfileHistory?.[name]
+  if (!box?.loaded && !box?.loading) loadStudentProfileAnalyses(name)
+}
+
+async function loadStudentProfileAnalyses(name, { force = false } = {}) {
+  if (!name) return
+  const existing = studentProfileHistoryBox(name)
+  if (!force && (existing.loading || existing.loaded)) return
+  state.studentProfileHistory = {
+    ...(state.studentProfileHistory || {}),
+    [name]: { ...existing, loading: true, error: '' },
+  }
+  if (isStudentProfileActive(name)) refreshStudentDetail()
+  try {
+    const response = await fetch(`/api/students/profile-analyses?student=${encodeURIComponent(name)}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    let items = Array.isArray(body.data) ? body.data.slice() : []
+    const selected = String(state.studentProfileSelected?.[name] || '')
+    if (selected && selected !== '__unsaved__' && !items.some(item => studentProfileRecordId(item) === selected)) {
+      const local = (existing.items || []).find(item => studentProfileRecordId(item) === selected)
+      if (local) items = [local, ...items]
+    }
+    items.sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')))
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [name]: { loading: false, loaded: true, error: '', items },
+    }
+  } catch (error) {
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [name]: { loading: false, loaded: true, error: error.message || String(error), items: existing.items || [] },
+    }
+  }
+  if (isStudentProfileActive(name)) refreshStudentDetail()
+}
+
+async function saveStudentProfileAnalysis(student, result, model) {
+  const response = await fetch('/api/students/profile-analyses', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      student: student.name,
+      grade: student.grade || '',
+      result,
+      model: model || '',
+      snapshot: {
+        count: Number(student.count) || 0,
+        unanalyzed: Number(student.unanalyzed) || 0,
+        reviewTotal: Number(student.reviewTotal) || 0,
+      },
+    }),
+  })
+  if (response.status === 401) { location.href = '/login'; throw new Error('登录已过期，请重新登录') }
+  const body = await response.json()
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  return body.data
+}
+
+function selectStudentProfileAnalysis(name, id) {
+  const record = studentProfileHistoryBox(name).items.find(item => studentProfileRecordId(item) === id)
+  if (!record) return
+  state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [name]: id }
+  state.studentAiResults = { ...(state.studentAiResults || {}), [name]: record.result || null }
+  const errors = { ...(state.studentProfileSaveError || {}) }
+  delete errors[name]
+  state.studentProfileSaveError = errors
+  if (isStudentProfileActive(name)) refreshStudentDetail()
+}
+
+async function deleteStudentProfileAnalysis(name, id) {
+  if (!name || !id || state.studentProfileDeletePending) return
+  const box = studentProfileHistoryBox(name)
+  const itemsBefore = Array.isArray(box.items) ? box.items.slice() : []
+  const record = itemsBefore.find(item => studentProfileRecordId(item) === id)
+  const label = record ? reportSavedTime(record.createdAt) || '这份' : '这份'
+  if (!window.confirm(`确定删除 ${label} 的画像分析吗？删除后无法恢复。`)) return
+  const selected = String(state.studentProfileSelected?.[name] || '')
+  const displayedId = selected === '__unsaved__' ? '' : (selected || studentProfileRecordId(itemsBefore[0]))
+  state.studentProfileDeletePending = id
+  if (isStudentProfileActive(name)) refreshStudentDetail()
+  try {
+    const response = await fetch(`/api/students/profile-analyses?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const items = itemsBefore.filter(item => studentProfileRecordId(item) !== id)
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [name]: { loading: false, loaded: true, error: '', items },
+    }
+    if (displayedId === id) {
+      const next = items[0] || null
+      state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [name]: next ? studentProfileRecordId(next) : '' }
+      state.studentAiResults = { ...(state.studentAiResults || {}), [name]: next?.result || null }
+    }
+    const errors = { ...(state.studentProfileSaveError || {}) }
+    delete errors[name]
+    state.studentProfileSaveError = errors
+  } catch (error) {
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [name]: { ...box, loading: false, error: error.message || String(error), items: itemsBefore },
+    }
+  } finally {
+    state.studentProfileDeletePending = ''
+    if (isStudentProfileActive(name)) refreshStudentDetail()
+  }
+}
+
+function studentProfileHistoryHtml(student, box, items, selectedRecord) {
+  const name = student.name
+  const selectedId = studentProfileRecordId(selectedRecord)
+  const saveError = state.studentProfileSaveError?.[name] || ''
+  const initialLoading = !box?.loading && !box?.loaded && !box?.error
+  const loading = Boolean(box?.loading) || initialLoading
+  const listHtml = items.length ? `<div class="cuoti-profile-history-list">${items.map(item => {
+    const id = studentProfileRecordId(item)
+    const result = item.result || {}
+    const confidence = result.confidence || item.confidence || ''
+    const snapshot = item.snapshot || {}
+    const meta = [
+      confidence ? `置信度 ${confidence}` : '',
+      snapshot.count ? `${fmt(snapshot.count)} 道错题` : '',
+      item.model ? item.model : '',
+    ].filter(Boolean).join(' · ')
+    return `<div class="cuoti-profile-history-row" data-active="${id === selectedId ? 'true' : 'false'}">
+      <button type="button" class="cuoti-profile-history-select" data-student-profile-select="${esc(id)}" data-student-profile-name="${esc(name)}" aria-pressed="${id === selectedId ? 'true' : 'false'}">
+        <span class="cuoti-profile-history-time">${esc(reportSavedTime(item.createdAt) || '时间未知')}</span>
+        <span class="cuoti-profile-history-title">${esc(item.title || item.summary || 'AI 画像分析')}</span>
+        <span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span>
+      </button>
+      <button type="button" class="cuoti-profile-history-delete" data-student-profile-delete="${esc(id)}" data-student-profile-name="${esc(name)}" ${state.studentProfileDeletePending === id ? 'disabled' : ''}>${state.studentProfileDeletePending === id ? '删除中…' : '删除'}</button>
+    </div>`
+  }).join('')}</div>` : ''
+  const emptyHtml = !items.length && !loading && !box?.error && !saveError
+    ? '<div class="cuoti-profile-history-empty">还没有保存的 AI 画像分析。点上方“AI 分析画像”，结果会自动保存到这里。</div>'
+    : (!items.length && loading ? '<div class="cuoti-profile-history-empty">正在读取历史分析…</div>' : '')
+  return `<section class="cuoti-profile-history">
+    <div class="cuoti-profile-history-head">
+      <div><b>历史 AI 画像</b><span>${items.length ? `共 ${items.length} 份 · 点击切换查看` : '每次分析自动保存，可保留多份'}</span></div>
+    </div>
+    ${box?.error ? `<div class="cuoti-error cuoti-profile-history-error">读取历史分析失败：${esc(box.error)} <button class="cuoti-btn" type="button" data-student-profile-retry="${esc(name)}">重试</button></div>` : ''}
+    ${saveError ? `<div class="cuoti-error cuoti-profile-history-error">${esc(saveError)}</div>` : ''}
+    ${listHtml}${emptyHtml}
+  </section>`
+}
+
 async function runCardAi(run) {
   const data = state.currentCard
   if (!data) throw new Error('没有打开题卡')
@@ -4934,7 +5123,30 @@ async function runStudentProfileAi(run) {
   })
   const body = await response.json()
   if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-  state.studentAiResults = { ...(state.studentAiResults || {}), [student.name]: body.data }
+  const result = body.data
+  state.studentAiResults = { ...(state.studentAiResults || {}), [student.name]: result }
+  try {
+    const record = await saveStudentProfileAnalysis(student, result, body.model)
+    const recordId = studentProfileRecordId(record)
+    const latestBox = studentProfileHistoryBox(student.name)
+    const items = [record, ...(latestBox.items || []).filter(item => studentProfileRecordId(item) !== recordId)]
+      .sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')))
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [student.name]: { ...latestBox, loading: Boolean(latestBox.loading), loaded: Boolean(latestBox.loaded), error: '', items },
+    }
+    state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [student.name]: recordId }
+    const errors = { ...(state.studentProfileSaveError || {}) }
+    delete errors[student.name]
+    state.studentProfileSaveError = errors
+    if (!latestBox.loaded) ensureStudentProfileAnalyses(student.name)
+  } catch (error) {
+    state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [student.name]: '__unsaved__' }
+    state.studentProfileSaveError = {
+      ...(state.studentProfileSaveError || {}),
+      [student.name]: `本次画像分析已生成，但保存到历史失败：${error.message || String(error)}`,
+    }
+  }
 }
 
 async function runReportAi(run) {
@@ -5468,7 +5680,8 @@ refreshButton.addEventListener('click', async () => {
       if (state.view === 'help') await loadHelp()
       if (state.view === 'report' || state.view === 'reportHistory') await loadSavedReports(true)
       if (state.view === 'composeHistory') await loadPaperHistory()
-      failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError)) || (state.view === 'reportHistory' && Boolean(state.savedReportsError)) || (state.view === 'composeHistory' && Boolean(state.paperHistoryError))
+      if (state.view === 'students' && state.studentTab === 'profile' && state.selectedStudent) await loadStudentProfileAnalyses(state.selectedStudent, { force: true })
+      failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError)) || (state.view === 'reportHistory' && Boolean(state.savedReportsError)) || (state.view === 'composeHistory' && Boolean(state.paperHistoryError)) || (state.view === 'students' && state.studentTab === 'profile' && Boolean(state.studentProfileHistory?.[state.selectedStudent]?.error))
     }
   } catch {
     failed = true
@@ -5791,6 +6004,21 @@ content.addEventListener('click', event => {
       state.reportHistoryDateTo = ''
     }
     render()
+    return
+  }
+  const profileRetry = event.target.closest('[data-student-profile-retry]')
+  if (profileRetry) {
+    loadStudentProfileAnalyses(profileRetry.dataset.studentProfileRetry, { force: true })
+    return
+  }
+  const profileSelect = event.target.closest('[data-student-profile-select]')
+  if (profileSelect) {
+    selectStudentProfileAnalysis(profileSelect.dataset.studentProfileName, profileSelect.dataset.studentProfileSelect)
+    return
+  }
+  const profileDelete = event.target.closest('[data-student-profile-delete]')
+  if (profileDelete) {
+    deleteStudentProfileAnalysis(profileDelete.dataset.studentProfileName, profileDelete.dataset.studentProfileDelete)
     return
   }
   const gradeButton = event.target.closest('[data-edit-student-grade]')

@@ -501,6 +501,39 @@ DELETE /api/reports/saved?id=<报告编号>
 
 `DELETE /api/reports/saved?id=<报告编号>` 删除一份学习报告（只匹配 `type: "学习报告"` 的文档）。报告库需要 MongoDB，文件模式返回 409；编号不存在时返回错误。
 
+## 学生画像分析历史
+
+```http
+GET /api/students/profile-analyses?student=王小明
+POST /api/students/profile-analyses
+DELETE /api/students/profile-analyses?id=<画像分析编号>
+```
+
+`GET` 返回 `documents` 集合中该学生 `type: "学生画像分析"` 的历史记录，按 `createdAt` 倒序；每条记录包含 `student`、`grade`、`title`、`summary`、`confidence`、`model`、`snapshot`、`result`、`createdAt`、`updatedAt`。
+
+每次分析完成都 `POST` 一条新记录（没有更新接口，也不会覆盖旧记录）：
+
+```json
+{
+  "student": "王小明",
+  "grade": "七上",
+  "model": "gpt-4o",
+  "snapshot": {"count": 10, "unanalyzed": 1, "reviewTotal": 36},
+  "result": {
+    "summary": "画像摘要",
+    "confidence": "medium",
+    "evidence": [{"point": "证据", "data": "数据"}],
+    "strengths": ["优势"],
+    "weaknesses": ["需要关注"],
+    "priority": ["优先补什么"],
+    "next_actions": ["下一步动作"],
+    "unclear": ["不确定的点"]
+  }
+}
+```
+
+`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容或编号不存在时返回错误。
+
 ## 其他已有接口
 
 ```text

@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePap
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 
@@ -597,6 +597,35 @@ const server = http.createServer(async (req, res) => {
       const data = mongoEnabled() ? await mongoAddStudent(payload) : addStudent(payload)
       json(res, 200, { ok: true, data })
       return
+    }
+    if (url.pathname === '/api/students/profile-analyses') {
+      if (!mongoEnabled()) {
+        json(res, 409, { ok: false, error: '保存和查看学生画像历史需要 MongoDB' })
+        return
+      }
+      if (req.method === 'GET') {
+        const student = url.searchParams.get('student') || ''
+        if (!student) {
+          json(res, 400, { ok: false, error: '缺少学生姓名' })
+          return
+        }
+        json(res, 200, { ok: true, data: await mongoListProfileAnalyses(student) })
+        return
+      }
+      if (req.method === 'POST') {
+        const payload = await readBody(req)
+        json(res, 200, { ok: true, data: await mongoSaveProfileAnalysis(payload) })
+        return
+      }
+      if (req.method === 'DELETE') {
+        const id = url.searchParams.get('id') || ''
+        if (!id) {
+          json(res, 400, { ok: false, error: '缺少画像分析编号' })
+          return
+        }
+        json(res, 200, { ok: true, data: await mongoDeleteProfileAnalysis(id) })
+        return
+      }
     }
     if (req.method === 'PATCH' && url.pathname === '/api/student') {
       if (!mongoEnabled()) {

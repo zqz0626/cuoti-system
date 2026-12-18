@@ -789,6 +789,57 @@ export async function mongoSaveReport(payload = {}) {
   return doc
 }
 
+export async function mongoListProfileAnalyses(student) {
+  if (!state.ready) return []
+  const name = String(student || '').trim()
+  if (!name) throw new Error('缺少学生姓名')
+  return db.collection('documents').find({ type: '学生画像分析', student: name }).sort({ createdAt: -1 }).toArray()
+}
+
+export async function mongoSaveProfileAnalysis(payload = {}) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const student = String(payload.student || '').trim()
+  if (!student) throw new Error('缺少画像所属学生')
+  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
+  const result = payload.result
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('缺少画像分析内容')
+  const now = new Date().toISOString()
+  const id = `profile_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  const snapshot = payload.snapshot && typeof payload.snapshot === 'object' && !Array.isArray(payload.snapshot) ? payload.snapshot : {}
+  const summary = String(result.summary || '').trim()
+  const doc = {
+    _id: id,
+    type: '学生画像分析',
+    kind: 'student_profile_analysis',
+    student,
+    grade: String(payload.grade || snapshot.grade || '').trim(),
+    title: summary.slice(0, 120) || 'AI 画像分析',
+    summary,
+    confidence: String(result.confidence || '').trim(),
+    model: String(payload.model || '').trim(),
+    snapshot: {
+      count: Math.max(0, Number(snapshot.count) || 0),
+      unanalyzed: Math.max(0, Number(snapshot.unanalyzed) || 0),
+      reviewTotal: Math.max(0, Number(snapshot.reviewTotal) || 0),
+    },
+    result,
+    path: `${student}/画像分析/${id}`,
+    createdAt: now,
+    updatedAt: now,
+  }
+  await db.collection('documents').insertOne(doc)
+  return doc
+}
+
+export async function mongoDeleteProfileAnalysis(id) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const analysisId = String(id || '').trim()
+  if (!analysisId) throw new Error('缺少画像分析编号')
+  const result = await db.collection('documents').deleteOne({ _id: analysisId, type: '学生画像分析' })
+  if (!result.deletedCount) throw new Error('找不到这份画像分析')
+  return { id: analysisId }
+}
+
 export async function mongoSavePaper(payload) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const items = (Array.isArray(payload.items) ? payload.items : []).filter(item => item && item.id).map(item => ({
