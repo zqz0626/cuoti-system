@@ -4130,3 +4130,11 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-report-pick, .cuoti-report-preview { padding: 16px; }
   .cuoti-report-section-note { display: none; }
 }
+
+/* Report page: content first, quiet action footer */
+.cuoti-report-preview > .cuoti-report-result-toolbar {
+  margin: 8px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent;
+}
+.cuoti-report-preview > .cuoti-report-result-meta {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--cuoti-border);
+}

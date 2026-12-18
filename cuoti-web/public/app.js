@@ -3349,15 +3349,10 @@ function reportPageHtml() {
         <div class="cuoti-report-generate"><div><b>已选 ${selectedCount} 道</b><span>${selectedCount ? '将用这些错题生成报告' : '先勾选至少一道错题'}</span></div><button class="cuoti-btn cuoti-primary" type="button" data-report-generate${selectedCount ? '' : ' disabled'}>用 AI 生成报告</button></div>
       </section>
       <section class="cuoti-report-preview">
-        <header class="cuoti-report-section-head cuoti-report-preview-head">
-          <div><span class="cuoti-report-section-kicker">02 · 报告</span><h3>${currentReport ? '报告内容' : '报告预览'}</h3></div>
-          ${currentReport ? '' : '<span class="cuoti-report-section-note">生成后可编辑与保存</span>'}
-        </header>
-        ${currentReport ? reportResultToolbarHtml(currentReport) : ''}
         ${state.reportError ? `<div class="cuoti-error cuoti-report-action-message">${esc(state.reportError)}</div>` : ''}
-        ${state.reportMessage ? `<div class="cuoti-report-action-success">${esc(state.reportMessage)}</div>` : ''}
         ${currentReport ? reportResultHtml(currentReport.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon" aria-hidden="true">AI</div><h3>等待生成报告</h3><p>在左侧选好范围与错题，点击“用 AI 生成报告”。</p><div class="cuoti-report-placeholder-steps"><span><b>01</b>选范围</span><span><b>02</b>勾错题</span><span><b>03</b>生成</span></div></div>`}
-        ${currentReport ? `<div class="cuoti-report-result-meta">基于 ${currentReport.count} 道错题 · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}</div>` : ''}
+        ${currentReport ? `<div class="cuoti-report-result-meta">基于 ${currentReport.count} 道错题${(currentReport.start || currentReport.end) ? ` · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}` : ''}</div>` : ''}
+        ${currentReport ? reportResultToolbarHtml(currentReport) : ''}
       </section>
     </div>
   </div>`
@@ -3366,7 +3361,7 @@ function reportPageHtml() {
 function reportResultToolbarHtml(currentReport, options = {}) {
   const canSaveReport = Array.isArray(state.data?.similarQuestions)
   const showSave = !currentReport.savedReportId || currentReport.dirty || state.reportSaving
-  const statusText = currentReport.dirty ? '有未保存的修改' : currentReport.savedReportId ? '' : '尚未保存'
+  const statusText = currentReport.dirty ? '有未保存的修改' : currentReport.savedReportId ? '已保存' : '尚未保存'
   return `<div class="cuoti-report-result-toolbar">
     ${statusText ? `<div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${statusText}</div>` : ''}
     <div class="cuoti-report-toolbar-actions">
@@ -5812,8 +5807,7 @@ async function runReportAi(run) {
   state.reportMessage = ''
   state.reportError = ''
   state.aiRun = null
-  state.reportViewerOpen = true
-  refreshReportViewerModal()
+  state.reportViewerOpen = false
 }
 
 async function runSimilarAi(run) {
