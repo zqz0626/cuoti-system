@@ -80,6 +80,11 @@ export async function initMongo() {
     } catch (error) {
       console.error(`非题卡文档清理失败：${error.message || error}`)
     }
+    try {
+      await backfillProfileAnalysisTitles()
+    } catch (error) {
+      console.error(`画像分析默认命名迁移失败：${error.message || error}`)
+    }
     return true
   } catch (error) {
     state.error = error.message || String(error)
@@ -789,6 +794,53 @@ export async function mongoSaveReport(payload = {}) {
   return doc
 }
 
+function profileAnalysisDateLabel(value) {
+  const date = new Date(value || '')
+  if (Number.isNaN(date.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const pick = type => parts.find(part => part.type === type)?.value || ''
+  return `${pick('year')}-${pick('month')}-${pick('day')}`
+}
+
+function profileAnalysisConfidenceLabel(value) {
+  const raw = String(value || '').trim().toLowerCase()
+  return {
+    high: '高', medium: '中', low: '低',
+    高: '高', 中: '中', 低: '低',
+  }[raw] || '中'
+}
+
+function defaultProfileAnalysisTitle(student, confidence, createdAt) {
+  const date = profileAnalysisDateLabel(createdAt)
+  return [date, profileAnalysisConfidenceLabel(confidence), String(student || '').trim()].filter(Boolean).join(' · ')
+}
+
+async function backfillProfileAnalysisTitles() {
+  if (!state.ready || !db) return 0
+  const docs = await db.collection('documents').find({ type: '学生画像分析' }).toArray()
+  let updated = 0
+  for (const doc of docs) {
+    if (doc.titleCustomized) continue
+    const summary = String(doc.summary || doc.result?.summary || '').trim()
+    const oldTitle = String(doc.title || '').trim()
+    const oldDefault = summary ? summary.slice(0, 120) : 'AI 画像分析'
+    if (oldTitle && oldTitle !== oldDefault && oldTitle !== 'AI 画像分析') continue
+    const title = defaultProfileAnalysisTitle(doc.student, doc.confidence || doc.result?.confidence, doc.createdAt)
+    if (!title || title === oldTitle) continue
+    await db.collection('documents').updateOne(
+      { _id: doc._id, type: '学生画像分析' },
+      { $set: { title, titleCustomized: false } },
+    )
+    updated += 1
+  }
+  return updated
+}
+
 export async function mongoListProfileAnalyses(student) {
   if (!state.ready) return []
   const name = String(student || '').trim()
@@ -813,7 +865,8 @@ export async function mongoSaveProfileAnalysis(payload = {}) {
     kind: 'student_profile_analysis',
     student,
     grade: String(payload.grade || snapshot.grade || '').trim(),
-    title: summary.slice(0, 120) || 'AI 画像分析',
+    title: defaultProfileAnalysisTitle(student, result.confidence, now),
+    titleCustomized: false,
     summary,
     confidence: String(result.confidence || '').trim(),
     model: String(payload.model || '').trim(),
@@ -835,17 +888,25 @@ export async function mongoUpdateProfileAnalysis(payload = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const id = String(payload.id || '').trim()
   if (!id) throw new Error('缺少画像分析编号')
-  const result = payload.result
-  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('缺少画像分析内容')
   const existing = await db.collection('documents').findOne({ _id: id, type: '学生画像分析' })
   if (!existing) throw new Error('找不到这份画像分析')
-  const summary = String(result.summary || '').trim()
-  const update = {
-    title: summary.slice(0, 120) || 'AI 画像分析',
-    summary,
-    confidence: String(result.confidence || '').trim(),
-    result,
-    updatedAt: new Date().toISOString(),
+  const hasResult = payload.result !== undefined
+  const hasTitle = payload.title !== undefined
+  if (!hasResult && !hasTitle) throw new Error('缺少要修改的内容')
+  const update = { updatedAt: new Date().toISOString() }
+  if (hasResult) {
+    const result = payload.result
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('缺少画像分析内容')
+    update.result = result
+    update.summary = String(result.summary || '').trim()
+    update.confidence = String(result.confidence || '').trim()
+    if (!update.title) update.title = existing.title || defaultProfileAnalysisTitle(existing.student, update.confidence, existing.createdAt)
+  }
+  if (hasTitle) {
+    const title = Array.from(String(payload.title || '').trim()).slice(0, 120).join('').trim()
+    if (!title) throw new Error('分析名称不能为空')
+    update.title = title
+    update.titleCustomized = true
   }
   await db.collection('documents').updateOne({ _id: id, type: '学生画像分析' }, { $set: update })
   return { ...existing, ...update }
