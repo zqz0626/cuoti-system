@@ -4068,3 +4068,13 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-backdrop > .cuoti-modal { max-height: calc(100vh - 32px); border-radius: 20px; }
   .cuoti-card-shell { height: calc(100vh - 32px); max-height: calc(100vh - 32px); }
 }
+
+/* Short, readable hint above history lists */
+.cuoti-history-tip {
+  margin: 0 0 16px; padding: 9px 13px; max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 16%, var(--cuoti-border));
+  border-left: 3px solid color-mix(in srgb, var(--cuoti-accent) 62%, var(--cuoti-border));
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--cuoti-accent) 4%, var(--cuoti-surface));
+  color: var(--cuoti-muted); font-size: 12px; line-height: 1.65;
+}

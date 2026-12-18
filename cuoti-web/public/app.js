@@ -1597,7 +1597,7 @@ function composeHistoryPageHtml() {
   if (state.paperHistoryLoading) return '<div class="cuoti-compose-history-page"><div class="cuoti-loading">正在读取组卷历史…</div></div>'
   const list = filteredPaperHistory()
   return `<div class="cuoti-compose-history-page">
-    <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”会在弹窗里打开试卷；需要修改、导出 PDF 或记录本次结果时，在弹窗里点“编辑试卷”。</p>
+    <div class="cuoti-history-tip">点“查看”打开试卷；修改、导出 PDF 或记录结果，请在弹窗里点“编辑试卷”。</div>
     ${state.paperHistoryError ? `<div class="cuoti-error cuoti-history-error">${esc(state.paperHistoryError)} <button class="cuoti-btn" type="button" data-history-retry>重试</button></div>` : ''}
     <section class="cuoti-panel cuoti-history-panel">
       <div class="cuoti-history-head"><div><h2>已保存试卷</h2><span>共 ${papers.length} 份</span></div></div>
@@ -3237,7 +3237,7 @@ function reportHistoryPageHtml() {
   if (state.savedReportsLoading && state.savedReports === null) return '<div class="cuoti-report-history-page"><div class="cuoti-loading">正在读取报告历史…</div></div>'
   const reports = filteredReportHistory()
   return `<div class="cuoti-report-history-page">
-    <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告会在弹窗里查看；需要修改、导出 PDF 或删除时，点这一行的“修改”“导出 PDF”“删除”。查看弹窗只用来查看内容。</p>
+    <div class="cuoti-history-tip">查看弹窗只显示报告内容；修改、导出 PDF、删除请使用列表右侧按钮。</div>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
     <div class="cuoti-report-history-head"><span>共 ${allReports.length} 份报告</span></div>
     ${historyFiltersHtml('report', '搜索报告名称、学生、周期、报告内容…', reports.length, allReports.length)}
@@ -4328,7 +4328,7 @@ function intakeSelectedTopic() {
 function intakeAnalysisBadge() {
   if (!state.intakeAnalyzed) return ''
   if (state.intakeAnalyzed.mode === 'ai') return '<span class="cuoti-intake-badge ai">多模态 AI 分析</span>'
-  return '<span class="cuoti-intake-badge">本地规则分析</span>'
+  return '<span class="cuoti-intake-badge">规则分析</span>'
 }
 
 function intakeStepsHtml() {
