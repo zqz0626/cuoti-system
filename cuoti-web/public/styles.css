@@ -4053,3 +4053,18 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-history-search input[type="search"]:focus {
   border: 0 !important; outline: 0 !important; box-shadow: none !important; background-color: transparent !important;
 }
+
+/* Center dialogs vertically and keep breathing room above and below */
+.cuoti-backdrop {
+  align-items: center;
+  padding: 36px 18px;
+}
+.cuoti-backdrop > .cuoti-modal {
+  max-height: calc(100vh - 72px);
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .cuoti-backdrop { padding: 16px 12px; }
+  .cuoti-backdrop > .cuoti-modal { max-height: calc(100vh - 32px); border-radius: 20px; }
+  .cuoti-card-shell { height: calc(100vh - 32px); max-height: calc(100vh - 32px); }
+}
