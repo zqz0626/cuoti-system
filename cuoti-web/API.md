@@ -506,6 +506,7 @@ DELETE /api/reports/saved?id=<报告编号>
 ```http
 GET /api/students/profile-analyses?student=王小明
 POST /api/students/profile-analyses
+PATCH /api/students/profile-analyses
 DELETE /api/students/profile-analyses?id=<画像分析编号>
 ```
 
@@ -532,7 +533,7 @@ DELETE /api/students/profile-analyses?id=<画像分析编号>
 }
 ```
 
-`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容或编号不存在时返回错误。
+`PATCH` 用于编辑已保存的一份画像分析：请求体带 `id` 和修改后的 `result`（结构与 `POST` 的 `result` 相同），会更新该文档的 `result`、`summary`、`title`、`confidence` 和 `updatedAt`，返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容或编号不存在时返回错误。
 
 ## 其他已有接口
 

@@ -3882,3 +3882,67 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-confirm-backdrop { padding: 16px; align-items: flex-end; }
   .cuoti-confirm-modal { width: 100%; }
 }
+
+/* AI result preview + edit modals */
+.cuoti-profile-result-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cuoti-ai-preview-modal,
+.cuoti-profile-viewer-modal {
+  width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  display: flex; flex-direction: column; overflow: hidden; padding: 22px 24px;
+}
+.cuoti-ai-preview-body,
+.cuoti-profile-viewer-body { min-height: 0; overflow: auto; padding-right: 4px; }
+.cuoti-ai-preview-view { display: flex; flex-direction: column; gap: 13px; }
+.cuoti-ai-preview-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cuoti-ai-preview-field > span,
+.cuoti-similar-edit-field > span { color: var(--cuoti-muted); font-size: 11px; font-weight: 600; }
+.cuoti-ai-preview-value,
+.cuoti-ai-preview-text { color: var(--cuoti-text); font-size: 13px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+.cuoti-ai-preview-value { font-weight: 600; }
+.cuoti-ai-preview-field small { color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+.cuoti-ai-preview-grid,
+.cuoti-similar-edit-grid,
+.cuoti-profile-viewer-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cuoti-ai-preview-steps { margin: 0; padding-left: 20px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.8; }
+.cuoti-ai-preview-steps b { color: var(--cuoti-text); }
+.cuoti-ai-preview-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.cuoti-ai-preview-form input,
+.cuoti-ai-preview-form textarea,
+.cuoti-ai-preview-form select,
+.cuoti-similar-edit-field input,
+.cuoti-similar-edit-field textarea,
+.cuoti-similar-edit-field select,
+.cuoti-profile-viewer-edit input,
+.cuoti-profile-viewer-edit textarea,
+.cuoti-profile-viewer-edit select {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--cuoti-border); border-radius: 9px;
+  background: var(--cuoti-field-bg, var(--cuoti-surface-2)); color: var(--cuoti-text); font: inherit; font-size: 12px; line-height: 1.6; outline: none;
+}
+.cuoti-ai-preview-form textarea,
+.cuoti-similar-edit-field textarea,
+.cuoti-profile-viewer-edit textarea { resize: vertical; min-height: 56px; }
+.cuoti-ai-preview-form input:focus,
+.cuoti-ai-preview-form textarea:focus,
+.cuoti-ai-preview-form select:focus,
+.cuoti-similar-edit-field input:focus,
+.cuoti-similar-edit-field textarea:focus,
+.cuoti-similar-edit-field select:focus,
+.cuoti-profile-viewer-edit input:focus,
+.cuoti-profile-viewer-edit textarea:focus,
+.cuoti-profile-viewer-edit select:focus { border-color: var(--cuoti-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cuoti-accent) 10%, transparent); }
+.cuoti-ai-preview-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; flex: none; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--cuoti-border); }
+.cuoti-ai-preview-actions > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cuoti-ai-preview-count { color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-similar-edit-body { cursor: default; }
+.cuoti-similar-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cuoti-similar-edit-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.cuoti-similar-edit-field + .cuoti-similar-edit-field { margin-top: 2px; }
+.cuoti-similar-analysis-edit { display: grid; gap: 12px; }
+.cuoti-profile-viewer-form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.cuoti-profile-viewer-edit { display: grid; gap: 12px; min-height: 0; overflow: auto; padding-right: 4px; }
+.cuoti-profile-viewer-body .cuoti-ai-result-card { margin-bottom: 0; }
+.cuoti-profile-viewer-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; flex: none; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--cuoti-border); }
+@media (max-width: 700px) {
+  .cuoti-ai-preview-modal, .cuoti-profile-viewer-modal { padding: 18px 16px; }
+  .cuoti-ai-preview-grid, .cuoti-similar-edit-grid, .cuoti-profile-viewer-edit-grid { grid-template-columns: 1fr; }
+}

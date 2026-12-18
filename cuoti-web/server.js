@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePap
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 
@@ -615,6 +615,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') {
         const payload = await readBody(req)
         json(res, 200, { ok: true, data: await mongoSaveProfileAnalysis(payload) })
+        return
+      }
+      if (req.method === 'PATCH') {
+        const payload = await readBody(req)
+        json(res, 200, { ok: true, data: await mongoUpdateProfileAnalysis(payload) })
         return
       }
       if (req.method === 'DELETE') {

@@ -161,6 +161,8 @@ const state = {
   similarPreview: null,
   similarAnalysisPreview: null,
   cardAiCompare: null,
+  intakeAiPreview: null,
+  studentProfileViewer: null,
   confirmDialog: null,
   reportStudent: '',
   reportRange: '30',
@@ -752,9 +754,13 @@ function studentAnalysisHtml(student) {
   const aiResult = unsavedProfile ? memoryResult : (selectedProfile?.result || memoryResult)
   const profileHistory = studentProfileHistoryHtml(student, profileBox, profileItems, selectedProfile)
   const profileCaption = aiResult ? (selectedProfile && !unsavedProfile ? `这份画像生成于 ${reportSavedTime(selectedProfile.createdAt)}` : '本次分析结果（未保存）') : ''
+  const profileViewButton = selectedProfile && !unsavedProfile
+    ? `<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-profile-viewer-open="${esc(studentProfileRecordId(selectedProfile))}" data-profile-viewer-name="${esc(student.name)}">查看 / 编辑</button>`
+    : ''
+  const profileResultHeader = aiResult ? `<div class="cuoti-profile-result-caption"><span>${esc(profileCaption)}</span>${profileViewButton}</div>` : ''
   const cards = student.cards || []
   if (!cards.length) {
-    return `<div class="cuoti-profile-analysis">${profileHistory}${aiResult ? `<div class="cuoti-profile-result-caption">${esc(profileCaption)}</div>${aiStudentResultHtml(aiResult)}` : ''}<div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>`
+    return `<div class="cuoti-profile-analysis">${profileHistory}${profileResultHeader}${aiResult ? aiStudentResultHtml(aiResult) : ''}<div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>`
   }
   const causes = countEntries(cards, 'cause')
   const topics = countEntries(cards, 'topic')
@@ -798,7 +804,8 @@ function studentAnalysisHtml(student) {
   return `<div class="cuoti-profile-analysis">
     <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>选用已保存模板或直接修改提示词；每次分析都会自动保存</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
     ${profileHistory}
-    ${aiResult ? `<div class="cuoti-profile-result-caption">${esc(profileCaption)}</div>${aiStudentResultHtml(aiResult)}` : ''}
+    ${profileResultHeader}
+    ${aiResult ? aiStudentResultHtml(aiResult) : ''}
     <div class="cuoti-analysis-hero">
       <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
       <div class="cuoti-analysis-hero-score"><b>${reviewedPct}%</b><span>复习覆盖</span></div>
@@ -4508,12 +4515,8 @@ async function runSimilarIntakeAi(run) {
   if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
   const data = body.data?.analysis || {}
   if (!data.answer && !data.analysis) throw new Error('模型没有返回可用的题目分析')
-  if (data.question) state.intakeQuestion = data.question
-  if (data.answer) state.intakeCorrectAnswer = data.answer
-  if (data.analysis) state.intakeAnalysis = data.analysis
-  state.intakeSteps = []
-  state.intakeAnalyzed = { mode: 'ai', scenario: 'similar_analysis' }
-  state.intakeError = ''
+  state.aiRun = null
+  openIntakeAiPreview('similar', data, { model: body.model || '' })
 }
 
 async function runIntakeAi(run) {
@@ -4539,17 +4542,148 @@ async function runIntakeAi(run) {
   if (response.status === 401) { location.href = '/login'; return }
   const body = await response.json()
   if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-  const data = body.data
-  state.intakeAnalyzed = data
-  if (!state.intakeQuestion && data.question) state.intakeQuestion = data.question
-  state.intakeTopicId = data.topic_id || ''
-  state.intakeTopic = data.topic || ''
-  state.intakePoint = data.point || ''
-  state.intakeCause = data.cause || ''
-  state.intakeDifficulty = data.difficulty || '中'
-  state.intakeSteps = Array.isArray(data.steps) ? data.steps : []
-  if (!state.intakeCorrectAnswer) state.intakeCorrectAnswer = data.answer || ''
-  if (!state.intakeAnalysis) state.intakeAnalysis = data.analysis || ''
+  state.aiRun = null
+  openIntakeAiPreview('wrong', body.data || {}, { model: body.model || '' })
+}
+
+function openIntakeAiPreview(kind, data, meta = {}) {
+  if (!data || typeof data !== 'object') return
+  const payload = { ...data }
+  payload.question = payload.question || state.intakeQuestion || ''
+  payload.answer = payload.answer || state.intakeCorrectAnswer || ''
+  payload.analysis = payload.analysis || state.intakeAnalysis || ''
+  if (!Array.isArray(payload.steps)) payload.steps = []
+  state.intakeAiPreview = {
+    kind: kind === 'similar' ? 'similar' : 'wrong',
+    data: payload,
+    model: meta.model || '',
+    editing: false,
+    error: '',
+  }
+  renderIntakeAiPreviewModal()
+}
+
+function renderIntakeAiPreviewModal() {
+  const preview = state.intakeAiPreview
+  if (!preview) { modalRoot.innerHTML = ''; return }
+  const data = preview.data || {}
+  const similar = preview.kind === 'similar'
+  const editing = Boolean(preview.editing)
+  const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
+  const causes = Array.isArray(state.taxonomy?.causes) && state.taxonomy.causes.length ? state.taxonomy.causes : ['计算失误', '审题偏差', '概念不清', '步骤不规范', '公式定理记错', '思路不会', '分类讨论遗漏', '数形结合不足', '知识迁移不足', '时间不够']
+  const difficultyOptions = ['易', '中', '难']
+  const selectedCause = causes.includes(data.cause) ? data.cause : (data.cause ? data.cause : '概念不清')
+  const selectedDifficulty = difficultyOptions.includes(data.difficulty) ? data.difficulty : '中'
+  const stepText = Array.isArray(data.steps) && data.steps.length
+    ? `<div class="cuoti-ai-preview-field"><span>分析过程</span><ol class="cuoti-ai-preview-steps">${data.steps.map(step => `<li><b>${esc(step?.title || '步骤')}</b> ${esc(step?.detail || '')}</li>`).join('')}</ol></div>`
+    : ''
+  const viewHtml = similar
+    ? `<div class="cuoti-ai-preview-view">
+        <div class="cuoti-ai-preview-field"><span>题目</span><div class="cuoti-ai-preview-text">${esc(data.question || '—')}</div></div>
+        <div class="cuoti-ai-preview-field"><span>答案</span><div class="cuoti-ai-preview-text">${esc(data.answer || '—')}</div></div>
+        <div class="cuoti-ai-preview-field"><span>解题思路</span><div class="cuoti-ai-preview-text">${esc(data.analysis || '—')}</div></div>
+      </div>`
+    : `<div class="cuoti-ai-preview-view">
+        <div class="cuoti-ai-preview-field"><span>题目</span><div class="cuoti-ai-preview-text">${esc(data.question || '—')}</div></div>
+        <div class="cuoti-ai-preview-grid">
+          <div class="cuoti-ai-preview-field"><span>专题</span><div class="cuoti-ai-preview-value">${esc(data.topic || '未分类')}</div></div>
+          <div class="cuoti-ai-preview-field"><span>知识点</span><div class="cuoti-ai-preview-value">${esc(data.point || '—')}</div></div>
+          <div class="cuoti-ai-preview-field"><span>错因</span><div class="cuoti-ai-preview-value">${esc(data.cause || '—')}</div></div>
+          <div class="cuoti-ai-preview-field"><span>难度</span><div class="cuoti-ai-preview-value">${esc(data.difficulty || '中')}</div></div>
+        </div>
+        <div class="cuoti-ai-preview-field"><span>正确答案</span><div class="cuoti-ai-preview-text">${esc(data.answer || '—')}</div></div>
+        <div class="cuoti-ai-preview-field"><span>解题思路</span><div class="cuoti-ai-preview-text">${esc(data.analysis || '—')}</div></div>
+        ${stepText}
+      </div>`
+  const editHtml = `<form class="cuoti-ai-preview-form" data-intake-ai-preview-form>
+    <label class="cuoti-ai-preview-field"><span>题目</span><textarea name="question" rows="4">${esc(data.question || '')}</textarea></label>
+    ${similar ? `
+      <label class="cuoti-ai-preview-field"><span>答案</span><textarea name="answer" rows="3">${esc(data.answer || '')}</textarea></label>
+      <label class="cuoti-ai-preview-field"><span>解题思路</span><textarea name="analysis" rows="8">${esc(data.analysis || '')}</textarea></label>
+    ` : `
+      <div class="cuoti-ai-preview-grid">
+        <label class="cuoti-ai-preview-field"><span>专题</span><input name="topic" value="${esc(data.topic || '')}" list="cuoti-ai-preview-topics" placeholder="例如：有理数"></label>
+        <label class="cuoti-ai-preview-field"><span>知识点</span><input name="point" value="${esc(data.point || '')}" placeholder="可不填"></label>
+        <label class="cuoti-ai-preview-field"><span>错因</span><select name="cause">${causes.map(item => `<option value="${esc(item)}"${item === selectedCause ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
+        <label class="cuoti-ai-preview-field"><span>难度</span><select name="difficulty">${difficultyOptions.map(item => `<option value="${item}"${item === selectedDifficulty ? ' selected' : ''}>${item}</option>`).join('')}</select></label>
+      </div>
+      <label class="cuoti-ai-preview-field"><span>正确答案</span><textarea name="answer" rows="3">${esc(data.answer || '')}</textarea></label>
+      <label class="cuoti-ai-preview-field"><span>解题思路</span><textarea name="analysis" rows="8">${esc(data.analysis || '')}</textarea></label>
+      ${stepText ? `<div class="cuoti-ai-preview-hint">分析过程会保留原样；需要修改解题思路可直接改上面的内容，应用后会回到录入页继续编辑。</div>` : ''}
+    `}
+    <datalist id="cuoti-ai-preview-topics">${(state.taxonomy?.topics || []).map(item => `<option value="${esc(item.name)}"></option>`).join('')}</datalist>
+    ${preview.error ? `<div class="cuoti-error">${esc(preview.error)}</div>` : ''}
+    <div class="cuoti-student-create-actions">
+      <button class="cuoti-btn" type="button" data-intake-ai-cancel-edit>取消编辑</button>
+      <button class="cuoti-btn cuoti-primary" type="submit">保存修改</button>
+    </div>
+  </form>`
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-ai-preview-modal cuoti-intake-ai-result-modal" role="dialog" aria-modal="true" aria-label="${similar ? '同类型题分析结果' : '录入分析结果'}">
+    <header class="cuoti-modal-viewer-head">
+      <div><div class="cuoti-modal-kicker">${similar ? 'SIMILAR ANALYSIS' : 'AI INTAKE'}</div><div class="cuoti-modal-title">${similar ? '同类型题分析结果' : '录入分析结果'}</div><div class="cuoti-modal-sub">${editing ? '先修改需要的内容，保存后仍可继续检查；点“应用到录入”才会写入录入表单。' : '这是模型返回的结果，还没有写入录入表单；可以当场查看，也可以进入编辑状态。'}</div></div>
+      <button class="cuoti-close" type="button" data-close-intake-ai-preview aria-label="关闭">×</button>
+    </header>
+    <div class="cuoti-ai-preview-body">${editing ? editHtml : viewHtml}</div>
+    ${editing ? '' : `<footer class="cuoti-ai-preview-actions"><span class="cuoti-ai-preview-count">${preview.model ? `模型：${esc(preview.model)}` : ''}</span><div><button class="cuoti-btn" type="button" data-close-intake-ai-preview>取消</button><button class="cuoti-btn" type="button" data-intake-ai-edit>编辑</button><button class="cuoti-btn cuoti-primary" type="button" data-intake-ai-apply>应用到录入</button></div></footer>`}
+  </section></div>`
+}
+
+function closeIntakeAiPreview() {
+  state.intakeAiPreview = null
+  modalRoot.innerHTML = ''
+}
+
+function saveIntakeAiPreviewEdit(form) {
+  const preview = state.intakeAiPreview
+  if (!preview) return
+  const value = name => String(form.querySelector(`[name="${name}"]`)?.value ?? '').trim()
+  const data = { ...preview.data }
+  data.question = value('question')
+  data.answer = value('answer')
+  data.analysis = value('analysis')
+  if (preview.kind !== 'similar') {
+    const previousTopic = preview.data.topic || ''
+    data.topic = value('topic')
+    data.point = value('point')
+    data.cause = value('cause')
+    data.difficulty = value('difficulty') || '中'
+    const matched = (state.taxonomy?.topics || []).find(topic => topic.name === data.topic)
+    if (data.topic !== previousTopic) data.topic_id = matched?.id || ''
+    else if (matched) data.topic_id = matched.id
+    if (data.topic) data.title = data.topic
+  }
+  preview.data = data
+  preview.editing = false
+  preview.error = ''
+  renderIntakeAiPreviewModal()
+}
+
+function applyIntakeAiPreview() {
+  const preview = state.intakeAiPreview
+  if (!preview) return
+  const data = preview.data || {}
+  if (preview.kind === 'similar') {
+    if (data.question) state.intakeQuestion = data.question
+    if (data.answer) state.intakeCorrectAnswer = data.answer
+    if (data.analysis) state.intakeAnalysis = data.analysis
+    state.intakeSteps = []
+    state.intakeAnalyzed = { mode: 'ai', scenario: 'similar_analysis' }
+  } else {
+    if (data.question) state.intakeQuestion = data.question
+    const matched = (state.taxonomy?.topics || []).find(topic => topic.name === data.topic)
+    state.intakeTopic = data.topic || ''
+    state.intakeTopicId = matched?.id || data.topic_id || ''
+    state.intakePoint = data.point || ''
+    state.intakeCause = data.cause || ''
+    state.intakeDifficulty = data.difficulty || '中'
+    state.intakeSteps = Array.isArray(data.steps) ? data.steps : []
+    if (data.answer) state.intakeCorrectAnswer = data.answer
+    if (data.analysis) state.intakeAnalysis = data.analysis
+    state.intakeAnalyzed = data
+  }
+  state.intakeError = ''
+  closeIntakeAiPreview()
+  render()
 }
 
 async function createIntakeStudent() {
@@ -4912,18 +5046,29 @@ function buildAiCardBody(result) {
 function renderCardAiCompare() {
   const compare = state.cardAiCompare
   if (!compare) return
+  const editing = Boolean(compare.editing)
   const rows = Object.entries(compare.fields).map(([field, value]) => `<div class="cuoti-compare-row" data-compare-row="${field}">
     <div class="cuoti-compare-label">${esc(value.label)}</div>
     <div class="cuoti-compare-side cuoti-compare-current"><span>当前</span><p>${esc(value.current || '—')}</p></div>
     <div class="cuoti-compare-side cuoti-compare-ai"><span>AI 建议</span><p>${esc(value.ai || '—')}</p></div>
     <div class="cuoti-compare-final"><span>最终采用 <small>可直接改</small></span><input data-compare-value="${field}" value="${esc(value.current || value.ai || '')}"><div class="cuoti-compare-actions"><button type="button" data-compare-use="ai" data-field="${field}">用 AI</button><button type="button" data-compare-use="original" data-field="${field}">用原值</button></div></div>
   </div>`).join('')
+  const viewRows = Object.entries(compare.fields).map(([field, value]) => `<div class="cuoti-ai-preview-field" data-compare-view-row="${field}">
+    <span>${esc(value.label)}</span>
+    <div class="cuoti-ai-preview-value">AI 建议：${esc(value.ai || '—')}</div>
+    <small>当前：${esc(value.current || '—')}</small>
+  </div>`).join('')
+  const viewBody = `<div class="cuoti-ai-preview-grid">${viewRows}</div>
+    <section class="cuoti-compare-body cuoti-ai-preview-section"><h3>AI 解析补充</h3><div class="cuoti-md">${markdown(compare.body || '—')}</div></section>`
+  const editBody = `<div class="cuoti-compare-table">${rows}</div>
+    <section class="cuoti-compare-body"><h3>AI 解析补充</h3><p>改动不会覆盖原题卡；勾选追加后，会加在当前正文末尾。</p><textarea data-compare-body rows="10" spellcheck="false">${esc(compare.body || '')}</textarea><label class="cuoti-compare-append"><input type="checkbox" data-compare-append-body><span>把这段追加到题卡正文</span></label></section>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-ai-compare-modal"><form data-card-ai-compare-form>
-    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">AI DIFF</div><div class="cuoti-modal-title">AI 分析对比</div><div class="cuoti-modal-sub">逐项选择要采用的内容，像处理代码冲突一样；最终值可以再手动改。</div></div><button class="cuoti-close" type="button" data-close-ai-compare aria-label="关闭">×</button></div>
-    <div class="cuoti-compare-table">${rows}</div>
-    <section class="cuoti-compare-body"><h3>AI 解析补充</h3><p>改动不会覆盖原题卡；勾选追加后，会加在当前正文末尾。</p><textarea data-compare-body rows="10" spellcheck="false">${esc(compare.body || '')}</textarea><label class="cuoti-compare-append"><input type="checkbox" data-compare-append-body><span>把这段追加到题卡正文</span></label></section>
+    <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${editing ? 'AI DIFF' : 'AI RESULT'}</div><div class="cuoti-modal-title">${editing ? 'AI 分析对比' : 'AI 分析结果'}</div><div class="cuoti-modal-sub">${editing ? '逐项选择要采用的内容，最终值可以再手动改；应用后才会写回题卡。' : '先查看模型返回的分析结果；需要修改时点“编辑”，不会立即覆盖原题卡。'}</div></div><button class="cuoti-close" type="button" data-close-ai-compare aria-label="关闭">×</button></div>
+    ${editing ? editBody : viewBody}
     ${compare.error ? `<div class="cuoti-error">${esc(compare.error)}</div>` : ''}
-    <div class="cuoti-student-create-actions"><button class="cuoti-btn" type="button" data-close-ai-compare>取消</button><button class="cuoti-btn cuoti-primary" type="submit">应用选中修改</button></div>
+    <div class="cuoti-student-create-actions">${editing
+      ? '<button class="cuoti-btn" type="button" data-ai-compare-cancel-edit>取消编辑</button><button class="cuoti-btn cuoti-primary" type="submit">应用选中修改</button>'
+      : '<button class="cuoti-btn" type="button" data-close-ai-compare>关闭</button><button class="cuoti-btn cuoti-primary" type="button" data-ai-compare-edit>编辑</button>'}</div>
   </form></div></div>`
 }
 
@@ -4934,6 +5079,7 @@ function openCardAiCompare(result, data) {
     data,
     result,
     bodyOriginal: String(data.body || ''),
+    editing: false,
     fields: {
       topic: { label: '专题', current: meta.topic || '', ai: result.topic || '' },
       point: { label: '知识点', current: meta.point || '', ai: result.point || '' },
@@ -5093,6 +5239,7 @@ function selectStudentProfileAnalysis(name, id) {
   delete errors[name]
   state.studentProfileSaveError = errors
   if (isStudentProfileActive(name)) refreshStudentDetail()
+  openStudentProfileViewer(name, id)
 }
 
 function requestDeleteStudentProfileAnalysis(name, id) {
@@ -5142,6 +5289,135 @@ async function deleteStudentProfileAnalysis(name, id) {
   } finally {
     state.studentProfileDeletePending = ''
     if (isStudentProfileActive(name)) refreshStudentDetail()
+  }
+}
+
+function openStudentProfileViewer(name, recordId = '', options = {}) {
+  if (!name) return
+  const record = options.record || studentProfileHistoryBox(name).items.find(item => studentProfileRecordId(item) === recordId)
+  if (!record) return
+  state.studentProfileViewer = {
+    name,
+    recordId: recordId || studentProfileRecordId(record) || '',
+    record,
+    editing: false,
+    saving: false,
+    error: options.error || '',
+  }
+  renderStudentProfileViewerModal()
+}
+
+function closeStudentProfileViewer() {
+  state.studentProfileViewer = null
+  modalRoot.innerHTML = ''
+}
+
+function renderStudentProfileViewerModal() {
+  const viewer = state.studentProfileViewer
+  if (!viewer) return
+  const record = viewer.record || {}
+  const result = record.result || {}
+  const editing = Boolean(viewer.editing)
+  const time = reportSavedTime(record.createdAt) || (viewer.recordId ? '时间未知' : '尚未保存')
+  const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
+  const evidenceLines = (Array.isArray(result.evidence) ? result.evidence : []).map(item => {
+    if (item && typeof item === 'object') return `${item.point || ''}${item.data ? `｜${item.data}` : ''}`
+    return String(item || '')
+  }).join('\n')
+  const confidence = reportConfidenceKey(result.confidence)
+  const header = `<header class="cuoti-modal-viewer-head">
+    <div><div class="cuoti-modal-kicker">AI PROFILE</div><div class="cuoti-modal-title">学生画像分析</div><div class="cuoti-modal-sub">${esc(viewer.name)} · ${esc(time)}${record.model ? ` · ${esc(record.model)}` : ''}${viewer.recordId ? '' : ' · 未保存'}</div></div>
+    <button class="cuoti-close" type="button" data-close-student-profile-viewer aria-label="关闭">×</button>
+  </header>`
+  const view = `<div class="cuoti-profile-viewer-body">${aiStudentResultHtml(result)}</div>
+    <div class="cuoti-profile-viewer-toolbar"><button class="cuoti-btn" type="button" data-close-student-profile-viewer>关闭</button><button class="cuoti-btn cuoti-primary" type="button" data-student-profile-viewer-edit>编辑</button></div>`
+  const edit = `<form class="cuoti-profile-viewer-form" data-student-profile-viewer-form>
+    <div class="cuoti-profile-viewer-edit">
+      <label class="cuoti-report-edit-field"><span>画像摘要</span><textarea name="profileSummary" rows="4">${esc(result.summary || '')}</textarea></label>
+      <div class="cuoti-profile-viewer-edit-grid">
+        <label class="cuoti-report-edit-field"><span>置信度</span><select name="profileConfidence">${[['high', '高'], ['medium', '中'], ['low', '低']].map(([value, label]) => `<option value="${value}"${value === confidence ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      </div>
+      <label class="cuoti-report-edit-field"><span>证据（每行一条：要点｜数据）</span><textarea name="profileEvidence" rows="5">${esc(evidenceLines)}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>有证据的强项（每行一条）</span><textarea name="profileStrengths" rows="4">${esc(lines(result.strengths))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>需要关注（每行一条）</span><textarea name="profileWeaknesses" rows="4">${esc(lines(result.weaknesses))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>优先补什么（每行一条）</span><textarea name="profilePriority" rows="4">${esc(lines(result.priority))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>下一步动作（每行一条）</span><textarea name="profileNextActions" rows="4">${esc(lines(result.next_actions))}</textarea></label>
+      <label class="cuoti-report-edit-field"><span>不确定的点（每行一条）</span><textarea name="profileUnclear" rows="4">${esc(lines(result.unclear))}</textarea></label>
+    </div>
+    <div class="cuoti-profile-viewer-toolbar"><button class="cuoti-btn" type="button" data-student-profile-viewer-cancel-edit>取消编辑</button><button class="cuoti-btn cuoti-primary" type="submit"${viewer.saving ? ' disabled' : ''}>${viewer.saving ? '保存中…' : '保存修改'}</button></div>
+  </form>`
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-profile-viewer-modal" role="dialog" aria-modal="true" aria-label="查看学生画像分析">
+    ${header}
+    ${viewer.error ? `<div class="cuoti-error">${esc(viewer.error)}</div>` : ''}
+    ${editing ? edit : view}
+  </section></div>`
+}
+
+async function saveStudentProfileViewerEdit(form) {
+  const viewer = state.studentProfileViewer
+  if (!viewer || viewer.saving) return
+  const text = name => String(form.querySelector(`[name="${name}"]`)?.value ?? '').trim()
+  const list = name => text(name).split(/\r?\n/).map(item => item.trim()).filter(Boolean)
+  const evidence = list('profileEvidence').map(line => {
+    const match = line.match(/^([\s\S]*?)[｜|]([\s\S]*)$/)
+    return match ? { point: match[1].trim(), data: match[2].trim() } : { point: line, data: '' }
+  }).filter(item => item.point || item.data)
+  const result = {
+    ...(viewer.record.result || {}),
+    summary: text('profileSummary'),
+    confidence: form.querySelector('[name="profileConfidence"]')?.value || 'medium',
+    evidence,
+    strengths: list('profileStrengths'),
+    weaknesses: list('profileWeaknesses'),
+    priority: list('profilePriority'),
+    next_actions: list('profileNextActions'),
+    unclear: list('profileUnclear'),
+  }
+  viewer.saving = true
+  viewer.error = ''
+  renderStudentProfileViewerModal()
+  try {
+    const response = await fetch('/api/students/profile-analyses', {
+      method: viewer.recordId ? 'PATCH' : 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: viewer.recordId || undefined,
+        student: viewer.name,
+        grade: viewer.record.grade || '',
+        model: viewer.record.model || '',
+        snapshot: viewer.record.snapshot || {},
+        result,
+      }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const saved = body.data
+    const savedId = studentProfileRecordId(saved)
+    const name = viewer.name
+    const box = studentProfileHistoryBox(name)
+    const items = [saved, ...(box.items || []).filter(item => studentProfileRecordId(item) !== savedId)]
+      .sort((left, right) => String(right.createdAt || '').localeCompare(String(left.createdAt || '')))
+    state.studentProfileHistory = {
+      ...(state.studentProfileHistory || {}),
+      [name]: { loading: false, loaded: true, error: '', items },
+    }
+    state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [name]: savedId }
+    state.studentAiResults = { ...(state.studentAiResults || {}), [name]: saved.result || null }
+    const errors = { ...(state.studentProfileSaveError || {}) }
+    delete errors[name]
+    state.studentProfileSaveError = errors
+    viewer.record = saved
+    viewer.recordId = savedId
+    viewer.editing = false
+    viewer.saving = false
+    viewer.error = ''
+    if (isStudentProfileActive(name)) refreshStudentDetail()
+    renderStudentProfileViewerModal()
+  } catch (error) {
+    viewer.saving = false
+    viewer.error = error.message || String(error)
+    renderStudentProfileViewerModal()
   }
 }
 
@@ -5259,12 +5535,37 @@ async function runStudentProfileAi(run) {
     delete errors[student.name]
     state.studentProfileSaveError = errors
     if (!latestBox.loaded) ensureStudentProfileAnalyses(student.name)
+    state.aiRun = null
+    if (isStudentProfileActive(student.name)) refreshStudentDetail()
+    openStudentProfileViewer(student.name, recordId)
   } catch (error) {
     state.studentProfileSelected = { ...(state.studentProfileSelected || {}), [student.name]: '__unsaved__' }
     state.studentProfileSaveError = {
       ...(state.studentProfileSaveError || {}),
       [student.name]: `本次画像分析已生成，但保存到历史失败：${error.message || String(error)}`,
     }
+    const snapshot = {
+      count: Number(student.count) || 0,
+      unanalyzed: Number(student.unanalyzed) || 0,
+      reviewTotal: Number(student.reviewTotal) || 0,
+    }
+    const now = new Date().toISOString()
+    const fallback = {
+      _id: '',
+      student: student.name,
+      grade: student.grade || '',
+      title: String(result.summary || 'AI 画像分析').slice(0, 120),
+      summary: String(result.summary || ''),
+      confidence: String(result.confidence || ''),
+      model: body.model || '',
+      snapshot,
+      result,
+      createdAt: now,
+      updatedAt: now,
+    }
+    state.aiRun = null
+    if (isStudentProfileActive(student.name)) refreshStudentDetail()
+    openStudentProfileViewer(student.name, '', { record: fallback, error: `本次画像分析已生成，但保存到历史失败：${error.message || String(error)}` })
   }
 }
 
@@ -5315,6 +5616,9 @@ async function runReportAi(run) {
   }
   state.reportMessage = ''
   state.reportError = ''
+  state.aiRun = null
+  state.reportViewerOpen = true
+  refreshReportViewerModal()
 }
 
 async function runSimilarAi(run) {
@@ -5342,6 +5646,8 @@ async function runSimilarAi(run) {
     source: body.data?.source || {},
     model: body.data?.model || '',
     items,
+    selected: items.map((_, index) => index),
+    editing: false,
     saving: false,
     error: '',
   }
@@ -5353,19 +5659,37 @@ function renderSimilarPreviewModal() {
   if (!preview) return
   const source = preview.source || {}
   const sourceLabel = [source.student, source.topic, source.date].filter(Boolean).join(' · ')
+  const editing = Boolean(preview.editing)
+  const selected = new Set(Array.isArray(preview.selected) ? preview.selected : preview.items.map((_, index) => index))
   modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-similar-preview-modal">
     <header class="cuoti-similar-preview-head">
-      <div><div class="cuoti-modal-kicker">SIMILAR QUESTIONS</div><div class="cuoti-modal-title">AI 找到的同类型题</div><div class="cuoti-modal-sub">${esc(sourceLabel || '来自当前错题')} · 共 ${preview.items.length} 道 · 勾选后直接写入题库</div></div>
+      <div><div class="cuoti-modal-kicker">SIMILAR QUESTIONS</div><div class="cuoti-modal-title">AI 找到的同类型题</div><div class="cuoti-modal-sub">${esc(sourceLabel || '来自当前错题')} · 共 ${preview.items.length} 道 · ${editing ? '修改会保留在本次预览中，写入题库后生效' : '先查看结果；需要修改时点“编辑”，勾选后写入题库'}</div></div>
       <button class="cuoti-close" type="button" data-close-similar-preview aria-label="关闭">×</button>
     </header>
     <div class="cuoti-similar-preview-scroll">
-      <div class="cuoti-similar-preview-hint"><b>写入前可以先看一眼</b><span>结果会保存为题库里的“同类型题”，并自动关联当前错题；取消勾选的不写入。</span></div>
+      <div class="cuoti-similar-preview-hint"><b>${editing ? '正在编辑 AI 结果' : '写入前可以先看一眼'}</b><span>${editing ? '可以修改题目、答案、解析、相似点和来源；点“完成编辑”回到预览，再写入题库。' : '结果会保存为题库里的“同类型题”，并自动关联当前错题；取消勾选的不写入。'}</span></div>
       ${preview.items.map((item, index) => {
         const qImages = (item.images || []).filter(image => image.role !== 'solution')
         const sImages = (item.images || []).filter(image => image.role === 'solution')
-        return `<article class="cuoti-similar-preview-item">
-          <input type="checkbox" id="similar-pick-${index}" data-similar-preview-item value="${index}" checked>
-          <label for="similar-pick-${index}" class="cuoti-similar-preview-body">
+        const checkbox = `<input type="checkbox" id="similar-pick-${index}" data-similar-preview-item value="${index}"${selected.has(index) ? ' checked' : ''}${editing ? ' disabled' : ''}>`
+        const images = `${mediaHtml(qImages, '题目图片')}${mediaHtml(sImages, '解答图片')}`
+        const body = editing
+          ? `<div class="cuoti-similar-preview-body cuoti-similar-edit-body">
+              <div class="cuoti-similar-preview-top"><span class="cuoti-similar-preview-no">同类型题 ${index + 1}</span></div>
+              <div class="cuoti-similar-edit-grid">
+                <label class="cuoti-similar-edit-field"><span>专题</span><input data-similar-edit-field="topic" data-similar-preview-index="${index}" value="${esc(item.topic || '')}" placeholder="专题"></label>
+                <label class="cuoti-similar-edit-field"><span>知识点</span><input data-similar-edit-field="point" data-similar-preview-index="${index}" value="${esc(item.point || '')}" placeholder="知识点"></label>
+                <label class="cuoti-similar-edit-field"><span>错因</span><input data-similar-edit-field="cause" data-similar-preview-index="${index}" value="${esc(item.cause || '')}" placeholder="错因"></label>
+                <label class="cuoti-similar-edit-field"><span>难度</span><select data-similar-edit-field="difficulty" data-similar-preview-index="${index}">${['易', '中', '难'].map(value => `<option value="${value}"${(item.difficulty || '中') === value ? ' selected' : ''}>${value}</option>`).join('')}</select></label>
+              </div>
+              <label class="cuoti-similar-edit-field"><span>题目</span><textarea data-similar-edit-field="question" data-similar-preview-index="${index}" rows="5" spellcheck="false">${esc(item.question || '')}</textarea></label>
+              <label class="cuoti-similar-edit-field"><span>答案</span><textarea data-similar-edit-field="answer" data-similar-preview-index="${index}" rows="3" spellcheck="false">${esc(item.answer || '')}</textarea></label>
+              <label class="cuoti-similar-edit-field"><span>解答 / 解析</span><textarea data-similar-edit-field="analysis" data-similar-preview-index="${index}" rows="7" spellcheck="false">${esc(item.analysis || '')}</textarea></label>
+              <label class="cuoti-similar-edit-field"><span>相似点</span><textarea data-similar-edit-field="similarity" data-similar-preview-index="${index}" rows="2" spellcheck="false">${esc(item.similarity || '')}</textarea></label>
+              <label class="cuoti-similar-edit-field"><span>来源</span><input data-similar-edit-field="source" data-similar-preview-index="${index}" value="${esc(item.source || '')}" placeholder="来源"></label>
+              ${images}
+            </div>`
+          : `<label for="similar-pick-${index}" class="cuoti-similar-preview-body">
             <div class="cuoti-similar-preview-top"><span class="cuoti-similar-preview-no">同类型题 ${index + 1}</span><span class="cuoti-pill" data-kind="${difficultyKind(item.difficulty)}">${esc(item.difficulty || '难度未定')}</span></div>
             <div class="cuoti-similar-preview-meta">${esc(item.topic || '未分类')}${item.point ? ` · ${esc(item.point)}` : ''}${item.cause ? ` · ${esc(item.cause)}` : ''}</div>
             <div class="cuoti-similar-preview-block"><div class="cuoti-similar-preview-label">题目</div><div class="cuoti-md">${markdown(item.question || '（见题目图片）')}</div>${mediaHtml(qImages, '题目图片')}</div>
@@ -5374,14 +5698,14 @@ function renderSimilarPreviewModal() {
             ${mediaHtml(sImages, '解答图片')}
             ${item.similarity ? `<div class="cuoti-similar-preview-similarity"><b>相似点</b><span>${esc(item.similarity)}</span></div>` : ''}
             ${item.source ? `<div class="cuoti-similar-preview-source">来源：${esc(item.source)}</div>` : ''}
-          </label>
-        </article>`
+          </label>`
+        return `<article class="cuoti-similar-preview-item${editing ? ' is-editing' : ''}">${checkbox}${body}</article>`
       }).join('')}
       ${preview.error ? `<div class="cuoti-error">${esc(preview.error)}</div>` : ''}
     </div>
     <footer class="cuoti-similar-preview-actions">
-      <span class="cuoti-similar-preview-count">已选 <b data-similar-selected-count>${preview.items.length}</b> / ${preview.items.length} 道</span>
-      <div><button class="cuoti-btn" type="button" data-close-similar-preview>取消</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写入题库'}</button></div>
+      <span class="cuoti-similar-preview-count">已选 <b data-similar-selected-count>${selected.size}</b> / ${preview.items.length} 道</span>
+      <div><button class="cuoti-btn" type="button" data-close-similar-preview>取消</button><button class="cuoti-btn" type="button" data-similar-edit-toggle${preview.saving ? ' disabled' : ''}>${editing ? '完成编辑' : '编辑'}</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写入题库'}</button></div>
     </footer>
   </div></div>`
 }
@@ -5396,7 +5720,7 @@ function closeSimilarPreview() {
 async function saveSimilarPreview() {
   const preview = state.similarPreview
   if (!preview || preview.saving) return
-  const indexes = [...modalRoot.querySelectorAll('[data-similar-preview-item]:checked')].map(input => Number(input.value)).filter(Number.isInteger)
+  const indexes = (Array.isArray(preview.selected) ? preview.selected : []).filter(Number.isInteger).slice().sort((a, b) => a - b)
   if (!indexes.length) {
     preview.error = '至少勾选一道同类型题再写入题库'
     renderSimilarPreviewModal()
@@ -5451,6 +5775,7 @@ async function runSimilarAnalysisAi(run) {
     source: body.data?.source || {},
     model: body.data?.model || '',
     analysis,
+    editing: false,
     saving: false,
     error: '',
   }
@@ -5463,23 +5788,33 @@ function renderSimilarAnalysisPreviewModal() {
   const analysis = preview.analysis || {}
   const source = preview.source || {}
   const sourceLabel = [source.topic, source.date].filter(Boolean).join(' · ')
-  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-similar-preview-modal cuoti-similar-analysis-modal">
-    <header class="cuoti-similar-preview-head">
-      <div><div class="cuoti-modal-kicker">SIMILAR QUESTION ANALYSIS</div><div class="cuoti-modal-title">同类型题分析</div><div class="cuoti-modal-sub">${esc(sourceLabel || '当前同类型题')} · 普通题目分析，不总结错因</div></div>
-      <button class="cuoti-close" type="button" data-close-similar-analysis aria-label="关闭">×</button>
-    </header>
-    <div class="cuoti-similar-preview-scroll">
-      <article class="cuoti-similar-analysis-sheet">
+  const editing = Boolean(preview.editing)
+  const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
+  const sheet = editing
+    ? `<div class="cuoti-similar-analysis-edit">
+        <label class="cuoti-similar-edit-field"><span>题目</span><textarea data-similar-analysis-field="question" rows="4" spellcheck="false">${esc(analysis.question || '')}</textarea></label>
+        <label class="cuoti-similar-edit-field"><span>解题思路与步骤</span><textarea data-similar-analysis-field="analysis" rows="10" spellcheck="false">${esc(analysis.analysis || '')}</textarea></label>
+        <label class="cuoti-similar-edit-field"><span>最终答案</span><textarea data-similar-analysis-field="answer" rows="3" spellcheck="false">${esc(analysis.answer || '')}</textarea></label>
+        <label class="cuoti-similar-edit-field"><span>看不清或无法判断（每行一条）</span><textarea data-similar-analysis-field="unclear" rows="3" spellcheck="false">${esc(lines(analysis.unclear))}</textarea></label>
+      </div>`
+    : `<article class="cuoti-similar-analysis-sheet">
         ${analysis.question ? `<section class="cuoti-similar-analysis-block"><div class="cuoti-similar-preview-label">题目</div><div class="cuoti-md">${markdown(analysis.question)}</div></section>` : ''}
         ${analysis.analysis ? `<section class="cuoti-similar-analysis-block"><div class="cuoti-similar-preview-label">解题思路与步骤</div><div class="cuoti-md">${markdown(analysis.analysis)}</div></section>` : ''}
         ${analysis.answer ? `<section class="cuoti-similar-analysis-block cuoti-similar-analysis-answer"><div class="cuoti-similar-preview-label">最终答案</div><div class="cuoti-md">${markdown(analysis.answer)}</div></section>` : ''}
         ${(analysis.unclear || []).length ? `<section class="cuoti-similar-analysis-block cuoti-similar-analysis-unclear"><div class="cuoti-similar-preview-label">看不清或无法判断</div><div class="cuoti-md">${markdown(analysis.unclear.join('\n\n'))}</div></section>` : ''}
-      </article>
+      </article>`
+  modalRoot.innerHTML = `<div class="cuoti-backdrop"><div class="cuoti-modal cuoti-similar-preview-modal cuoti-similar-analysis-modal">
+    <header class="cuoti-similar-preview-head">
+      <div><div class="cuoti-modal-kicker">SIMILAR QUESTION ANALYSIS</div><div class="cuoti-modal-title">同类型题分析</div><div class="cuoti-modal-sub">${esc(sourceLabel || '当前同类型题')} · 普通题目分析，不总结错因${editing ? ' · 修改后点“写回题卡”才会生效' : ' · 可先查看，再点“编辑”修改'}</div></div>
+      <button class="cuoti-close" type="button" data-close-similar-analysis aria-label="关闭">×</button>
+    </header>
+    <div class="cuoti-similar-preview-scroll">
+      ${sheet}
       ${preview.error ? `<div class="cuoti-error">${esc(preview.error)}</div>` : ''}
     </div>
     <footer class="cuoti-similar-preview-actions">
       <span class="cuoti-similar-preview-count">${preview.model ? `模型：${esc(preview.model)}` : ''}</span>
-      <div><button class="cuoti-btn" type="button" data-close-similar-analysis>取消</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-analysis-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写回题卡'}</button></div>
+      <div><button class="cuoti-btn" type="button" data-close-similar-analysis>取消</button><button class="cuoti-btn" type="button" data-similar-analysis-edit-toggle${preview.saving ? ' disabled' : ''}>${editing ? '完成编辑' : '编辑'}</button><button class="cuoti-btn cuoti-primary" type="button" data-similar-analysis-save${preview.saving ? ' disabled' : ''}>${preview.saving ? '写入中…' : '写回题卡'}</button></div>
     </footer>
   </div></div>`
 }
@@ -6135,6 +6470,11 @@ content.addEventListener('click', event => {
     selectStudentProfileAnalysis(profileSelect.dataset.studentProfileName, profileSelect.dataset.studentProfileSelect)
     return
   }
+  const profileViewerOpen = event.target.closest('[data-profile-viewer-open]')
+  if (profileViewerOpen) {
+    openStudentProfileViewer(profileViewerOpen.dataset.profileViewerName, profileViewerOpen.dataset.profileViewerOpen)
+    return
+  }
   const profileDelete = event.target.closest('[data-student-profile-delete]')
   if (profileDelete) {
     requestDeleteStudentProfileAnalysis(profileDelete.dataset.studentProfileName, profileDelete.dataset.studentProfileDelete)
@@ -6562,6 +6902,43 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-close-intake-ai-preview]')) { closeIntakeAiPreview(); return }
+  if (event.target.closest('[data-intake-ai-edit]')) {
+    if (state.intakeAiPreview) {
+      state.intakeAiPreview.editing = true
+      state.intakeAiPreview.error = ''
+      renderIntakeAiPreviewModal()
+    }
+    return
+  }
+  if (event.target.closest('[data-intake-ai-cancel-edit]')) {
+    if (state.intakeAiPreview) {
+      state.intakeAiPreview.editing = false
+      state.intakeAiPreview.error = ''
+      renderIntakeAiPreviewModal()
+    }
+    return
+  }
+  if (event.target.closest('[data-intake-ai-apply]')) { applyIntakeAiPreview(); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-intake-ai-result-modal')) { closeIntakeAiPreview(); return }
+  if (event.target.closest('[data-close-student-profile-viewer]')) { closeStudentProfileViewer(); return }
+  if (event.target.closest('[data-student-profile-viewer-edit]')) {
+    if (state.studentProfileViewer) {
+      state.studentProfileViewer.editing = true
+      state.studentProfileViewer.error = ''
+      renderStudentProfileViewerModal()
+    }
+    return
+  }
+  if (event.target.closest('[data-student-profile-viewer-cancel-edit]')) {
+    if (state.studentProfileViewer) {
+      state.studentProfileViewer.editing = false
+      state.studentProfileViewer.error = ''
+      renderStudentProfileViewerModal()
+    }
+    return
+  }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-profile-viewer-modal')) { closeStudentProfileViewer(); return }
   if (event.target.closest('[data-close-report-viewer]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-report-viewer-modal'))) { closeReportViewer(); return }
   if (event.target.closest('[data-close-paper-viewer]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-paper-viewer-modal'))) { closePaperViewer(); return }
   if (event.target.closest('[data-report-edit]')) { openReportEditor(); return }
@@ -6594,9 +6971,23 @@ modalRoot.addEventListener('click', event => {
     return
   }
   if (event.target.closest('[data-close-similar-preview]')) { closeSimilarPreview(); return }
+  if (event.target.closest('[data-similar-edit-toggle]')) {
+    if (state.similarPreview && !state.similarPreview.saving) {
+      state.similarPreview.editing = !state.similarPreview.editing
+      renderSimilarPreviewModal()
+    }
+    return
+  }
   if (event.target.closest('[data-similar-save]')) { saveSimilarPreview(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-preview-modal:not(.cuoti-similar-analysis-modal)')) { closeSimilarPreview(); return }
   if (event.target.closest('[data-close-similar-analysis]')) { closeSimilarAnalysisPreview(); return }
+  if (event.target.closest('[data-similar-analysis-edit-toggle]')) {
+    if (state.similarAnalysisPreview && !state.similarAnalysisPreview.saving) {
+      state.similarAnalysisPreview.editing = !state.similarAnalysisPreview.editing
+      renderSimilarAnalysisPreviewModal()
+    }
+    return
+  }
   if (event.target.closest('[data-similar-analysis-save]')) { saveSimilarAnalysisPreview(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-similar-analysis-modal')) { closeSimilarAnalysisPreview(); return }
   if (event.target.closest('[data-close-ai-delete]')) {
@@ -6788,6 +7179,22 @@ modalRoot.addEventListener('click', event => {
     if (path) openCard(path)
     return
   }
+  if (event.target.closest('[data-ai-compare-edit]')) {
+    if (state.cardAiCompare) {
+      state.cardAiCompare.editing = true
+      state.cardAiCompare.error = ''
+      renderCardAiCompare()
+    }
+    return
+  }
+  if (event.target.closest('[data-ai-compare-cancel-edit]')) {
+    if (state.cardAiCompare) {
+      state.cardAiCompare.editing = false
+      state.cardAiCompare.error = ''
+      renderCardAiCompare()
+    }
+    return
+  }
   const compareUse = event.target.closest('[data-compare-use]')
   if (compareUse && state.cardAiCompare) {
     const field = compareUse.dataset.field
@@ -6823,6 +7230,16 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-intake-ai-preview-form]')) {
+    event.preventDefault()
+    saveIntakeAiPreviewEdit(event.target)
+    return
+  }
+  if (event.target.matches('[data-student-profile-viewer-form]')) {
+    event.preventDefault()
+    saveStudentProfileViewerEdit(event.target)
+    return
+  }
   if (event.target.matches('[data-report-edit-form]')) {
     event.preventDefault()
     saveReportEditForm(event.target)
@@ -6868,6 +7285,28 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-similar-analysis-field]')) {
+    const preview = state.similarAnalysisPreview
+    const field = event.target.dataset.similarAnalysisField
+    if (preview && field) {
+      if (!preview.analysis) preview.analysis = {}
+      preview.analysis[field] = field === 'unclear'
+        ? event.target.value.split(/\r?\n/).map(item => item.trim()).filter(Boolean)
+        : event.target.value
+    }
+    return
+  }
+  if (event.target.matches('[data-similar-edit-field][data-similar-preview-index]')) {
+    const preview = state.similarPreview
+    const index = Number(event.target.dataset.similarPreviewIndex)
+    const field = event.target.dataset.similarEditField
+    const item = preview?.items?.[index]
+    if (item && field) {
+      item[field] = event.target.value
+      if (field === 'topic') item.topicId = ''
+    }
+    return
+  }
   if (event.target.matches('[data-ai-run-standard-name]')) {
     if (state.aiRun) state.aiRun.standardEditName = event.target.value
     return
@@ -6929,7 +7368,20 @@ modalRoot.addEventListener('change', event => {
     event.target.value = normalizeTagList(event.target.value).join('，')
     return
   }
+  if (event.target.matches('[data-similar-edit-field][data-similar-preview-index]')) {
+    const preview = state.similarPreview
+    const index = Number(event.target.dataset.similarPreviewIndex)
+    const field = event.target.dataset.similarEditField
+    const item = preview?.items?.[index]
+    if (item && field) item[field] = event.target.value
+    return
+  }
   if (event.target.matches('[data-similar-preview-item]')) {
+    if (state.similarPreview) {
+      state.similarPreview.selected = [...modalRoot.querySelectorAll('[data-similar-preview-item]:checked')]
+        .map(input => Number(input.value))
+        .filter(Number.isInteger)
+    }
     const count = modalRoot.querySelectorAll('[data-similar-preview-item]:checked').length
     const label = modalRoot.querySelector('[data-similar-selected-count]')
     if (label) label.textContent = String(count)
@@ -6947,6 +7399,8 @@ window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (state.confirmDialog) closeConfirmDialog()
     else if (lightboxRoot.childElementCount) closeLightbox()
+    else if (state.intakeAiPreview) closeIntakeAiPreview()
+    else if (state.studentProfileViewer) closeStudentProfileViewer()
     else if (state.aiRun?.configMenuOpen) { state.aiRun.configMenuOpen = false; renderAiRunModal() }
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()

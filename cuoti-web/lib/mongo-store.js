@@ -831,6 +831,26 @@ export async function mongoSaveProfileAnalysis(payload = {}) {
   return doc
 }
 
+export async function mongoUpdateProfileAnalysis(payload = {}) {
+  if (!state.ready) throw new Error('MongoDB 未连接')
+  const id = String(payload.id || '').trim()
+  if (!id) throw new Error('缺少画像分析编号')
+  const result = payload.result
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('缺少画像分析内容')
+  const existing = await db.collection('documents').findOne({ _id: id, type: '学生画像分析' })
+  if (!existing) throw new Error('找不到这份画像分析')
+  const summary = String(result.summary || '').trim()
+  const update = {
+    title: summary.slice(0, 120) || 'AI 画像分析',
+    summary,
+    confidence: String(result.confidence || '').trim(),
+    result,
+    updatedAt: new Date().toISOString(),
+  }
+  await db.collection('documents').updateOne({ _id: id, type: '学生画像分析' }, { $set: update })
+  return { ...existing, ...update }
+}
+
 export async function mongoDeleteProfileAnalysis(id) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const analysisId = String(id || '').trim()
