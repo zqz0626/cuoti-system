@@ -4,6 +4,15 @@ import { fileURLToPath } from 'node:url'
 import { aiConfig, promptSettings } from './ai-config.js'
 import { buildIntakePrompt } from './analysis-prompts.js'
 import { normalizeTags } from './tags.js'
+import {
+  formatModelEmptyResponse,
+  formatModelHttpError,
+  formatModelInvalidJson,
+  formatModelInvalidResponse,
+  formatModelNetworkError,
+  formatModelPayloadError,
+  formatModelTimeoutError,
+} from './model-errors.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const TAXONOMY = JSON.parse(fs.readFileSync(path.join(HERE, 'taxonomy.json'), 'utf8'))
@@ -110,26 +119,52 @@ async function aiAnalysis(payload) {
     messageContent.push({ type: 'text', text: `【图片：${image.role === 'student_answer' ? '学生错误答案图片' : '题目图片'}】` })
     messageContent.push({ type: 'image_url', image_url: { url: image.url } })
   }
-  const response = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: built.system },
-        { role: 'user', content: messageContent },
-      ],
-      temperature: built.temperature,
-    }),
-  })
-  if (!response.ok) throw new Error(`AI HTTP ${response.status}`)
-  const body = await response.json()
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 120000)
+  let response
+  try {
+    response = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: built.system },
+          { role: 'user', content: messageContent },
+        ],
+        temperature: built.temperature,
+      }),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error(formatModelTimeoutError(120))
+    throw new Error(formatModelNetworkError(error))
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(formatModelHttpError(response.status, detail))
+  }
+  let body
+  try {
+    body = await response.json()
+  } catch {
+    throw new Error(formatModelInvalidResponse(response.status))
+  }
+  if (body?.error) throw new Error(formatModelPayloadError(body, response.status))
   const content = String(body.choices?.[0]?.message?.content || '')
+  if (!content.trim()) throw new Error(formatModelEmptyResponse())
   const jsonText = content.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim()
   const start = jsonText.indexOf('{')
   const end = jsonText.lastIndexOf('}')
-  if (start === -1 || end === -1) throw new Error('AI 没有返回 JSON')
-  const parsed = JSON.parse(jsonText.slice(start, end + 1))
+  if (start === -1 || end === -1) throw new Error(formatModelInvalidJson())
+  let parsed
+  try {
+    parsed = JSON.parse(jsonText.slice(start, end + 1))
+  } catch {
+    throw new Error(formatModelInvalidJson())
+  }
   const topic = topics.find(item => item.id === parsed.topic_id) || topics.find(item => item.name === parsed.topic)
   const rawSteps = Array.isArray(parsed.steps) ? parsed.steps : []
   const steps = rawSteps.map((step, index) => {

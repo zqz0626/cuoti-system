@@ -62,6 +62,7 @@ cuoti-web/
 │  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
 │  ├─ intake.js               分类数据、录入草稿（本地规则）、保存录入
 │  ├─ cards.js                非题卡 Markdown（周报/组卷文档）识别
+│  ├─ model-errors.js         模型请求的中文错误包装（HTTP/网络/返回格式）
 │  ├─ paper.js                文件模式组卷、结果回写、复习次数
 │  ├─ students.js             文件模式新增学生
 │  ├─ taxonomy.json           专题/知识点/错因/难度等选项
@@ -160,7 +161,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 - `testAiConfig(configId, draft)` 同时支持：
   - 已保存配置：`configId`；`apiKey` 留空可沿用已保存密钥；
   - 未保存草稿（新增配置）：传 `baseUrl`、`model`、`apiKey`；前端“测试连接”必须可用，不能因为还没有 `configId` 就禁用。
-  - 校验顺序为：API 地址+模型名 → API Key。上游报错会带状态码和截断后的上游消息。
+  - 校验顺序为：API 地址+模型名 → API Key。上游报错会转换为可读中文提示，并保留状态码或错误代码（见第 7 节模型错误包装）。
 - 模型配置由 `saveAiConfig` 管理：新增/更新后会自动成为当前配置；`activateAiConfig` 切换；`deleteAiConfig` 删除后回退。不要破坏用户已有配置。
 - 同类型题专用接口：`POST /api/similar/find`（从一道错题调用 `similar_question` 场景，返回可写入的 `items`）、`POST /api/similar/save`（校验/去重/合并 `relatedWrongIds` 后写入题库；可带可选顶层 `student`，没有 `sourcePath`/`relatedWrongIds` 时也可手动直接录入）、`POST /api/similar/analyze`（对同类型题调用 `similar_analysis` 普通题目分析，只返回题目/思路/答案，不总结错因；带 `path` 时分析已有卡，不带 `path` 时可传 `question/image/...` 草稿供录入页填充）。纯解析与规范化在 `lib/similar.js`；Mongo 持久化在 `lib/mongo-store.js` 的 `mongoSaveSimilarItems` / `migrateEmbeddedSimilars`。目前新同类型题功能仅支持 MongoDB，文件模式返回 409。
 - 学习报告：`POST /api/reports/saved` 和 `GET /api/reports/saved` 使用 `documents` 集合中 `type:'学习报告'` 的文档保存、列出报告（`mongoSaveReport` / `mongoListReports`）；前端状态在 `state.reportResult`（含 `savedReportId`、`dirty`、`cardIds`、`range`）和 `state.savedReports`。报告结果、报告历史页、编辑弹窗、PDF 导出相关函数在 `reportResultHtml()`、`reportHistoryPageHtml()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`。
@@ -275,6 +276,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 19. 宽屏布局：`intake`、AI 设置、报告生成、组卷历史和报告历史的最大宽度已放宽到 **1480px**；查看报告/查看试卷弹窗宽 **1180px**（小屏为视口减 32px），弹窗内部滚动；查看报告里的报告纸张铺满弹窗宽度，试卷纸张最大 1000px 居中。报告生成页在 `min-width: 1000px` 时左右两栏改为 `minmax(400px, 0.9fr) minmax(0, 1.1fr)`（约 9:11），空状态说明最大宽度 420px；900px 以下仍为单栏。
 20. 非题卡文档与组卷顺序：`lib/cards.js` 的 `isNonQuestionMarkdown()` 识别 `周报_*.md` / `重组卷_*.md`；`lib/data.js` 的 `readStudentCards()` 跳过它们。Mongo 的 `initMongo()` / `syncFromFiles()` 会执行 `quarantineNonQuestionCards()`，把历史上误导入 `cards` 的这些文档保存到 `documents`（`type: '学情周报' | '组卷快照'`，`content` 保留正文）后从 `cards` 删除；`buildMongoDashboard()` 也排除它们。`generatePaper()` 必须用 `selectedComposeItems(null)` 保留右侧“已选题目”的顺序，不能再从 `composeAll(null).filter(...)` 重建顺序。
 21. 历史检索与学生/题库检索布局：组卷历史、报告历史的检索筛选状态分别在 `state.paperHistoryQuery/DateFrom/DateTo` 与 `state.reportHistoryQuery/DateFrom/DateTo`；`historyFiltersHtml()` 输出 `[data-history-query]`、`[data-history-date="paper|report:from|to"]`、`[data-history-clear]`，检索字段要包含名称及关联内容（试卷：名称/学生/专题/知识点/学科题目元数据；报告：名称/学生/周期/摘要/指标/发现/建议），生成日期按本地日期比较（试卷 `date`/`createdAt`，报告 `createdAt`）。输入通过 `renderHistoryResults()` 局部刷新列表与计数，避免输入框失焦；清空筛选走内容区事件。学生和题库的 `#page-search` 现在由 `pageSearchFieldHtml()` 渲染在 `#content` 顶部（`#page-search-slot` 始终隐藏）；学生列表年级筛选使用 `.cuoti-student-grade-grid` 两列布局。
+22. 模型错误包装：所有模型 HTTP/网络/返回格式错误统一走 `lib/model-errors.js` 的 `formatModelHttpError`、`formatModelPayloadError`、`formatModelNetworkError`、`formatModelTimeoutError`、`formatModelInvalidResponse`、`formatModelEmptyResponse`、`formatModelInvalidJson`；`lib/analysis.js` 的 `runAnalysis`、`lib/ai-config.js` 的 `testAiConfig`、`lib/intake.js` 的 `aiAnalysis` 都应使用这些函数，不要再把 `模型 HTTP ...`、`AI HTTP ...`、原始 provider JSON 或 `模型没有返回 JSON` 直接抛给前端。错误信息要给出中文原因和下一步建议，保留 HTTP 状态码/错误代码；未知错误的原始信息只作短技术详情展示，并先脱敏 `sk-` / `Bearer` 等密钥片段。
 
 ## 8. 修改后的验证清单
 

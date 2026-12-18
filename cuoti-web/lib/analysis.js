@@ -1,13 +1,26 @@
 import { aiConfig, promptSettings } from './ai-config.js'
 import { buildAnalysisMessages, listScenarios as listPromptScenarios } from './analysis-prompts.js'
+import {
+  formatModelEmptyResponse,
+  formatModelHttpError,
+  formatModelInvalidJson,
+  formatModelInvalidResponse,
+  formatModelNetworkError,
+  formatModelPayloadError,
+  formatModelTimeoutError,
+} from './model-errors.js'
 
 function parseJson(text) {
   const raw = String(text || '').trim()
   const unfenced = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim()
   const start = unfenced.indexOf('{')
   const end = unfenced.lastIndexOf('}')
-  if (start === -1 || end === -1) throw new Error('模型没有返回 JSON')
-  return JSON.parse(unfenced.slice(start, end + 1))
+  if (start === -1 || end === -1) throw new Error(formatModelInvalidJson())
+  try {
+    return JSON.parse(unfenced.slice(start, end + 1))
+  } catch {
+    throw new Error(formatModelInvalidJson())
+  }
 }
 
 export function listScenarios() {
@@ -33,17 +46,24 @@ export async function runAnalysis(input = {}) {
       signal: controller.signal,
     })
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('模型分析超时')
-    throw new Error(`模型请求失败：${error.message || String(error)}`)
+    if (error.name === 'AbortError') throw new Error(formatModelTimeoutError(120))
+    throw new Error(formatModelNetworkError(error))
   } finally {
     clearTimeout(timer)
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
-    throw new Error(`模型 HTTP ${response.status}${detail ? `：${detail.slice(0, 300)}` : ''}`)
+    throw new Error(formatModelHttpError(response.status, detail))
   }
-  const body = await response.json()
+  let body
+  try {
+    body = await response.json()
+  } catch {
+    throw new Error(formatModelInvalidResponse(response.status))
+  }
+  if (body?.error) throw new Error(formatModelPayloadError(body, response.status))
   const content = String(body.choices?.[0]?.message?.content || '')
+  if (!content.trim()) throw new Error(formatModelEmptyResponse())
   const data = parseJson(content)
   return {
     ok: true,

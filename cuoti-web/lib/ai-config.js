@@ -2,6 +2,12 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DEFAULT_STANDARDS, SCENARIO_DEFAULT_STANDARDS, DEFAULT_SCENARIOS, resolvePromptSettings } from './analysis-prompts.js'
+import {
+  formatModelHttpError,
+  formatModelInvalidResponse,
+  formatModelNetworkError,
+  formatModelPayloadError,
+} from './model-errors.js'
 
 function settingsFile() {
   const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
@@ -449,32 +455,38 @@ export async function testAiConfig(configId = '', draft = {}) {
   const baseUrl = cleanBaseUrl(baseUrlRaw)
   const model = String(modelRaw).trim()
   if (!apiKey) throw new Error('请填写 API Key')
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: 'user', content: '回复 OK' }],
-      max_tokens: 8,
-      temperature: 0,
-    }),
-  })
-  if (!response.ok) {
-    let detail = ''
-    try {
-      const errorBody = await response.json()
-      detail = String(
-        errorBody?.error?.message
-        || (typeof errorBody?.error === 'string' ? errorBody.error : '')
-        || errorBody?.message
-        || '',
-      ).trim()
-    } catch {
-      detail = ''
-    }
-    throw new Error(`连接失败：HTTP ${response.status}${detail ? ` · ${detail.slice(0, 240)}` : ''}`)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 30000)
+  let response
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: '回复 OK' }],
+        max_tokens: 8,
+        temperature: 0,
+      }),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    throw new Error(formatModelNetworkError(error, { timeoutSeconds: 30 }))
+  } finally {
+    clearTimeout(timer)
   }
-  const body = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(formatModelHttpError(response.status, detail))
+  }
+  let body
+  try {
+    body = await response.json()
+  } catch {
+    throw new Error(formatModelInvalidResponse(response.status))
+  }
+  if (body?.error) throw new Error(formatModelPayloadError(body, response.status))
+  if (!Array.isArray(body?.choices)) throw new Error(formatModelInvalidResponse(response.status))
   return {
     ok: true,
     model,
