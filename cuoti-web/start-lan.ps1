@@ -1,7 +1,9 @@
-﻿param([int]$Port = 8788)
+param([int]$Port = 8788)
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $here 'start-env.ps1')
+Import-CuotiEnv (Join-Path $here '.env')
 
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node -and $env:DSH_HOME) {
@@ -17,7 +19,9 @@ $running = $false
 try {
   $response = Invoke-WebRequest -UseBasicParsing -Uri "$localUrl/api/dashboard" -TimeoutSec 2
   $running = $response.StatusCode -eq 200
-} catch {}
+} catch {
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) { $running = $true }
+}
 
 if (-not $running) {
   Start-Process -FilePath $node -ArgumentList @("$here\server.js") -WorkingDirectory $here

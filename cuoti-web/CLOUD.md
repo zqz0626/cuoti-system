@@ -66,8 +66,15 @@ cp .env.example .env
 
 ```text
 DOMAIN=你的域名
+CUOTI_USERNAME=admin
 CUOTI_PASSWORD=一个长密码
 CUOTI_SESSION_SECRET=随机字符串
+```
+
+建议把 `.env` 权限收紧，只有部署用户能读：
+
+```bash
+chmod 600 .env
 ```
 
 生成随机密钥：
@@ -143,7 +150,7 @@ Caddy 会自动申请 HTTPS 证书。
 https://你的域名
 ```
 
-会先进入登录页，输入 `CUOTI_PASSWORD`。
+会先进入登录页，输入用户名 `CUOTI_USERNAME`（默认 `admin`）和 `CUOTI_PASSWORD`。
 
 ## 5. 防火墙
 
@@ -180,6 +187,7 @@ PDF 由容器里的 Chromium 生成，不依赖 Windows Edge。
 
 ```powershell
 $env:CUOTI_PASSWORD="testpass"
+$env:CUOTI_USERNAME="admin"
 $env:CUOTI_SESSION_SECRET="test-secret"
 $env:CUOTI_WEB_PORT="8790"
 node server.js

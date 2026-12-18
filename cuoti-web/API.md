@@ -8,8 +8,10 @@
 POST /api/login
 content-type: application/json
 
-{"password":"..."}
+{"username":"admin","password":"..."}
 ```
+
+未启用密码时登录接口直接跳过；启用后用户名默认为 `admin`（`CUOTI_USERNAME`），用户名或密码错误统一返回 401。
 
 成功后服务器下发 Cookie：
 

@@ -97,9 +97,9 @@ cuoti-web/
 | `mongo.json` | `{ "uri": "mongodb://...", "db": "cuoti" }` | 没有 `MONGODB_URI` 时据此启用 Mongo |
 | `ai-settings.json` | `configs`、`activeConfigId`、`prompts` | **含明文 API Key，绝不能输出到日志、提交到 Git 或返回给前端** |
 
-相关环境变量：`CUOTI_HOME`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_PASSWORD`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
+相关环境变量：`CUOTI_HOME`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_USERNAME`、`CUOTI_PASSWORD`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
 
-> `.env` **不会**被 `node server.js` 自动读取；`.env` 用于 Docker Compose。直接运行 Node 时请用当前 shell 的环境变量。
+> 直接运行 `node server.js` 不会自动读取 `.env`；`start.ps1` / `start-lan.ps1` 会读取并注入，Docker Compose 也使用它。
 
 PDF 导出需要本机有 Edge/Chrome（可用 `CUOTI_CHROME` / `CUOTI_EDGE` 指定）；Linux 会自动添加 `--no-sandbox` 相关参数，`CUOTI_NO_SANDBOX=1` 可在其他环境手动启用；云部署请使用带 Chromium 的 `Dockerfile`。
 
@@ -166,7 +166,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.2 鉴权与安全
 
-- 设置 `CUOTI_PASSWORD` 后，除 `/api/login` 外所有 `/api/*` 都要求已签名会话 Cookie；无密码时本地开发直接可用。
+- 设置 `CUOTI_PASSWORD` 后，除 `/api/login` 外所有 `/api/*` 都要求已签名会话 Cookie；登录需 `CUOTI_USERNAME`（默认 `admin`）和密码，错误统一 401；无密码时本地开发直接可用。`start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。
 - Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC，会话有效期 7 天；未设置 `CUOTI_SESSION_SECRET` 时每次启动随机生成，重启后旧登录失效，需要重新登录。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。登录有按 IP 的频率限制。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
 - 读文件必须走根目录内路径校验（`resolveInside` / `readAsset`）；只允许题卡图片扩展名。

@@ -19,10 +19,12 @@ const PUBLIC = path.join(HERE, 'public')
 const PORT = Number(process.env.CUOTI_WEB_PORT || 8787)
 const HOST = process.env.CUOTI_WEB_HOST || '127.0.0.1'
 const PASSWORD = process.env.CUOTI_PASSWORD || ''
+const USERNAME = process.env.CUOTI_USERNAME || 'admin'
 const SESSION_SECRET = process.env.CUOTI_SESSION_SECRET || crypto.randomBytes(32).toString('hex')
 const SESSION_COOKIE = 'cuoti_session'
 const SESSION_TTL = 7 * 24 * 60 * 60
 const loginAttempts = new Map()
+if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -82,17 +84,31 @@ function setSession(req, res) {
   res.setHeader('set-cookie', `${SESSION_COOKIE}=${encodeURIComponent(sessionToken())}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL}${secure}`)
 }
 
-function clearSession(res) {
-  res.setHeader('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`)
+function clearSession(req, res) {
+  const secure = isSecureRequest(req) ? '; Secure' : ''
+  res.setHeader('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}`)
 }
 
 function loginAllowed(ip) {
   const now = Date.now()
+  if (loginAttempts.size > 1000) {
+    for (const [key, item] of loginAttempts) if (item.reset <= now) loginAttempts.delete(key)
+  }
   const item = loginAttempts.get(ip) || { count: 0, reset: now + 60_000 }
   if (item.reset <= now) { item.count = 0; item.reset = now + 60_000 }
   item.count += 1
   loginAttempts.set(ip, item)
   return item.count <= 10
+}
+
+function loginClientIp(req) {
+  const raw = String(req.socket.remoteAddress || 'unknown')
+  const direct = raw.startsWith('::ffff:') ? raw.slice(7) : raw
+  const trustedPeer = direct === '::1' || direct === '127.0.0.1' || direct.startsWith('::ffff:127.') ||
+    direct.startsWith('10.') || direct.startsWith('192.168.') || /^172\.(1[6-9]|2\d|3[01])\./.test(direct)
+  if (!trustedPeer) return direct
+  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(value => value.trim()).filter(Boolean)
+  return chain.length ? chain[chain.length - 1] : direct
 }
 
 function readBody(req) {
@@ -219,7 +235,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || HOST}`)
   try {
     if (url.pathname === '/logout') {
-      clearSession(res)
+      clearSession(req, res)
       res.writeHead(302, { location: PASSWORD ? '/login' : '/' })
       res.end()
       return
@@ -234,16 +250,19 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (PASSWORD && req.method === 'POST' && url.pathname === '/api/login') {
-      const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown'
+      const ip = loginClientIp(req)
       if (!loginAllowed(String(ip))) {
         json(res, 429, { ok: false, error: '尝试次数太多，请稍后再试' })
         return
       }
       const payload = await readBody(req)
-      if (!payload.password || !safeEqualText(payload.password, PASSWORD)) {
-        json(res, 401, { ok: false, error: '密码不正确' })
+      const usernameOk = safeEqualText(payload.username || '', USERNAME)
+      const passwordOk = safeEqualText(payload.password || '', PASSWORD)
+      if (!usernameOk || !passwordOk) {
+        json(res, 401, { ok: false, error: '用户名或密码不正确' })
         return
       }
+      loginAttempts.delete(String(ip))
       setSession(req, res)
       json(res, 200, { ok: true })
       return
@@ -262,7 +281,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (url.pathname === '/api/logout') {
-      clearSession(res)
+      clearSession(req, res)
       json(res, 200, { ok: true })
       return
     }

@@ -8,6 +8,7 @@ services:
         condition: service_healthy
     environment:
       CUOTI_PASSWORD: ${CUOTI_PASSWORD:?请在 .env 设置 CUOTI_PASSWORD}
+      CUOTI_USERNAME: ${CUOTI_USERNAME:-admin}
       CUOTI_SESSION_SECRET: ${CUOTI_SESSION_SECRET:?请在 .env 设置 CUOTI_SESSION_SECRET}
       CUOTI_SECURE_COOKIE: "1"
       CUOTI_WEB_HOST: 0.0.0.0
