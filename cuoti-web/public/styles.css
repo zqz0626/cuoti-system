@@ -4138,3 +4138,8 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-report-preview > .cuoti-report-result-meta {
   margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--cuoti-border);
 }
+
+/* Add-student action on the student page */
+.cuoti-student-index-top { display: flex; align-items: center; gap: 6px; }
+.cuoti-student-index-top .cuoti-student-list-search { flex: 1; width: auto; min-width: 0; }
+.cuoti-student-index-top .cuoti-student-add { flex: none; height: 34px; padding: 0 10px; font-size: 11px; white-space: nowrap; }

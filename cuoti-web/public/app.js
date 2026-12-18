@@ -712,7 +712,10 @@ function studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages)
 function studentIndexHtml(list, active, searchMode, matchCount, page, pages, visibleCount) {
   return `<aside class="cuoti-student-index">
     <div class="cuoti-student-index-toolbar">
-      <div class="cuoti-student-list-search">${pageSearchFieldHtml('搜索学生、专题或错因…')}</div>
+      <div class="cuoti-student-index-top">
+        <div class="cuoti-student-list-search">${pageSearchFieldHtml('搜索学生、专题或错因…')}</div>
+        <button class="cuoti-btn cuoti-student-add" type="button" data-new-student>+ 新学生</button>
+      </div>
       <div id="student-index-toolbar-extra" class="cuoti-student-index-toolbar-extra">${studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount)}</div>
     </div>
     <div id="student-index-body">${studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages)}</div>
@@ -4776,6 +4779,16 @@ async function createIntakeStudent() {
     state.intakeTopic = ''
     state.intakePoint = ''
     await loadDashboard()
+    if (state.view === 'students') {
+      state.studentFilter = 'all'
+      state.query = ''
+      state.studentTab = 'records'
+      state.studentRecordPage = 1
+      state.selectedStudent = student.name
+      const index = visibleStudents().findIndex(item => item.name === student.name)
+      state.studentPage = index >= 0 ? Math.floor(index / state.studentPageSize) + 1 : 1
+      render()
+    }
   } catch (error) {
     state.newStudentError = error.message || String(error)
     setNewStudentError(state.newStudentError)
