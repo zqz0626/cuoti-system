@@ -64,6 +64,7 @@ const state = {
   statusPending: '',
   query: '',
   studentFilter: 'all',
+  studentGroupFilter: 'all',
   studentPage: 1,
   studentPageSize: initialPageSizes.student,
   studentRecordPage: 1,
@@ -625,11 +626,42 @@ function studentFilters() {
   ]
 }
 
+function studentGroupFilters() {
+  const students = state.data?.students || []
+  const groups = new Map()
+  let ungrouped = 0
+  for (const student of students) {
+    const group = String(student.group || '').trim()
+    if (!group) {
+      ungrouped += 1
+      continue
+    }
+    groups.set(group, (groups.get(group) || 0) + 1)
+  }
+  const namedGroups = [...groups.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'))
+    .map(([group, count]) => ({ id: group, label: group, count }))
+  return [
+    { id: 'all', label: '全部分组', count: students.length },
+    ...namedGroups,
+    ...(ungrouped ? [{ id: '__none__', label: '未分组', count: ungrouped }] : []),
+  ]
+}
+
 function visibleStudents() {
   let list = state.data.students.slice()
+  const groupOptions = studentGroupFilters()
+  if (state.studentGroupFilter !== 'all' && !groupOptions.some(item => item.id === state.studentGroupFilter)) {
+    state.studentGroupFilter = 'all'
+  }
   if (state.studentFilter.startsWith('grade:')) {
     const grade = state.studentFilter.slice('grade:'.length)
     list = list.filter(student => gradeGroup(student.grade) === grade)
+  }
+  if (state.studentGroupFilter === '__none__') {
+    list = list.filter(student => !String(student.group || '').trim())
+  } else if (state.studentGroupFilter !== 'all') {
+    list = list.filter(student => String(student.group || '').trim() === state.studentGroupFilter)
   }
   list.sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name, 'zh-CN'))
   return list
@@ -697,8 +729,11 @@ function pageSearchFieldHtml(placeholder) {
 function studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount) {
   if (searchMode) return `<div class="cuoti-student-search-mode"><b>搜索结果</b><span>${matchCount} 道</span></div>`
   const filters = studentFilters()
+  const groupFilters = studentGroupFilters()
+  const showGroupFilter = groupFilters.some(item => item.id !== 'all' && item.id !== '__none__')
   return `<div class="cuoti-student-filter-label"><span>年级</span><span>${list.length} / ${visibleCount} 人</span></div>
-    <div class="cuoti-filter-chips cuoti-student-grade-grid">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>`
+    <div class="cuoti-filter-chips cuoti-student-grade-grid">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
+    ${showGroupFilter ? `<label class="cuoti-student-group-filter"><span>分组</span><select data-student-group-filter aria-label="按分组筛选学生">${groupFilters.map(item => `<option value="${esc(item.id)}"${state.studentGroupFilter === item.id ? ' selected' : ''}>${esc(item.label)}（${item.count}）</option>`).join('')}</select></label>` : ''}`
 }
 
 function studentIndexBodyHtml(list, active, searchMode, matchCount, page, pages) {
@@ -713,7 +748,7 @@ function studentIndexHtml(list, active, searchMode, matchCount, page, pages, vis
   return `<aside class="cuoti-student-index">
     <div class="cuoti-student-index-toolbar">
       <div class="cuoti-student-index-top">
-        <div class="cuoti-student-list-search">${pageSearchFieldHtml('搜索学生、专题或错因…')}</div>
+        <div class="cuoti-student-list-search">${pageSearchFieldHtml('搜索姓名 / 分组 / 专题…')}</div>
         <button class="cuoti-btn cuoti-student-add" type="button" data-new-student>+ 新学生</button>
       </div>
       <div id="student-index-toolbar-extra" class="cuoti-student-index-toolbar-extra">${studentIndexToolbarExtraHtml(searchMode, list, matchCount, visibleCount)}</div>
@@ -4781,6 +4816,7 @@ async function createIntakeStudent() {
     await loadDashboard()
     if (state.view === 'students') {
       state.studentFilter = 'all'
+      state.studentGroupFilter = 'all'
       state.query = ''
       state.studentTab = 'records'
       state.studentRecordPage = 1
@@ -6549,6 +6585,13 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-student-group-filter]')) {
+    state.studentGroupFilter = event.target.value || 'all'
+    state.studentPage = 1
+    state.studentRecordPage = 1
+    render()
+    return
+  }
   if (event.target.matches('[data-student-profile-sort]')) {
     updateStudentProfileSort(event.target.dataset.studentProfileSort, event.target.value)
     refreshStudentProfileHistoryResults()
