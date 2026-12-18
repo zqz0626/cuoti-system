@@ -745,22 +745,9 @@ function analysisBars(entries, total, limit = 6) {
 }
 
 function studentAnalysisHtml(student) {
-  const profileBox = studentProfileHistoryBox(student.name)
-  const profileItems = Array.isArray(profileBox.items) ? profileBox.items : []
-  ensureStudentProfileAnalyses(student.name)
-  const selectedProfile = studentProfileSelectedRecord(student.name, profileItems)
-  const unsavedProfile = state.studentProfileSelected?.[student.name] === '__unsaved__'
-  const memoryResult = state.studentAiResults?.[student.name] || null
-  const aiResult = unsavedProfile ? memoryResult : (selectedProfile?.result || memoryResult)
-  const profileHistory = studentProfileHistoryHtml(student, profileBox, profileItems, selectedProfile)
-  const profileCaption = aiResult ? (selectedProfile && !unsavedProfile ? `这份画像生成于 ${reportSavedTime(selectedProfile.createdAt)}` : '本次分析结果（未保存）') : ''
-  const profileViewButton = selectedProfile && !unsavedProfile
-    ? `<button class="cuoti-btn cuoti-ai-mini-btn" type="button" data-profile-viewer-open="${esc(studentProfileRecordId(selectedProfile))}" data-profile-viewer-name="${esc(student.name)}">查看 / 编辑</button>`
-    : ''
-  const profileResultHeader = aiResult ? `<div class="cuoti-profile-result-caption"><span>${esc(profileCaption)}</span>${profileViewButton}</div>` : ''
   const cards = student.cards || []
   if (!cards.length) {
-    return `<div class="cuoti-profile-analysis">${profileHistory}${profileResultHeader}${aiResult ? aiStudentResultHtml(aiResult) : ''}<div class="cuoti-empty-mini">还没有错题，暂时无法生成画像。</div></div>`
+    return `<div class="cuoti-profile-analysis"><div class="cuoti-analysis-empty"><b>还没有错题记录</b><span>录入并分析错题后，这里会汇总错因、专题、难度和复习覆盖情况。</span></div></div>`
   }
   const causes = countEntries(cards, 'cause')
   const topics = countEntries(cards, 'topic')
@@ -802,10 +789,6 @@ function studentAnalysisHtml(student) {
   const headline = `${student.name} 目前有 ${cards.length} 道错题，主要集中在「${topTopic}」，最常见错因是「${topCause}」。`
 
   return `<div class="cuoti-profile-analysis">
-    <div class="cuoti-profile-ai-bar"><div><b>AI 画像分析</b><span>选用已保存模板或直接修改提示词；每次分析都会自动保存</span></div><button class="cuoti-btn cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${aiResult ? '重新 AI 分析' : 'AI 分析画像'}</button></div>
-    ${profileHistory}
-    ${profileResultHeader}
-    ${aiResult ? aiStudentResultHtml(aiResult) : ''}
     <div class="cuoti-analysis-hero">
       <div><span>STUDENT PROFILE</span><h3>${esc(student.name)} 的画像</h3><p>${esc(headline)}</p></div>
       <div class="cuoti-analysis-hero-score"><b>${reviewedPct}%</b><span>复习覆盖</span></div>
@@ -837,6 +820,58 @@ function studentAnalysisHtml(student) {
   </div>`
 }
 
+function studentAiAnalysisHtml(student) {
+  const profileBox = studentProfileHistoryBox(student.name)
+  const profileItems = Array.isArray(profileBox.items) ? profileBox.items : []
+  ensureStudentProfileAnalyses(student.name)
+  const selectedProfile = studentProfileSelectedRecord(student.name, profileItems)
+  const unsavedProfile = state.studentProfileSelected?.[student.name] === '__unsaved__'
+  const memoryResult = state.studentAiResults?.[student.name] || null
+  const currentRecord = unsavedProfile ? null : selectedProfile
+  const currentResult = unsavedProfile ? memoryResult : (selectedProfile?.result || memoryResult)
+  const latestId = studentProfileRecordId(profileItems[0] || {})
+  const hasAnalysis = Boolean(currentResult || profileItems.length)
+  return `<div class="cuoti-profile-analysis cuoti-ai-analysis">
+    <section class="cuoti-ai-hero">
+      <div class="cuoti-ai-hero-mark" aria-hidden="true">AI</div>
+      <div class="cuoti-ai-hero-copy"><span class="cuoti-ai-eyebrow">AI 分析</span><h3>AI 画像分析</h3><p>结合当前错题记录生成阶段画像。每次分析会自动保存；这里只显示摘要，完整内容请在查看弹窗中阅读和编辑。</p></div>
+      <button class="cuoti-btn cuoti-primary cuoti-ai-profile-btn" type="button" data-ai-student-profile="${esc(student.name)}">${hasAnalysis ? '重新 AI 分析' : 'AI 分析画像'}</button>
+    </section>
+    ${currentResult ? studentAiSummaryHtml(student, currentResult, currentRecord, latestId) : ''}
+    ${studentProfileHistoryHtml(student, profileBox, profileItems, selectedProfile)}
+  </div>`
+}
+
+function studentAiSummaryHtml(student, result, record, latestId) {
+  if (!result) return ''
+  const recordId = studentProfileRecordId(record)
+  const isLatest = Boolean(recordId && recordId === latestId)
+  const time = record ? reportSavedTime(record.createdAt) || '时间未知' : '本次分析 · 尚未保存'
+  const meta = [time, record?.model || ''].filter(Boolean).join(' · ')
+  const summary = String(result.summary || '').trim() || '这次分析没有返回摘要。'
+  const evidence = Array.isArray(result.evidence) ? result.evidence.length : 0
+  const strengths = Array.isArray(result.strengths) ? result.strengths.length : 0
+  const actions = Array.isArray(result.next_actions) ? result.next_actions.length : 0
+  const confidence = reportConfidenceLabel(result.confidence)
+  const chips = [
+    `<span class="cuoti-ai-summary-chip" data-level="${reportConfidenceKey(result.confidence)}">置信度 ${esc(confidence)}</span>`,
+    evidence ? `<span class="cuoti-ai-summary-chip">证据 ${evidence} 条</span>` : '',
+    strengths ? `<span class="cuoti-ai-summary-chip">强项 ${strengths} 项</span>` : '',
+    actions ? `<span class="cuoti-ai-summary-chip">下一步 ${actions} 项</span>` : '',
+  ].filter(Boolean).join('')
+  const viewButton = record
+    ? `<button class="cuoti-btn cuoti-ai-summary-view" type="button" data-profile-viewer-open="${esc(recordId)}" data-profile-viewer-name="${esc(student.name)}">查看全部</button>`
+    : `<button class="cuoti-btn cuoti-ai-summary-view" type="button" data-profile-viewer-preview="${esc(student.name)}">查看全部</button>`
+  return `<section class="cuoti-ai-summary-card">
+    <div class="cuoti-ai-summary-top">
+      <div><span class="cuoti-ai-summary-kicker">${record ? (isLatest ? '最近一次分析' : '已选中的分析') : '本次分析结果'}</span><span class="cuoti-ai-summary-meta">${esc(meta)}</span></div>
+      ${viewButton}
+    </div>
+    <p class="cuoti-ai-summary-text">${esc(summary)}</p>
+    <div class="cuoti-ai-summary-chips">${chips}</div>
+  </section>`
+}
+
 function studentDetailHtml(student) {
   if (!student) return '<div class="cuoti-empty-mini">当前筛选没有学生，换个筛选条件试试。</div>'
   const analyzed = Math.max(0, student.count - student.unanalyzed)
@@ -865,11 +900,12 @@ function studentDetailHtml(student) {
       <div class="cuoti-student-progress-track"><div class="cuoti-student-progress-fill" style="width:${progress}%${student.unanalyzed ? ';background:var(--cuoti-amber)' : ''}"></div></div>
     </div>
     <div class="cuoti-profile-tags">${student.topics.map(topic => `<span class="cuoti-tag">${esc(topic.name)} ${topic.count}</span>`).join('')}${student.unanalyzed ? `<span class="cuoti-tag">待分析 ${student.unanalyzed}</span>` : ''}</div>
-    <div class="cuoti-detail-tabs">
-      <button type="button" data-student-tab="records" data-active="${state.studentTab === 'records' ? 'true' : 'false'}">错题记录</button>
-      <button type="button" data-student-tab="profile" data-active="${state.studentTab === 'profile' ? 'true' : 'false'}">画像分析</button>
+    <div class="cuoti-detail-tabs" role="tablist" aria-label="学生详情">
+      <button type="button" role="tab" aria-selected="${state.studentTab === 'records' ? 'true' : 'false'}" data-student-tab="records" data-active="${state.studentTab === 'records' ? 'true' : 'false'}">错题记录</button>
+      <button type="button" role="tab" aria-selected="${state.studentTab === 'profile' ? 'true' : 'false'}" data-student-tab="profile" data-active="${state.studentTab === 'profile' ? 'true' : 'false'}">画像分析</button>
+      <button type="button" role="tab" aria-selected="${state.studentTab === 'ai' ? 'true' : 'false'}" data-student-tab="ai" data-active="${state.studentTab === 'ai' ? 'true' : 'false'}">AI 分析</button>
     </div>
-    ${state.studentTab === 'profile' ? studentAnalysisHtml(student) : `<div class="cuoti-record-head"><h3>错题记录</h3><span>共 ${fmt(student.count)} 道</span></div>
+    ${state.studentTab === 'profile' ? studentAnalysisHtml(student) : state.studentTab === 'ai' ? studentAiAnalysisHtml(student) : `<div class="cuoti-record-head"><h3>错题记录</h3><span>共 ${fmt(student.count)} 道</span></div>
     <div class="cuoti-record-list">${records.length ? recordPage.map(studentRecordHtml).join('') : '<div class="cuoti-empty-mini">还没有错题卡</div>'}</div>
     ${records.length ? `<div class="cuoti-record-pager">${pagerHtml('student-record', state.studentRecordPage, recordPages, state.studentRecordPageSize, RECORD_PAGE_SIZES, '道')}</div>` : ''}`}
   </section>`
@@ -5165,7 +5201,7 @@ function studentProfileSelectedRecord(name, items = studentProfileHistoryBox(nam
 }
 
 function isStudentProfileActive(name) {
-  return state.view === 'students' && state.studentTab === 'profile' && state.selectedStudent === name
+  return state.view === 'students' && state.studentTab === 'ai' && state.selectedStudent === name
 }
 
 function ensureStudentProfileAnalyses(name) {
@@ -5312,6 +5348,34 @@ function closeStudentProfileViewer() {
   modalRoot.innerHTML = ''
 }
 
+function openStudentProfileViewerPreview(name) {
+  const box = studentProfileHistoryBox(name)
+  const items = Array.isArray(box.items) ? box.items : []
+  const selected = studentProfileSelectedRecord(name, items)
+  if (selected && state.studentProfileSelected?.[name] !== '__unsaved__') {
+    openStudentProfileViewer(name, studentProfileRecordId(selected))
+    return
+  }
+  const result = state.studentAiResults?.[name]
+  if (!result) return
+  const student = state.data?.students.find(item => item.name === name) || {}
+  const now = new Date().toISOString()
+  const fallback = {
+    _id: '',
+    student: name,
+    grade: student.grade || '',
+    title: String(result.summary || 'AI 画像分析').slice(0, 120),
+    summary: String(result.summary || ''),
+    confidence: String(result.confidence || ''),
+    model: '',
+    snapshot: { count: Number(student.count) || 0, unanalyzed: Number(student.unanalyzed) || 0, reviewTotal: Number(student.reviewTotal) || 0 },
+    result,
+    createdAt: now,
+    updatedAt: now,
+  }
+  openStudentProfileViewer(name, '', { record: fallback, error: state.studentProfileSaveError?.[name] || '' })
+}
+
 function renderStudentProfileViewerModal() {
   const viewer = state.studentProfileViewer
   if (!viewer) return
@@ -5441,17 +5505,17 @@ function studentProfileHistoryHtml(student, box, items, selectedRecord) {
       <button type="button" class="cuoti-profile-history-select" data-student-profile-select="${esc(id)}" data-student-profile-name="${esc(name)}" aria-pressed="${id === selectedId ? 'true' : 'false'}">
         <span class="cuoti-profile-history-time">${esc(reportSavedTime(item.createdAt) || '时间未知')}</span>
         <span class="cuoti-profile-history-title">${esc(item.title || item.summary || 'AI 画像分析')}</span>
-        <span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span>
+        <span class="cuoti-profile-history-foot"><span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span><span class="cuoti-profile-history-open">查看 ›</span></span>
       </button>
       <button type="button" class="cuoti-profile-history-delete" data-student-profile-delete="${esc(id)}" data-student-profile-name="${esc(name)}" ${state.studentProfileDeletePending === id ? 'disabled' : ''}>${state.studentProfileDeletePending === id ? '删除中…' : '删除'}</button>
     </div>`
   }).join('')}</div>` : ''
   const emptyHtml = !items.length && !loading && !box?.error && !saveError
-    ? '<div class="cuoti-profile-history-empty">还没有保存的 AI 画像分析。点上方“AI 分析画像”，结果会自动保存到这里。</div>'
+    ? '<div class="cuoti-profile-history-empty">还没有保存的 AI 分析。点上方“AI 分析画像”，结果会自动保存到这里。</div>'
     : (!items.length && loading ? '<div class="cuoti-profile-history-empty">正在读取历史分析…</div>' : '')
   return `<section class="cuoti-profile-history">
     <div class="cuoti-profile-history-head">
-      <div><b>历史 AI 画像</b><span>${items.length ? `共 ${items.length} 份 · 点击切换查看` : '每次分析自动保存，可保留多份'}</span></div>
+      <div><b>历史 AI 分析</b><span>${items.length ? `共 ${items.length} 份 · 点击查看完整内容` : '每次分析自动保存，可保留多份'}</span></div>
     </div>
     ${box?.error ? `<div class="cuoti-error cuoti-profile-history-error">读取历史分析失败：${esc(box.error)} <button class="cuoti-btn" type="button" data-student-profile-retry="${esc(name)}">重试</button></div>` : ''}
     ${saveError ? `<div class="cuoti-error cuoti-profile-history-error">${esc(saveError)}</div>` : ''}
@@ -6134,8 +6198,8 @@ refreshButton.addEventListener('click', async () => {
       if (state.view === 'help') await loadHelp()
       if (state.view === 'report' || state.view === 'reportHistory') await loadSavedReports(true)
       if (state.view === 'composeHistory') await loadPaperHistory()
-      if (state.view === 'students' && state.studentTab === 'profile' && state.selectedStudent) await loadStudentProfileAnalyses(state.selectedStudent, { force: true })
-      failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError)) || (state.view === 'reportHistory' && Boolean(state.savedReportsError)) || (state.view === 'composeHistory' && Boolean(state.paperHistoryError)) || (state.view === 'students' && state.studentTab === 'profile' && Boolean(state.studentProfileHistory?.[state.selectedStudent]?.error))
+      if (state.view === 'students' && state.studentTab === 'ai' && state.selectedStudent) await loadStudentProfileAnalyses(state.selectedStudent, { force: true })
+      failed = Boolean(state.error) || (state.view === 'intake' && Boolean(state.taxonomyError)) || (state.view === 'reportHistory' && Boolean(state.savedReportsError)) || (state.view === 'composeHistory' && Boolean(state.paperHistoryError)) || (state.view === 'students' && state.studentTab === 'ai' && Boolean(state.studentProfileHistory?.[state.selectedStudent]?.error))
     }
   } catch {
     failed = true
@@ -6473,6 +6537,11 @@ content.addEventListener('click', event => {
   const profileViewerOpen = event.target.closest('[data-profile-viewer-open]')
   if (profileViewerOpen) {
     openStudentProfileViewer(profileViewerOpen.dataset.profileViewerName, profileViewerOpen.dataset.profileViewerOpen)
+    return
+  }
+  const profileViewerPreview = event.target.closest('[data-profile-viewer-preview]')
+  if (profileViewerPreview) {
+    openStudentProfileViewerPreview(profileViewerPreview.dataset.profileViewerPreview)
     return
   }
   const profileDelete = event.target.closest('[data-student-profile-delete]')
