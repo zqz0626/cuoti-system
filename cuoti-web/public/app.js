@@ -3333,11 +3333,13 @@ function reportPageHtml() {
   const rangeLabel = state.reportRange === 'all' ? '全部时间' : `最近 ${state.reportRange} 天`
   const currentReport = state.reportResult
   return `<div class="cuoti-report-page">
-    <header class="cuoti-report-head">
-      <div><p>选择一名学生和近一段时间的错题，再让 AI 生成阶段性学习报告。先选好范围，再决定用哪个提示词模板，或现场编写。</p></div>
-    </header>
+    <div class="cuoti-history-tip">选择学生与时间范围，勾选要分析的错题后生成报告。生成结果可直接编辑、保存或导出 PDF。</div>
     <div class="cuoti-report-layout">
       <section class="cuoti-report-pick">
+        <header class="cuoti-report-section-head">
+          <div><span class="cuoti-report-section-kicker">01 · 分析范围</span><h3>选择错题</h3></div>
+          <span class="cuoti-report-range-count">${selectedCount} / ${candidates.length} 已选</span>
+        </header>
         <div class="cuoti-report-filters">
           <label class="cuoti-report-field"><span>学生</span><select data-report-student>${state.data.students.map(item => `<option value="${esc(item.name)}"${item.name === student.name ? ' selected' : ''}>${esc(item.name)} · ${esc(item.grade)}</option>`).join('')}</select></label>
           <label class="cuoti-report-field"><span>时间范围</span><select data-report-range><option value="7"${state.reportRange === '7' ? ' selected' : ''}>最近 7 天</option><option value="14"${state.reportRange === '14' ? ' selected' : ''}>最近 14 天</option><option value="30"${state.reportRange === '30' ? ' selected' : ''}>最近 30 天</option><option value="all"${state.reportRange === 'all' ? ' selected' : ''}>全部时间</option></select></label>
@@ -3347,10 +3349,14 @@ function reportPageHtml() {
         <div class="cuoti-report-generate"><div><b>已选 ${selectedCount} 道</b><span>${selectedCount ? '将用这些错题生成报告' : '先勾选至少一道错题'}</span></div><button class="cuoti-btn cuoti-primary" type="button" data-report-generate${selectedCount ? '' : ' disabled'}>用 AI 生成报告</button></div>
       </section>
       <section class="cuoti-report-preview">
+        <header class="cuoti-report-section-head cuoti-report-preview-head">
+          <div><span class="cuoti-report-section-kicker">02 · 报告</span><h3>${currentReport ? '报告内容' : '报告预览'}</h3></div>
+          ${currentReport ? '' : '<span class="cuoti-report-section-note">生成后可编辑与保存</span>'}
+        </header>
         ${currentReport ? reportResultToolbarHtml(currentReport) : ''}
         ${state.reportError ? `<div class="cuoti-error cuoti-report-action-message">${esc(state.reportError)}</div>` : ''}
         ${state.reportMessage ? `<div class="cuoti-report-action-success">${esc(state.reportMessage)}</div>` : ''}
-        ${currentReport ? reportResultHtml(currentReport.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon">✦</div><h3>报告会生成在这里</h3><p>选择学生和时间范围，勾选要分析的错题，然后点击“用 AI 生成报告”。</p><p class="cuoti-report-placeholder-note">生成前可以选择已经保存的提示词模板，也可以直接修改提示词。</p></div>`}
+        ${currentReport ? reportResultHtml(currentReport.result) : `<div class="cuoti-report-placeholder"><div class="cuoti-report-placeholder-icon" aria-hidden="true">AI</div><h3>等待生成报告</h3><p>在左侧选好范围与错题，点击“用 AI 生成报告”。</p><div class="cuoti-report-placeholder-steps"><span><b>01</b>选范围</span><span><b>02</b>勾错题</span><span><b>03</b>生成</span></div></div>`}
         ${currentReport ? `<div class="cuoti-report-result-meta">基于 ${currentReport.count} 道错题 · ${esc(currentReport.start || '')}${currentReport.end ? ` 至 ${esc(currentReport.end)}` : ''}</div>` : ''}
       </section>
     </div>
@@ -3362,7 +3368,7 @@ function reportResultToolbarHtml(currentReport, options = {}) {
   const showSave = !currentReport.savedReportId || currentReport.dirty || state.reportSaving
   const statusText = currentReport.dirty ? '有未保存的修改' : currentReport.savedReportId ? '' : '尚未保存'
   return `<div class="cuoti-report-result-toolbar">
-    <div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${statusText}</div>
+    ${statusText ? `<div class="cuoti-report-toolbar-status" data-dirty="${currentReport.dirty ? 'true' : 'false'}">${statusText}</div>` : ''}
     <div class="cuoti-report-toolbar-actions">
       <button class="cuoti-btn" type="button" data-report-edit>编辑报告</button>
       ${showSave ? `<button class="cuoti-btn" type="button" data-report-save${!canSaveReport || state.reportSaving ? ' disabled' : ''} title="${canSaveReport ? '保存报告' : '保存报告需要 MongoDB'}">${state.reportSaving ? '保存中…' : currentReport.savedReportId ? '保存修改' : '保存报告'}</button>` : ''}

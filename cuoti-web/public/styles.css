@@ -4078,3 +4078,55 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   background: color-mix(in srgb, var(--cuoti-accent) 4%, var(--cuoti-surface));
   color: var(--cuoti-muted); font-size: 12px; line-height: 1.65;
 }
+
+/* Generate report page polish */
+.cuoti-report-layout { gap: 18px; align-items: start; }
+@media (min-width: 1000px) {
+  .cuoti-report-layout { grid-template-columns: 430px minmax(0, 1fr); }
+}
+.cuoti-report-pick, .cuoti-report-preview {
+  border-color: color-mix(in srgb, var(--cuoti-border) 82%, var(--cuoti-accent));
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--cuoti-text) 5%, transparent);
+}
+.cuoti-report-pick { padding: 18px; }
+.cuoti-report-preview { min-height: 560px; padding: 22px 24px; max-height: calc(100vh - 196px); overflow: auto; }
+.cuoti-report-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.cuoti-report-section-head > div { min-width: 0; }
+.cuoti-report-section-head h3 { margin: 2px 0 0; font-size: 16px; line-height: 1.35; letter-spacing: -.01em; }
+.cuoti-report-section-kicker { color: var(--cuoti-accent); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+.cuoti-report-range-count {
+  flex: none; display: inline-flex; align-items: center; height: 25px; padding: 0 10px;
+  border: 1px solid var(--cuoti-border); border-radius: 999px; background: var(--cuoti-surface-2);
+  color: var(--cuoti-muted); font-size: 11px; white-space: nowrap;
+}
+.cuoti-report-section-note { flex: none; color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.cuoti-report-preview-head { margin-bottom: 12px; }
+.cuoti-report-toolbar-actions { margin-left: auto; }
+.cuoti-report-filters { padding: 10px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); }
+.cuoti-report-list-head { margin-top: 14px; }
+.cuoti-report-card-item { transition: background .15s ease; }
+.cuoti-report-card-item:has(input:checked) { background: color-mix(in srgb, var(--cuoti-accent) 6%, var(--cuoti-surface)); }
+.cuoti-report-card-item input { width: 16px; height: 16px; }
+.cuoti-report-generate .cuoti-btn { height: 38px; padding: 0 15px; border-radius: 10px; font-weight: 600; }
+.cuoti-report-placeholder { min-height: 465px; }
+.cuoti-report-placeholder-icon {
+  width: 48px; height: 48px; border-radius: 15px; margin-bottom: 13px;
+  background: color-mix(in srgb, var(--cuoti-accent) 10%, var(--cuoti-surface-2));
+  color: var(--cuoti-accent); font-size: 11px; font-weight: 800; letter-spacing: .06em;
+}
+.cuoti-report-placeholder h3 { margin-bottom: 6px; font-size: 17px; }
+.cuoti-report-placeholder p { margin-bottom: 16px; font-size: 12.5px; }
+.cuoti-report-placeholder-steps { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.cuoti-report-placeholder-steps span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border: 1px solid var(--cuoti-border); border-radius: 999px; background: var(--cuoti-surface);
+  color: var(--cuoti-muted); font-size: 11px; line-height: 1.4; white-space: nowrap;
+}
+.cuoti-report-placeholder-steps b { color: var(--cuoti-accent); font-size: 10px; letter-spacing: .06em; }
+@media (max-width: 999px) {
+  .cuoti-report-preview { max-height: none; overflow: visible; }
+}
+@media (max-width: 700px) {
+  .cuoti-report-pick, .cuoti-report-preview { padding: 16px; }
+  .cuoti-report-section-note { display: none; }
+}
