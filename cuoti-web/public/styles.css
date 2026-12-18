@@ -3869,3 +3869,16 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 }
 .cuoti-profile-history-error { margin: 8px 0; }
 .cuoti-profile-result-caption { margin: 0 0 6px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+
+/* Generic in-page confirmation / notice dialog */
+.cuoti-confirm-backdrop { z-index: 1200; align-items: center; padding: 24px; }
+.cuoti-confirm-modal { width: min(470px, 100%); max-height: min(75vh, 460px); padding: 22px 24px 20px; border-radius: 16px; }
+.cuoti-confirm-message { margin: 14px 0 0; color: var(--cuoti-muted); font-size: 13px; line-height: 1.75; white-space: pre-line; }
+.cuoti-confirm-error { margin: 12px 0 0; }
+.cuoti-confirm-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+.cuoti-confirm-actions .cuoti-btn { height: 36px; padding: 0 14px; border-radius: 9px; font-size: 12px; }
+.cuoti-confirm-modal .cuoti-close:disabled { opacity: .5; cursor: default; }
+@media (max-width: 600px) {
+  .cuoti-confirm-backdrop { padding: 16px; align-items: flex-end; }
+  .cuoti-confirm-modal { width: 100%; }
+}

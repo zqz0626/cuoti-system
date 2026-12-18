@@ -1,5 +1,6 @@
 const content = document.getElementById('content')
 const modalRoot = document.getElementById('modal-root')
+const confirmRoot = document.getElementById('confirm-root')
 const lightboxRoot = document.getElementById('lightbox-root')
 const sidebar = document.querySelector('.cuoti-sidebar')
 const viewTitle = document.getElementById('view-title')
@@ -160,6 +161,7 @@ const state = {
   similarPreview: null,
   similarAnalysisPreview: null,
   cardAiCompare: null,
+  confirmDialog: null,
   reportStudent: '',
   reportRange: '30',
   reportKey: '',
@@ -225,6 +227,86 @@ function icon(kind) {
   }
   const d = (paths[kind] || paths.book).map(p => `<path d="${p}"/>`).join('')
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+}
+
+function openConfirmDialog(options = {}) {
+  state.confirmDialog = {
+    title: String(options.title || '请确认'),
+    message: String(options.message || ''),
+    kicker: String(options.kicker || ''),
+    confirmLabel: String(options.confirmLabel || '确认'),
+    cancelLabel: String(options.cancelLabel || '取消'),
+    danger: options.danger !== false,
+    single: Boolean(options.single),
+    busy: false,
+    error: '',
+    action: typeof options.action === 'function' ? options.action : (typeof options.onConfirm === 'function' ? options.onConfirm : null),
+    onClose: typeof options.onClose === 'function' ? options.onClose : null,
+    returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  }
+  renderConfirmDialog()
+}
+
+function openNoticeDialog(options = {}) {
+  openConfirmDialog({
+    title: options.title || '提示',
+    message: options.message || '',
+    confirmLabel: options.confirmLabel || '知道了',
+    single: true,
+    danger: false,
+    onClose: options.onClose,
+  })
+}
+
+function renderConfirmDialog() {
+  const dialog = state.confirmDialog
+  if (!dialog) { confirmRoot.innerHTML = ''; return }
+  const kicker = dialog.kicker || (dialog.single ? '提示' : (dialog.danger ? '请确认' : '确认'))
+  confirmRoot.innerHTML = `<div class="cuoti-backdrop cuoti-confirm-backdrop" data-confirm-backdrop>
+    <div class="cuoti-modal cuoti-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="cuoti-confirm-title" aria-describedby="cuoti-confirm-message">
+      <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${esc(kicker)}</div><div class="cuoti-modal-title" id="cuoti-confirm-title">${esc(dialog.title)}</div></div><button class="cuoti-close" type="button" data-confirm-cancel aria-label="关闭"${dialog.busy ? ' disabled' : ''}>×</button></div>
+      <p class="cuoti-confirm-message" id="cuoti-confirm-message">${esc(dialog.message)}</p>
+      ${dialog.error ? `<div class="cuoti-error cuoti-confirm-error">${esc(dialog.error)}</div>` : ''}
+      <div class="cuoti-confirm-actions">${dialog.single ? '' : `<button class="cuoti-btn" type="button" data-confirm-cancel${dialog.busy ? ' disabled' : ''}>${esc(dialog.cancelLabel)}</button>`}<button class="cuoti-btn ${dialog.danger ? 'cuoti-ai-danger-solid' : 'cuoti-primary'}" type="button" data-confirm-ok${dialog.busy ? ' disabled' : ''}>${esc(dialog.busy ? '处理中…' : dialog.confirmLabel)}</button></div>
+    </div>
+  </div>`
+  const focusTarget = confirmRoot.querySelector(dialog.single ? '[data-confirm-ok]' : (dialog.danger ? '.cuoti-confirm-actions [data-confirm-cancel]' : '[data-confirm-ok]'))
+  focusTarget?.focus({ preventScroll: true })
+}
+
+function closeConfirmDialog() {
+  const dialog = state.confirmDialog
+  if (!dialog || dialog.busy) return
+  state.confirmDialog = null
+  confirmRoot.innerHTML = ''
+  const target = dialog.returnFocus
+  if (target && target.isConnected) target.focus?.({ preventScroll: true })
+  if (typeof dialog.onClose === 'function') dialog.onClose()
+}
+
+async function confirmDialogYes() {
+  const dialog = state.confirmDialog
+  if (!dialog || dialog.busy) return
+  if (typeof dialog.action !== 'function') { closeConfirmDialog(); return }
+  dialog.busy = true
+  dialog.error = ''
+  renderConfirmDialog()
+  try {
+    await dialog.action()
+    if (state.confirmDialog === dialog) {
+      state.confirmDialog = null
+      confirmRoot.innerHTML = ''
+      const target = dialog.returnFocus
+      if (target && target.isConnected) target.focus?.({ preventScroll: true })
+      if (typeof dialog.onClose === 'function') dialog.onClose()
+    }
+  } catch (error) {
+    if (state.confirmDialog === dialog) {
+      dialog.busy = false
+      dialog.error = error.message || String(error) || '操作失败，请稍后重试'
+      renderConfirmDialog()
+    }
+  }
 }
 
 function normalizeAssetPath(value) {
@@ -1016,7 +1098,7 @@ async function changeReviewCount(path, delta, button) {
     applyReviewCount(path, body.data?.reviewCount)
   } catch (error) {
     if (button) button.disabled = false
-    window.alert(error.message || String(error))
+    openNoticeDialog({ title: '复习次数没有更新', message: error.message || String(error) })
   } finally {
     state.reviewPending = ''
   }
@@ -1048,7 +1130,7 @@ async function changeCardStatus(select) {
       select.value = previous
       select.disabled = false
     }
-    window.alert(error.message || String(error))
+    openNoticeDialog({ title: '题卡状态没有更新', message: error.message || String(error) })
   }
 }
 
@@ -1621,11 +1703,20 @@ async function viewHistoryPaper(path) {
   }
 }
 
-async function deleteSavedPaper(path) {
+function requestDeleteSavedPaper(path) {
   if (!path || state.paperDeletePending) return
   const paper = (state.paperHistory || []).find(item => item.path === path) || (state.paperViewer?.path === path ? state.paperViewer.paper : null)
   const title = paper?.title || '这份试卷'
-  if (!window.confirm(`确定删除试卷「${title}」吗？删除后无法恢复。`)) return
+  openConfirmDialog({
+    title: '删除试卷',
+    message: `确定删除试卷「${title}」吗？删除后无法恢复。`,
+    confirmLabel: '删除试卷',
+    onConfirm: () => deleteSavedPaper(path),
+  })
+}
+
+async function deleteSavedPaper(path) {
+  if (!path || state.paperDeletePending) return
   state.paperDeletePending = path
   render()
   refreshPaperViewerModal()
@@ -3010,11 +3101,20 @@ async function createCustomScenario(form) {
 function deleteAiScenario() {
   const current = state.aiPrompts?.scenarios?.[state.aiPromptTab]
   if (!current?.custom) return
-  if (!window.confirm(`删除自定义场景「${current.label}」吗？`)) return
-  delete state.aiPrompts.scenarios[state.aiPromptTab]
-  state.aiPromptTab = 'intake'
-  state.aiPromptDirty = true
-  saveAiPromptSettings('intake')
+  const scenarioId = state.aiPromptTab
+  openConfirmDialog({
+    title: `删除自定义场景「${current.label}」`,
+    message: '删除后这个场景的自定义设置会被移除，已经生成的内容不受影响。',
+    confirmLabel: '删除场景',
+    onConfirm: async () => {
+      const scenario = state.aiPrompts?.scenarios?.[scenarioId]
+      if (!scenario?.custom) return
+      delete state.aiPrompts.scenarios[scenarioId]
+      state.aiPromptTab = 'intake'
+      state.aiPromptDirty = true
+      await saveAiPromptSettings('intake')
+    },
+  })
 }
 
 function localDateValue(date = new Date()) {
@@ -3161,11 +3261,20 @@ function loadSavedReport(id, options = {}) {
   }
 }
 
-async function deleteSavedReport(id) {
+function requestDeleteSavedReport(id) {
   if (!id || state.reportDeletePending) return
   const report = (state.savedReports || []).find(item => item._id === id)
   const title = report?.title || state.reportResult?.result?.title || '这份报告'
-  if (!window.confirm(`确定删除报告「${title}」吗？删除后无法恢复。`)) return
+  openConfirmDialog({
+    title: '删除报告',
+    message: `确定删除报告「${title}」吗？删除后无法恢复。`,
+    confirmLabel: '删除报告',
+    onConfirm: () => deleteSavedReport(id),
+  })
+}
+
+async function deleteSavedReport(id) {
+  if (!id || state.reportDeletePending) return
   state.reportDeletePending = id
   render()
   refreshReportViewerModal()
@@ -3849,7 +3958,7 @@ async function openAiRunModal(scenario, context = {}, title = '') {
   if (!state.aiPrompts) await loadAiSettings()
   const definition = state.aiPrompts?.scenarios?.[scenario]
   if (!definition) {
-    window.alert('AI 设置还没有加载，请先打开左侧“AI 设置”')
+    openNoticeDialog({ title: 'AI 设置尚未加载', message: 'AI 设置还没有加载，请先打开左侧“AI 设置”，加载后再试。' })
     return
   }
   const templates = definition.templates?.length
@@ -4986,13 +5095,23 @@ function selectStudentProfileAnalysis(name, id) {
   if (isStudentProfileActive(name)) refreshStudentDetail()
 }
 
+function requestDeleteStudentProfileAnalysis(name, id) {
+  if (!name || !id || state.studentProfileDeletePending) return
+  const box = studentProfileHistoryBox(name)
+  const record = (Array.isArray(box.items) ? box.items : []).find(item => studentProfileRecordId(item) === id)
+  const label = record ? reportSavedTime(record.createdAt) || '这份' : '这份'
+  openConfirmDialog({
+    title: '删除画像分析',
+    message: `确定删除 ${label} 的画像分析吗？删除后无法恢复。`,
+    confirmLabel: '删除分析',
+    onConfirm: () => deleteStudentProfileAnalysis(name, id),
+  })
+}
+
 async function deleteStudentProfileAnalysis(name, id) {
   if (!name || !id || state.studentProfileDeletePending) return
   const box = studentProfileHistoryBox(name)
   const itemsBefore = Array.isArray(box.items) ? box.items.slice() : []
-  const record = itemsBefore.find(item => studentProfileRecordId(item) === id)
-  const label = record ? reportSavedTime(record.createdAt) || '这份' : '这份'
-  if (!window.confirm(`确定删除 ${label} 的画像分析吗？删除后无法恢复。`)) return
   const selected = String(state.studentProfileSelected?.[name] || '')
   const displayedId = selected === '__unsaved__' ? '' : (selected || studentProfileRecordId(itemsBefore[0]))
   state.studentProfileDeletePending = id
@@ -6018,7 +6137,7 @@ content.addEventListener('click', event => {
   }
   const profileDelete = event.target.closest('[data-student-profile-delete]')
   if (profileDelete) {
-    deleteStudentProfileAnalysis(profileDelete.dataset.studentProfileName, profileDelete.dataset.studentProfileDelete)
+    requestDeleteStudentProfileAnalysis(profileDelete.dataset.studentProfileName, profileDelete.dataset.studentProfileDelete)
     return
   }
   const gradeButton = event.target.closest('[data-edit-student-grade]')
@@ -6060,7 +6179,7 @@ content.addEventListener('click', event => {
   const savedReportEditButton = event.target.closest('[data-report-edit-saved]')
   if (savedReportEditButton) { loadSavedReport(savedReportEditButton.dataset.reportEditSaved, { edit: true }); return }
   const reportDeleteButton = event.target.closest('[data-report-delete]')
-  if (reportDeleteButton) { deleteSavedReport(reportDeleteButton.dataset.reportDelete); return }
+  if (reportDeleteButton) { requestDeleteSavedReport(reportDeleteButton.dataset.reportDelete); return }
   const bankSortButton = event.target.closest('[data-bank-sort]')
   if (bankSortButton) {
     const direction = bankSortButton.dataset.bankSort === 'asc' ? 'asc' : 'desc'
@@ -6320,12 +6439,12 @@ content.addEventListener('click', event => {
   if (event.target.closest('[data-history-retry]')) { loadPaperHistory(); return }
   const historyDelete = event.target.closest('[data-history-delete]')
   if (historyDelete) {
-    deleteSavedPaper(historyDelete.dataset.historyDelete)
+    requestDeleteSavedPaper(historyDelete.dataset.historyDelete)
     return
   }
   const paperDelete = event.target.closest('[data-paper-delete]')
   if (paperDelete) {
-    deleteSavedPaper(paperDelete.dataset.paperDelete)
+    requestDeleteSavedPaper(paperDelete.dataset.paperDelete)
     return
   }
   const historyView = event.target.closest('[data-history-view]')
@@ -6449,10 +6568,10 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-report-save]')) { saveReportToLibrary(); return }
   if (event.target.closest('[data-report-export]')) { exportReportPdf(); return }
   const viewerReportDelete = event.target.closest('[data-report-delete]')
-  if (viewerReportDelete) { deleteSavedReport(viewerReportDelete.dataset.reportDelete); return }
+  if (viewerReportDelete) { requestDeleteSavedReport(viewerReportDelete.dataset.reportDelete); return }
   if (event.target.closest('[data-paper-view-export]')) { exportPaperViewerPdf(); return }
   const viewerPaperDelete = event.target.closest('[data-paper-delete]')
-  if (viewerPaperDelete) { deleteSavedPaper(viewerPaperDelete.dataset.paperDelete); return }
+  if (viewerPaperDelete) { requestDeleteSavedPaper(viewerPaperDelete.dataset.paperDelete); return }
   const viewerHistoryLoad = event.target.closest('[data-history-load]')
   if (viewerHistoryLoad) { loadHistoryPaper(viewerHistoryLoad.dataset.historyLoad); return }
   if (event.target.closest('[data-close-report-edit]')) { closeReportEditor(); return }
@@ -6819,9 +6938,15 @@ modalRoot.addEventListener('change', event => {
 lightboxRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-lightbox]')) closeLightbox()
 })
+confirmRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-confirm-cancel]')) { closeConfirmDialog(); return }
+  if (event.target.closest('[data-confirm-ok]')) { confirmDialogYes(); return }
+  if (event.target.matches('[data-confirm-backdrop]')) closeConfirmDialog()
+})
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
-    if (lightboxRoot.childElementCount) closeLightbox()
+    if (state.confirmDialog) closeConfirmDialog()
+    else if (lightboxRoot.childElementCount) closeLightbox()
     else if (state.aiRun?.configMenuOpen) { state.aiRun.configMenuOpen = false; renderAiRunModal() }
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
@@ -6835,6 +6960,7 @@ window.addEventListener('keydown', event => {
     else closeCard()
     return
   }
+  if (state.confirmDialog) return
   if (!modalRoot.childElementCount || event.target.tagName === 'SELECT' || event.target.tagName === 'INPUT') return
   if (event.key === 'ArrowLeft') { event.preventDefault(); navigateCard(-1) }
   if (event.key === 'ArrowRight') { event.preventDefault(); navigateCard(1) }
