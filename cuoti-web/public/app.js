@@ -98,6 +98,9 @@ const state = {
   paperHistoryError: '',
   paperViewer: null,
   paperDeletePending: '',
+  paperHistoryQuery: '',
+  paperHistoryDateFrom: '',
+  paperHistoryDateTo: '',
   resultSubmitting: false,
   resultError: '',
   selectedStudent: '',
@@ -163,6 +166,9 @@ const state = {
   reportSelected: [],
   reportResult: null,
   reportViewerOpen: false,
+  reportHistoryQuery: '',
+  reportHistoryDateFrom: '',
+  reportHistoryDateTo: '',
   savedReports: null,
   savedReportsLoading: false,
   savedReportsError: '',
@@ -592,15 +598,20 @@ function pagerHtml(kind, page, pages, size, sizes, unit) {
   </div>`
 }
 
+function pageSearchFieldHtml(placeholder) {
+  return `<div class="cuoti-content-search"><div class="cuoti-search"><input id="page-search" type="search" value="${esc(state.query)}" placeholder="${esc(placeholder)}" aria-label="检索"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div></div>`
+}
+
 function studentIndexHtml(list, active, searchMode, matchCount, page, pages) {
   const filters = studentFilters()
   return `<aside class="cuoti-student-index">
     <div class="cuoti-student-index-toolbar">
       ${searchMode
         ? `<div class="cuoti-student-search-mode"><b>搜索结果</b><span>${matchCount} 道</span></div>`
-        : `<div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>`}
+        : `<div class="cuoti-student-filter-label"><span>年级</span><span>${list.length} / ${state.data.students.length} 人</span></div>
+          <div class="cuoti-filter-chips cuoti-student-grade-grid">${filters.map(item => `<button class="cuoti-filter" type="button" data-student-filter="${item.id}" data-active="${state.studentFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>`}
     </div>
-    <div class="cuoti-student-index-count">${searchMode ? `${matchCount} 道匹配` : `显示 ${list.length} / ${state.data.students.length}`}</div>
+    ${searchMode ? `<div class="cuoti-student-index-count">${matchCount} 道匹配</div>` : ''}
     <div class="cuoti-student-index-list">
       ${list.length === 0 ? '<div class="cuoti-empty-mini">没有匹配的学生</div>' : list.map(student => studentIndexItem(student, !searchMode && student.name === active)).join('')}
     </div>
@@ -806,7 +817,7 @@ function studentLayoutHtml() {
 }
 
 function studentsHtml() {
-  return `<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>`
+  return `${pageSearchFieldHtml('检索学生、专题、知识点、错因、标签…')}<div class="cuoti-student-layout" id="student-layout">${studentLayoutHtml()}</div>`
 }
 
 function errorFilters() {
@@ -929,6 +940,7 @@ function errorsPageHtml() {
   const causeOptions = bankFilterOptions(all, 'cause')
   const emptyText = hasActiveBankFilters() ? '没有符合筛选条件的题目' : '题库还是空的'
   return `<div class="cuoti-errors-page">
+    ${pageSearchFieldHtml('检索学生、专题、题干、错因、标签…')}
     <div class="cuoti-error-toolbar">
       <div class="cuoti-filter-chips">${filters.map(item => `<button class="cuoti-filter" type="button" data-error-filter="${item.id}" data-active="${state.errorFilter === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
       <div class="cuoti-error-tools"><label class="cuoti-error-tag-filter">类型<select data-bank-type><option value="all">全部类型</option><option value="wrong"${state.bankType === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${state.bankType === 'similar' ? ' selected' : ''}>同类型题</option></select></label><label class="cuoti-error-tag-filter">状态<select data-bank-status>${bankFilterOptionsHtml(statusOptions, state.bankStatus, '全部状态')}</select></label><label class="cuoti-error-tag-filter">专题<select data-bank-topic>${bankFilterOptionsHtml(topicOptions, state.bankTopic, '全部专题')}</select></label><label class="cuoti-error-tag-filter">知识点<select data-bank-point>${bankFilterOptionsHtml(pointOptions, state.bankPoint, '全部知识点')}</select></label><label class="cuoti-error-tag-filter">错因<select data-bank-cause>${bankFilterOptionsHtml(causeOptions, state.bankCause, '全部错因')}</select></label><label class="cuoti-error-tag-filter">标签<select data-error-tag><option value="all">全部标签</option>${errorTagOptions(all).map(tag => `<option value="${esc(tag)}"${state.errorTag === tag ? ' selected' : ''}>${esc(tag)}</option>`).join('')}</select></label><span class="cuoti-error-count">${errorSummaryText(statePage.list, all)}</span></div>
@@ -1315,20 +1327,144 @@ function paperResultHtml() {
   </div>`
 }
 
+function localDateKey(value) {
+  const text = String(value ?? '').trim()
+  if (!text) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  const date = new Date(text)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('sv-SE')
+}
+
+function historyDateInRange(value, from, to) {
+  if (!from && !to) return true
+  if (!value) return false
+  if (from && value < from) return false
+  if (to && value > to) return false
+  return true
+}
+
+function paperHistoryDate(paper) {
+  return localDateKey(paper?.date) || localDateKey(paper?.createdAt)
+}
+
+function reportHistoryDate(report) {
+  return localDateKey(report?.createdAt) || localDateKey(report?.updatedAt)
+}
+
+function paperHistorySearchText(paper) {
+  const items = Array.isArray(paper?.items) ? paper.items : []
+  return [
+    paper?.title, paper?.student, paper?.scope === 'all' ? '跨学生' : '', paper?.date,
+    paper?.completedAt ? '已录入' : '未录入', paper?.answerMode,
+    ...items.flatMap(item => [
+      item?.label, item?.topic, item?.point, item?.student, item?.file, item?.question, item?.answer,
+      item?.kind === 'similar' ? '同类型题' : '错题',
+    ]),
+  ].filter(Boolean).join(' ').toLowerCase()
+}
+
+function reportHistorySearchText(report) {
+  const data = report?.data || {}
+  const period = report?.period || {}
+  const listText = value => Array.isArray(value) ? value.map(item => typeof item === 'object' ? [item?.title, item?.label, item?.detail, item?.value].filter(Boolean).join(' ') : item).join(' ') : ''
+  return [
+    report?.title, report?.student, data?.title, data?.summary, data?.confidence, period.start, period.end,
+    report?.range, report?.count ? `${report.count} 道错题` : '',
+    listText(data?.metrics), listText(data?.findings), listText(data?.suggestions), listText(data?.next_steps), listText(data?.unclear),
+  ].filter(Boolean).join(' ').toLowerCase()
+}
+
+function filteredPaperHistory() {
+  const q = state.paperHistoryQuery.trim().toLowerCase()
+  return (state.paperHistory || []).filter(paper => {
+    if (q && !paperHistorySearchText(paper).includes(q)) return false
+    return historyDateInRange(paperHistoryDate(paper), state.paperHistoryDateFrom, state.paperHistoryDateTo)
+  })
+}
+
+function filteredReportHistory() {
+  const q = state.reportHistoryQuery.trim().toLowerCase()
+  return (state.savedReports || [])
+    .filter(report => {
+      if (q && !reportHistorySearchText(report).includes(q)) return false
+      return historyDateInRange(reportHistoryDate(report), state.reportHistoryDateFrom, state.reportHistoryDateTo)
+    })
+    .sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+}
+
+function historyFilterActive(scope) {
+  const prefix = scope === 'paper' ? 'paperHistory' : 'reportHistory'
+  return Boolean(String(state[`${prefix}Query`] || '').trim() || state[`${prefix}DateFrom`] || state[`${prefix}DateTo`])
+}
+
+function historyFiltersHtml(scope, placeholder, shown, total) {
+  const prefix = scope === 'paper' ? 'paperHistory' : 'reportHistory'
+  return `<div class="cuoti-history-filters">
+    <label class="cuoti-history-search">
+      <input type="search" data-history-query="${scope}" value="${esc(state[`${prefix}Query`] || '')}" placeholder="${esc(placeholder)}" aria-label="${scope === 'paper' ? '搜索组卷历史' : '搜索报告历史'}">
+    </label>
+    <div class="cuoti-history-dates">
+      <span>生成日期</span>
+      <input type="date" data-history-date="${scope}:from" value="${esc(state[`${prefix}DateFrom`] || '')}" aria-label="生成日期开始">
+      <span>至</span>
+      <input type="date" data-history-date="${scope}:to" value="${esc(state[`${prefix}DateTo`] || '')}" aria-label="生成日期结束">
+    </div>
+    <button type="button" class="cuoti-btn cuoti-history-clear" data-history-clear="${scope}"${historyFilterActive(scope) ? '' : ' hidden'}>清空筛选</button>
+    <span class="cuoti-history-count" id="${scope}-history-count">显示 ${shown} / ${total} 份</span>
+  </div>`
+}
+
+function paperHistoryListHtml(papers, total) {
+  if (!papers.length) return `<div class="cuoti-empty-mini">${total ? '没有符合筛选条件的试卷' : '还没有保存过试卷，去左侧“开始组卷”生成一份吧。'}</div>`
+  return `<div class="cuoti-history-list">${papers.map(paper => `<div class="cuoti-history-row">
+    <div class="cuoti-history-main"><b>${esc(paper.title || paper.student)}</b><span>${esc(paper.date || '')} · ${paper.items?.length || 0} 道 · ${paper.scope === 'all' ? '跨学生' : esc(paper.student || '')} · ${paper.completedAt ? '已录入' : '未录入'}</span></div>
+    <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn cuoti-history-delete-btn" type="button" data-history-delete="${esc(paper.path)}" ${state.paperDeletePending === paper.path ? 'disabled' : ''}>${state.paperDeletePending === paper.path ? '删除中…' : '删除'}</button></div>
+  </div>`).join('')}</div>`
+}
+
+function reportHistoryListHtml(reports, total) {
+  if (!reports.length) return `<div class="cuoti-empty-mini">${total ? '没有符合筛选条件的报告' : '还没有保存过报告。在“生成报告”里生成后点“保存报告”，这里就会出现报告历史。'}</div>`
+  return `<div class="cuoti-report-history-list">${reports.map(item => {
+    const period = item.period || {}
+    const rangeText = period.start || period.end ? `${period.start || ''}${period.start || period.end ? ' 至 ' : ''}${period.end || ''}` : ''
+    const generated = localDateKey(item.createdAt)
+    const updated = item.updatedAt ? reportSavedTime(item.updatedAt) : ''
+    return `<div class="cuoti-report-history-item">
+      <button type="button" class="cuoti-report-history-openview" data-report-load="${esc(item._id)}">
+        <span class="cuoti-report-history-main"><span class="cuoti-report-history-student">${esc(item.student || '未指定学生')}</span><b>${esc(item.title || '学习报告')}</b><span class="cuoti-report-history-meta">${esc(rangeText || `${item.count || 0} 道错题`)}${generated ? ` · 生成于 ${esc(generated)}` : ''}${updated ? ` · 更新于 ${esc(updated)}` : ''}</span></span>
+        <span class="cuoti-report-history-open">查看 →</span>
+      </button>
+      <div class="cuoti-report-history-actions">
+        <button class="cuoti-btn cuoti-history-edit-btn" type="button" data-report-edit-saved="${esc(item._id)}">修改</button>
+        <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(item._id)}" ${state.reportDeletePending === item._id ? 'disabled' : ''}>${state.reportDeletePending === item._id ? '删除中…' : '删除'}</button>
+      </div>
+    </div>`
+  }).join('')}</div>`
+}
+
+function renderHistoryResults(scope) {
+  const isPaper = scope === 'paper'
+  const all = (isPaper ? state.paperHistory : state.savedReports) || []
+  const list = isPaper ? filteredPaperHistory() : filteredReportHistory()
+  const box = document.getElementById(`${scope}-history-list`)
+  if (box) box.innerHTML = isPaper ? paperHistoryListHtml(list, all.length) : reportHistoryListHtml(list, all.length)
+  const count = document.getElementById(`${scope}-history-count`)
+  if (count) count.textContent = `显示 ${list.length} / ${all.length} 份`
+  const clear = document.querySelector(`[data-history-clear="${scope}"]`)
+  if (clear) clear.hidden = !historyFilterActive(scope)
+}
+
 function composeHistoryPageHtml() {
   const papers = state.paperHistory || []
   if (state.paperHistoryLoading) return '<div class="cuoti-compose-history-page"><div class="cuoti-loading">正在读取组卷历史…</div></div>'
+  const list = filteredPaperHistory()
   return `<div class="cuoti-compose-history-page">
     <p class="cuoti-page-intro">保存过的试卷都在这里。点“查看”会在弹窗里打开试卷；需要修改、导出 PDF 或记录本次结果时，在弹窗里点“编辑试卷”。</p>
     ${state.paperHistoryError ? `<div class="cuoti-error cuoti-history-error">${esc(state.paperHistoryError)} <button class="cuoti-btn" type="button" data-history-retry>重试</button></div>` : ''}
     <section class="cuoti-panel cuoti-history-panel">
       <div class="cuoti-history-head"><div><h2>已保存试卷</h2><span>共 ${papers.length} 份</span></div></div>
-      ${papers.length === 0
-        ? '<div class="cuoti-empty-mini">还没有保存过试卷，去左侧“开始组卷”生成一份吧。</div>'
-        : `<div class="cuoti-history-list">${papers.map(paper => `<div class="cuoti-history-row">
-          <div class="cuoti-history-main"><b>${esc(paper.title || paper.student)}</b><span>${esc(paper.date || '')} · ${paper.items?.length || 0} 道 · ${paper.scope === 'all' ? '跨学生' : esc(paper.student || '')} · ${paper.completedAt ? '已录入' : '未录入'}</span></div>
-          <div class="cuoti-history-actions"><button class="cuoti-btn cuoti-history-view-btn" type="button" data-history-view="${esc(paper.path)}">查看</button><button class="cuoti-btn cuoti-history-delete-btn" type="button" data-history-delete="${esc(paper.path)}" ${state.paperDeletePending === paper.path ? 'disabled' : ''}>${state.paperDeletePending === paper.path ? '删除中…' : '删除'}</button></div>
-        </div>`).join('')}</div>`}
+      ${historyFiltersHtml('paper', '搜索试卷名称、学生、专题、知识点…', list.length, papers.length)}
+      <div id="paper-history-list">${paperHistoryListHtml(list, papers.length)}</div>
     </section>
   </div>`
 }
@@ -2941,27 +3077,15 @@ function reportSavedTime(value) {
 }
 
 function reportHistoryPageHtml() {
-  const reports = (state.savedReports || []).slice().sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+  const allReports = state.savedReports || []
   if (state.savedReportsLoading && state.savedReports === null) return '<div class="cuoti-report-history-page"><div class="cuoti-loading">正在读取报告历史…</div></div>'
+  const reports = filteredReportHistory()
   return `<div class="cuoti-report-history-page">
     <p class="cuoti-page-intro">所有学生的学习报告都保存在这里。点一份报告会在弹窗里查看；也可以直接点“修改”打开编辑，或点“删除”移除这份报告。查看弹窗顶部同样提供编辑和删除。</p>
     ${state.savedReportsError ? `<div class="cuoti-error cuoti-history-error">${esc(state.savedReportsError)} <button class="cuoti-btn" type="button" data-report-saved-retry>重试</button></div>` : ''}
-    ${reports.length === 0
-      ? '<div class="cuoti-empty-mini">还没有保存过报告。在“生成报告”里生成后点“保存报告”，这里就会出现报告历史。</div>'
-      : `<div class="cuoti-report-history-head"><span>共 ${reports.length} 份报告</span></div><div class="cuoti-report-history-list">${reports.map(item => {
-        const period = item.period || {}
-        const rangeText = period.start || period.end ? `${period.start || ''}${period.start || period.end ? ' 至 ' : ''}${period.end || ''}` : ''
-        return `<div class="cuoti-report-history-item">
-          <button type="button" class="cuoti-report-history-openview" data-report-load="${esc(item._id)}">
-            <span class="cuoti-report-history-main"><span class="cuoti-report-history-student">${esc(item.student || '未指定学生')}</span><b>${esc(item.title || '学习报告')}</b><span class="cuoti-report-history-meta">${esc(rangeText || `${item.count || 0} 道错题`)}${item.updatedAt ? ` · 更新时间 ${esc(reportSavedTime(item.updatedAt))}` : ''}</span></span>
-            <span class="cuoti-report-history-open">查看 →</span>
-          </button>
-          <div class="cuoti-report-history-actions">
-            <button class="cuoti-btn cuoti-history-edit-btn" type="button" data-report-edit-saved="${esc(item._id)}">修改</button>
-            <button class="cuoti-btn cuoti-history-delete-btn" type="button" data-report-delete="${esc(item._id)}" ${state.reportDeletePending === item._id ? 'disabled' : ''}>${state.reportDeletePending === item._id ? '删除中…' : '删除'}</button>
-          </div>
-        </div>`
-      }).join('')}</div>`}
+    <div class="cuoti-report-history-head"><span>共 ${allReports.length} 份报告</span></div>
+    ${historyFiltersHtml('report', '搜索报告名称、学生、周期、报告内容…', reports.length, allReports.length)}
+    <div id="report-history-list">${reportHistoryListHtml(reports, allReports.length)}</div>
   </div>`
 }
 
@@ -4467,16 +4591,8 @@ function render() {
     : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   const searchSlot = document.getElementById('page-search-slot')
-  if ((state.view === 'students' || state.view === 'recent') && data?.configured) {
-    searchSlot.hidden = false
-    const placeholder = state.view === 'students'
-      ? '检索学生、专题、知识点、错因、标签…'
-      : '检索学生、专题、题干、错因、标签…'
-    searchSlot.innerHTML = `<div class="cuoti-search"><input id="page-search" value="${esc(state.query)}" placeholder="${placeholder}" aria-label="检索错题"><button type="button" data-clear-search ${state.query ? '' : 'hidden'}>清空</button></div>`
-  } else {
-    searchSlot.hidden = true
-    searchSlot.innerHTML = ''
-  }
+  searchSlot.hidden = true
+  searchSlot.innerHTML = ''
   if (state.view === 'help') { content.innerHTML = helpHtml(); scheduleHelpSpy(); return }
   if (state.view === 'settings') {
     if (!state.aiSettings && !state.aiSettingsLoading && !state.aiSettingsError) loadAiSettings()
@@ -4504,13 +4620,6 @@ function render() {
       }
       const clear = document.querySelector('[data-clear-search]')
       if (clear) clear.hidden = !state.query
-    })
-    document.querySelector('#page-search-slot [data-clear-search]')?.addEventListener('click', () => {
-      state.query = ''
-      state.studentPage = 1
-      state.studentRecordPage = 1
-      state.errorPage = 1
-      render()
     })
   }
   content.querySelectorAll('[data-student-filter]').forEach(button => {
@@ -5349,6 +5458,13 @@ refreshButton.addEventListener('click', async () => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-history-query]')) {
+    const scope = event.target.dataset.historyQuery === 'paper' ? 'paper' : 'report'
+    if (scope === 'paper') state.paperHistoryQuery = event.target.value
+    else state.reportHistoryQuery = event.target.value
+    renderHistoryResults(scope)
+    return
+  }
   if (event.target.matches('[data-intake-tags]')) { state.intakeTags = event.target.value; return }
   if (event.target.matches('[data-intake-notes]')) { state.intakeNotes = event.target.value; return }
   if (event.target.matches('[data-intake-custom-topic]')) { state.intakeCustomTopic = event.target.value; return }
@@ -5491,6 +5607,14 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-history-date]')) {
+    const [scopeRaw, bound] = event.target.dataset.historyDate.split(':')
+    const scope = scopeRaw === 'paper' ? 'paper' : 'report'
+    const prefix = scope === 'paper' ? 'paperHistory' : 'reportHistory'
+    state[`${prefix}Date${bound === 'from' ? 'From' : 'To'}`] = event.target.value
+    renderHistoryResults(scope)
+    return
+  }
   if (event.target.matches('[data-card-status]')) {
     changeCardStatus(event.target)
     return
@@ -5629,6 +5753,21 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const historyClear = event.target.closest('[data-history-clear]')
+  if (historyClear) {
+    const scope = historyClear.dataset.historyClear === 'paper' ? 'paper' : 'report'
+    if (scope === 'paper') {
+      state.paperHistoryQuery = ''
+      state.paperHistoryDateFrom = ''
+      state.paperHistoryDateTo = ''
+    } else {
+      state.reportHistoryQuery = ''
+      state.reportHistoryDateFrom = ''
+      state.reportHistoryDateTo = ''
+    }
+    render()
+    return
+  }
   const gradeButton = event.target.closest('[data-edit-student-grade]')
   if (gradeButton) {
     openStudentGradeEditor(gradeButton.dataset.editStudentGrade)
@@ -6039,7 +6178,14 @@ content.addEventListener('click', event => {
     return
   }
   if (event.target.closest('[data-help]')) { showHelp(); return }
-  if (event.target.closest('[data-clear-search]')) { state.query = ''; render(); return }
+  if (event.target.closest('[data-clear-search]')) {
+    state.query = ''
+    state.studentPage = 1
+    state.studentRecordPage = 1
+    state.errorPage = 1
+    render()
+    return
+  }
   if (event.target.closest('#retry')) { loadDashboard() }
 })
 

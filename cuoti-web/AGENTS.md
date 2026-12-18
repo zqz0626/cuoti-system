@@ -61,6 +61,7 @@ cuoti-web/
 │  ├─ analysis-prompts.js     六种场景、默认标准/大纲、占位符、消息拼装
 │  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
 │  ├─ intake.js               分类数据、录入草稿（本地规则）、保存录入
+│  ├─ cards.js                非题卡 Markdown（周报/组卷文档）识别
 │  ├─ paper.js                文件模式组卷、结果回写、复习次数
 │  ├─ students.js             文件模式新增学生
 │  ├─ taxonomy.json           专题/知识点/错因/难度等选项
@@ -230,7 +231,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 - 刷新按钮（`#refresh`）不是整页 `location.reload()`：它重载当前视图依赖的数据（AI 设置→重载设置+看板；录入→看板+taxonomy；帮助→看板+帮助文档），按钮显示 `刷新中…`，结束后短暂显示 `已刷新`（**当前 500ms**）或 `刷新失败`。给页面增加新的缓存数据时，记得把重载挂到刷新按钮上。
 - 题库（原侧栏“错题”）：视图 id 仍是 `recent`，但 UI 标题/侧栏叫“题库”；列表 `bankCards()` 合并错题与 `state.data.similarQuestions`，有“类型”列和 `data-bank-type` 筛选。错题题卡提供“AI 找同类型题”；同类型题题卡展示“关联错题”并可在编辑器里多选关联错题。界面新增功能以 `Array.isArray(state.data.similarQuestions)` 判断 Mongo 同类型题可用性。
 - 录入（`state.intakeKind` 为 `wrong | similar`）：左侧“录入”二级导航包含“错题 / 同类型题”两个子项（`data-view="intake"` + `data-intake-kind`），切换统一走 `setIntakeKind()`，当前项按 `state.intakeKind` 高亮；录入页内不再有重复的切换按钮。**类型区分只在顶栏标题**：`render()` 对 `state.view === 'intake'` 显示“错题录入 / 同类型题录入”，内容区不再渲染 `.cuoti-intake-head` 大标题/类型说明。同类型题学生可为空（通用），`relatedWrongIds` 可为空，走 `/api/similar/save` 直接保存，题目/解答图片用 `question/solution` 角色。录入页的“分析并填入”对同类型题调用 `similar_analysis` 草稿分析（`/api/similar/analyze` 不带 path）；错题仍走原录入分析。
-- 顶栏 `#page-search-slot` 由 `render()` 按视图插入；卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
+- 顶栏 `#page-search-slot` 始终隐藏；学生/题库的 `#page-search` 检索框由 `pageSearchFieldHtml()` 渲染在 `#content` 顶部（搜索时只局部刷新列表，不能替换检索框本身）。卡片导航搜索 `#card-nav-search` 是弹窗内的，不要混淆。
 
 ### 6.3 样式
 
@@ -273,6 +274,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 18. 学生页不显示底部汇总（原 `.cuoti-page-summary`：“N 位学生 · N 道错题 · N 道待分析 · 累计复习 N 次”）；`studentsHtml()` 只渲染学生列表和详情布局。
 19. 宽屏布局：`intake`、AI 设置、报告生成、组卷历史和报告历史的最大宽度已放宽到 **1480px**；查看报告/查看试卷弹窗宽 **1180px**（小屏为视口减 32px），弹窗内部滚动；查看报告里的报告纸张铺满弹窗宽度，试卷纸张最大 1000px 居中。报告生成页在 `min-width: 1000px` 时左右两栏改为 `minmax(400px, 0.9fr) minmax(0, 1.1fr)`（约 9:11），空状态说明最大宽度 420px；900px 以下仍为单栏。
 20. 非题卡文档与组卷顺序：`lib/cards.js` 的 `isNonQuestionMarkdown()` 识别 `周报_*.md` / `重组卷_*.md`；`lib/data.js` 的 `readStudentCards()` 跳过它们。Mongo 的 `initMongo()` / `syncFromFiles()` 会执行 `quarantineNonQuestionCards()`，把历史上误导入 `cards` 的这些文档保存到 `documents`（`type: '学情周报' | '组卷快照'`，`content` 保留正文）后从 `cards` 删除；`buildMongoDashboard()` 也排除它们。`generatePaper()` 必须用 `selectedComposeItems(null)` 保留右侧“已选题目”的顺序，不能再从 `composeAll(null).filter(...)` 重建顺序。
+21. 历史检索与学生/题库检索布局：组卷历史、报告历史的检索筛选状态分别在 `state.paperHistoryQuery/DateFrom/DateTo` 与 `state.reportHistoryQuery/DateFrom/DateTo`；`historyFiltersHtml()` 输出 `[data-history-query]`、`[data-history-date="paper|report:from|to"]`、`[data-history-clear]`，检索字段要包含名称及关联内容（试卷：名称/学生/专题/知识点/学科题目元数据；报告：名称/学生/周期/摘要/指标/发现/建议），生成日期按本地日期比较（试卷 `date`/`createdAt`，报告 `createdAt`）。输入通过 `renderHistoryResults()` 局部刷新列表与计数，避免输入框失焦；清空筛选走内容区事件。学生和题库的 `#page-search` 现在由 `pageSearchFieldHtml()` 渲染在 `#content` 顶部（`#page-search-slot` 始终隐藏）；学生列表年级筛选使用 `.cuoti-student-grade-grid` 两列布局。
 
 ## 8. 修改后的验证清单
 
