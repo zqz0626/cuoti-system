@@ -817,6 +817,11 @@ function profileAnalysisConfidenceLabel(value) {
 
 function defaultProfileAnalysisTitle(student, confidence, createdAt) {
   const date = profileAnalysisDateLabel(createdAt)
+  return [date, `置信度${profileAnalysisConfidenceLabel(confidence)}`, String(student || '').trim()].filter(Boolean).join(' · ')
+}
+
+function previousProfileAnalysisTitle(student, confidence, createdAt) {
+  const date = profileAnalysisDateLabel(createdAt)
   return [date, profileAnalysisConfidenceLabel(confidence), String(student || '').trim()].filter(Boolean).join(' · ')
 }
 
@@ -829,8 +834,11 @@ async function backfillProfileAnalysisTitles() {
     const summary = String(doc.summary || doc.result?.summary || '').trim()
     const oldTitle = String(doc.title || '').trim()
     const oldDefault = summary ? summary.slice(0, 120) : 'AI 画像分析'
-    if (oldTitle && oldTitle !== oldDefault && oldTitle !== 'AI 画像分析') continue
-    const title = defaultProfileAnalysisTitle(doc.student, doc.confidence || doc.result?.confidence, doc.createdAt)
+    const confidence = doc.confidence || doc.result?.confidence
+    const title = defaultProfileAnalysisTitle(doc.student, confidence, doc.createdAt)
+    const previousDefault = previousProfileAnalysisTitle(doc.student, confidence, doc.createdAt)
+    const recognizableDefault = !oldTitle || oldTitle === oldDefault || oldTitle === 'AI 画像分析' || oldTitle === previousDefault
+    if (!recognizableDefault) continue
     if (!title || title === oldTitle) continue
     await db.collection('documents').updateOne(
       { _id: doc._id, type: '学生画像分析' },
@@ -859,14 +867,15 @@ export async function mongoSaveProfileAnalysis(payload = {}) {
   const id = `profile_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   const snapshot = payload.snapshot && typeof payload.snapshot === 'object' && !Array.isArray(payload.snapshot) ? payload.snapshot : {}
   const summary = String(result.summary || '').trim()
+  const customTitle = Array.from(String(payload.title || '').trim()).slice(0, 120).join('').trim()
   const doc = {
     _id: id,
     type: '学生画像分析',
     kind: 'student_profile_analysis',
     student,
     grade: String(payload.grade || snapshot.grade || '').trim(),
-    title: defaultProfileAnalysisTitle(student, result.confidence, now),
-    titleCustomized: false,
+    title: customTitle || defaultProfileAnalysisTitle(student, result.confidence, now),
+    titleCustomized: Boolean(customTitle),
     summary,
     confidence: String(result.confidence || '').trim(),
     model: String(payload.model || '').trim(),
@@ -900,7 +909,11 @@ export async function mongoUpdateProfileAnalysis(payload = {}) {
     update.result = result
     update.summary = String(result.summary || '').trim()
     update.confidence = String(result.confidence || '').trim()
-    if (!update.title) update.title = existing.title || defaultProfileAnalysisTitle(existing.student, update.confidence, existing.createdAt)
+    if (!existing.titleCustomized) {
+      update.title = defaultProfileAnalysisTitle(existing.student, update.confidence, existing.createdAt)
+    } else if (!hasTitle) {
+      update.title = existing.title || defaultProfileAnalysisTitle(existing.student, update.confidence, existing.createdAt)
+    }
   }
   if (hasTitle) {
     const title = Array.from(String(payload.title || '').trim()).slice(0, 120).join('').trim()

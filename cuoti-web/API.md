@@ -510,7 +510,7 @@ PATCH /api/students/profile-analyses
 DELETE /api/students/profile-analyses?id=<画像分析编号>
 ```
 
-`GET` 返回 `documents` 集合中该学生 `type: "学生画像分析"` 的历史记录，按 `createdAt` 倒序；每条记录包含 `student`、`grade`、`title`、`titleCustomized`、`summary`、`confidence`、`model`、`snapshot`、`result`、`createdAt`、`updatedAt`。未自定义名称时，`title` 默认是“日期 · 置信度 · 学生姓名”（日期按 Asia/Shanghai 的 `createdAt` 生成）。
+`GET` 返回 `documents` 集合中该学生 `type: "学生画像分析"` 的历史记录，按 `createdAt` 倒序；每条记录包含 `student`、`grade`、`title`、`titleCustomized`、`summary`、`confidence`、`model`、`snapshot`、`result`、`createdAt`、`updatedAt`。未自定义名称时，`title` 默认是“日期 · 置信度高/中/低 · 学生姓名”（日期按 Asia/Shanghai 的 `createdAt` 生成）。
 
 每次分析完成都 `POST` 一条新记录，不会覆盖旧记录：
 
@@ -533,7 +533,7 @@ DELETE /api/students/profile-analyses?id=<画像分析编号>
 }
 ```
 
-`PATCH` 可改已保存画像的内容或名称，请求体带 `id`。带 `result`（结构与 `POST` 的 `result` 相同）时更新 `result`、`summary`、`confidence` 和 `updatedAt`，保留现有 `title`；只带 `title` 时只重命名并标记 `titleCustomized: true`。返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容、编号，或名称为空/编号不存在时返回错误。
+`PATCH` 可改已保存画像的内容或名称，请求体带 `id`。带 `result`（结构与 `POST` 的 `result` 相同）时更新 `result`、`summary`、`confidence` 和 `updatedAt`；若同时带 `title`，会标记 `titleCustomized: true`，否则未自定义名称的记录会按新置信度自动更新默认名称，自定义名称保持不变。只带 `title` 时只重命名并标记 `titleCustomized: true`。返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容、编号，或名称为空/编号不存在时返回错误。
 
 ## 其他已有接口
 

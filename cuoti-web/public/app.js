@@ -70,8 +70,7 @@ const state = {
   studentRecordPageSize: initialPageSizes.records,
   studentTab: 'records',
   studentProfileSearch: '',
-  studentProfileSort: 'desc',
-  studentProfileRename: null,
+  studentProfileSort: { time: 'desc', confidence: '', order: ['time'] },
   errorFilter: 'all',
   errorTag: 'all',
   bankType: 'all',
@@ -828,7 +827,7 @@ function studentProfileDefaultTitle(name, confidence, createdAt = new Date()) {
   const dateLabel = Number.isNaN(date.getTime())
     ? ''
     : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  return [dateLabel, reportConfidenceLabel(confidence), String(name || '').trim()].filter(Boolean).join(' · ')
+  return [dateLabel, `置信度${reportConfidenceLabel(confidence)}`, String(name || '').trim()].filter(Boolean).join(' · ')
 }
 
 function studentAiAnalysisHtml(student) {
@@ -5355,6 +5354,7 @@ function renderStudentProfileViewerModal() {
   const result = record.result || {}
   const editing = Boolean(viewer.editing)
   const time = reportSavedTime(record.createdAt) || (viewer.recordId ? '时间未知' : '尚未保存')
+  const currentTitle = String(record.title || studentProfileDefaultTitle(viewer.name, result.confidence, record.createdAt) || '').trim()
   const lines = value => Array.isArray(value) ? value.join('\n') : String(value || '')
   const evidenceLines = (Array.isArray(result.evidence) ? result.evidence : []).map(item => {
     if (item && typeof item === 'object') return `${item.point || ''}${item.data ? `｜${item.data}` : ''}`
@@ -5369,6 +5369,7 @@ function renderStudentProfileViewerModal() {
     <div class="cuoti-profile-viewer-toolbar"><button class="cuoti-btn" type="button" data-close-student-profile-viewer>关闭</button><button class="cuoti-btn cuoti-primary" type="button" data-student-profile-viewer-edit>编辑</button></div>`
   const edit = `<form class="cuoti-profile-viewer-form" data-student-profile-viewer-form>
     <div class="cuoti-profile-viewer-edit">
+      <label class="cuoti-report-edit-field"><span>分析名称</span><input name="profileTitle" value="${esc(currentTitle)}" maxlength="120" autocomplete="off" placeholder="输入分析名称"></label>
       <label class="cuoti-report-edit-field"><span>画像摘要</span><textarea name="profileSummary" rows="4">${esc(result.summary || '')}</textarea></label>
       <div class="cuoti-profile-viewer-edit-grid">
         <label class="cuoti-report-edit-field"><span>置信度</span><select name="profileConfidence">${[['high', '高'], ['medium', '中'], ['low', '低']].map(([value, label]) => `<option value="${value}"${value === confidence ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
@@ -5393,6 +5394,14 @@ async function saveStudentProfileViewerEdit(form) {
   const viewer = state.studentProfileViewer
   if (!viewer || viewer.saving) return
   const text = name => String(form.querySelector(`[name="${name}"]`)?.value ?? '').trim()
+  const submittedTitle = Array.from(text('profileTitle')).slice(0, 120).join('').trim()
+  if (!submittedTitle) {
+    viewer.error = '分析名称不能为空'
+    renderStudentProfileViewerModal()
+    return
+  }
+  const currentTitle = String(viewer.record.title || studentProfileDefaultTitle(viewer.name, viewer.record.result?.confidence, viewer.record.createdAt) || '').trim()
+  const titleChanged = submittedTitle !== currentTitle
   const list = name => text(name).split(/\r?\n/).map(item => item.trim()).filter(Boolean)
   const evidence = list('profileEvidence').map(line => {
     const match = line.match(/^([\s\S]*?)[｜|]([\s\S]*)$/)
@@ -5423,6 +5432,7 @@ async function saveStudentProfileViewerEdit(form) {
         model: viewer.record.model || '',
         snapshot: viewer.record.snapshot || {},
         result,
+        ...(titleChanged ? { title: submittedTitle } : {}),
       }),
     })
     if (response.status === 401) { location.href = '/login'; return }
@@ -5471,14 +5481,76 @@ function studentProfileHistorySearchText(record) {
   return parts.filter(Boolean).join(' ').toLowerCase()
 }
 
+function studentProfileSortState() {
+  const raw = state.studentProfileSort && typeof state.studentProfileSort === 'object'
+    ? state.studentProfileSort
+    : { time: 'desc', confidence: '', order: ['time'] }
+  const stateValue = {
+    time: ['asc', 'desc'].includes(raw.time) ? raw.time : '',
+    confidence: ['asc', 'desc'].includes(raw.confidence) ? raw.confidence : '',
+    order: Array.isArray(raw.order) ? raw.order.filter(key => key === 'time' || key === 'confidence') : [],
+  }
+  for (const key of ['time', 'confidence']) {
+    if (stateValue[key] && !stateValue.order.includes(key)) stateValue.order.push(key)
+  }
+  stateValue.order = stateValue.order.filter(key => Boolean(stateValue[key]))
+  return stateValue
+}
+
+function studentProfileConfidenceScore(value) {
+  const raw = String(value || '').trim().toLowerCase()
+  if (raw === 'high' || raw === '高') return 3
+  if (raw === 'medium' || raw === '中') return 2
+  if (raw === 'low' || raw === '低') return 1
+  return 0
+}
+
+function studentProfileSortLabel(key, direction) {
+  if (key === 'confidence') {
+    return direction === 'asc' ? '置信度（低→高）' : '置信度（高→低）'
+  }
+  return direction === 'asc' ? '时间（旧→新）' : '时间（新→旧）'
+}
+
+function studentProfileSortNote() {
+  const sort = studentProfileSortState()
+  if (sort.order.length < 2) return ''
+  return `同时启用：先按${studentProfileSortLabel(sort.order[0], sort[sort.order[0]])}，再按${studentProfileSortLabel(sort.order[1], sort[sort.order[1]])}`
+}
+
 function studentProfileHistoryFilteredItems(items) {
   const query = String(state.studentProfileSearch || '').trim().toLowerCase()
   const matched = (Array.isArray(items) ? items : []).filter(item => !query || studentProfileHistorySearchText(item).includes(query))
-  const factor = state.studentProfileSort === 'asc' ? 1 : -1
-  return matched.sort((left, right) => (
-    String(left.createdAt || '').localeCompare(String(right.createdAt || '')) * factor
-    || String(studentProfileRecordId(left)).localeCompare(String(studentProfileRecordId(right))) * factor
-  ))
+  const sort = studentProfileSortState()
+  if (!sort.order.length) return matched
+  return matched.sort((left, right) => {
+    for (const key of sort.order) {
+      const factor = sort[key] === 'asc' ? 1 : -1
+      let diff = 0
+      if (key === 'confidence') {
+        const leftConfidence = left.result?.confidence || left.confidence || ''
+        const rightConfidence = right.result?.confidence || right.confidence || ''
+        diff = studentProfileConfidenceScore(leftConfidence) - studentProfileConfidenceScore(rightConfidence)
+      } else {
+        diff = String(left.createdAt || '').localeCompare(String(right.createdAt || ''))
+      }
+      if (diff) return diff * factor
+    }
+    return 0
+  })
+}
+
+function updateStudentProfileSort(kind, value) {
+  if (kind !== 'time' && kind !== 'confidence') return
+  const sort = studentProfileSortState()
+  const nextValue = ['asc', 'desc'].includes(value) ? value : ''
+  sort[kind] = nextValue
+  if (nextValue) {
+    if (!sort.order.includes(kind)) sort.order.push(kind)
+  } else {
+    sort.order = sort.order.filter(key => key !== kind)
+  }
+  state.studentProfileSort = sort
 }
 
 function studentProfileHistoryCountText(items, visibleItems) {
@@ -5520,7 +5592,6 @@ function studentProfileHistoryBodyHtml(student, box, items, selectedRecord) {
         <span class="cuoti-profile-history-title">${esc(title)}</span>
         <span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span>
       </button>
-      <button type="button" class="cuoti-profile-history-rename" data-student-profile-rename="${esc(id)}" data-student-profile-name="${esc(name)}">重命名</button>
       <button type="button" class="cuoti-profile-history-delete" data-student-profile-delete="${esc(id)}" data-student-profile-name="${esc(name)}" ${state.studentProfileDeletePending === id ? 'disabled' : ''}>${state.studentProfileDeletePending === id ? '删除中…' : '删除'}</button>
     </div>`
   }).join('')}</div>`
@@ -5538,13 +5609,15 @@ function refreshStudentProfileHistoryResults() {
   body.innerHTML = studentProfileHistoryBodyHtml(student, box, items, selected)
   const count = document.querySelector('[data-student-profile-history-count]')
   if (count) count.textContent = studentProfileHistoryCountText(items, studentProfileHistoryFilteredItems(items))
+  const note = document.querySelector('[data-student-profile-sort-note]')
+  if (note) note.textContent = studentProfileSortNote()
 }
 
 function studentProfileHistoryHtml(student, box, items, selectedRecord) {
   const name = student.name
   const saveError = state.studentProfileSaveError?.[name] || ''
   const visibleItems = studentProfileHistoryFilteredItems(items)
-  const sort = state.studentProfileSort === 'asc' ? 'asc' : 'desc'
+  const sort = studentProfileSortState()
   return `<section class="cuoti-profile-history">
     <div class="cuoti-profile-history-head">
       <div><b>历史 AI 分析</b><span data-student-profile-history-count>${esc(studentProfileHistoryCountText(items, visibleItems))}</span></div>
@@ -5552,106 +5625,22 @@ function studentProfileHistoryHtml(student, box, items, selectedRecord) {
     </div>
     ${items.length ? `<div class="cuoti-profile-history-tools">
       <input type="search" data-student-profile-search value="${esc(state.studentProfileSearch || '')}" placeholder="搜索名称、摘要或内容" aria-label="搜索历史 AI 分析">
-      <select data-student-profile-sort aria-label="历史 AI 分析排序">
-        <option value="desc"${sort === 'desc' ? ' selected' : ''}>倒序 · 最新在前</option>
-        <option value="asc"${sort === 'asc' ? ' selected' : ''}>正序 · 最早在前</option>
+      <select data-student-profile-sort="time" aria-label="按时间排序">
+        <option value=""${!sort.time ? ' selected' : ''}>时间：不排序</option>
+        <option value="desc"${sort.time === 'desc' ? ' selected' : ''}>时间：新→旧</option>
+        <option value="asc"${sort.time === 'asc' ? ' selected' : ''}>时间：旧→新</option>
+      </select>
+      <select data-student-profile-sort="confidence" aria-label="按置信度排序">
+        <option value=""${!sort.confidence ? ' selected' : ''}>置信度：不排序</option>
+        <option value="desc"${sort.confidence === 'desc' ? ' selected' : ''}>置信度：高→低</option>
+        <option value="asc"${sort.confidence === 'asc' ? ' selected' : ''}>置信度：低→高</option>
       </select>
     </div>` : ''}
+    <div class="cuoti-profile-sort-note" data-student-profile-sort-note>${esc(studentProfileSortNote())}</div>
     ${box?.error ? `<div class="cuoti-error cuoti-profile-history-error">读取历史分析失败：${esc(box.error)} <button class="cuoti-btn" type="button" data-student-profile-retry="${esc(name)}">重试</button></div>` : ''}
     ${saveError ? `<div class="cuoti-error cuoti-profile-history-error">${esc(saveError)}</div>` : ''}
     <div id="student-profile-history-body">${studentProfileHistoryBodyHtml(student, box, items, selectedRecord)}</div>
   </section>`
-}
-
-function openStudentProfileRename(name, id) {
-  const record = studentProfileHistoryBox(name).items.find(item => studentProfileRecordId(item) === id)
-  if (!record) return
-  const confidence = record.result?.confidence || record.confidence || ''
-  state.studentProfileRename = {
-    name,
-    id,
-    title: String(record.title || studentProfileDefaultTitle(name, confidence, record.createdAt) || record.summary || '').trim(),
-    saving: false,
-    error: '',
-  }
-  renderStudentProfileRenameModal()
-}
-
-function renderStudentProfileRenameModal() {
-  const target = state.studentProfileRename
-  if (!target) return
-  modalRoot.innerHTML = `<div class="cuoti-backdrop"><section class="cuoti-modal cuoti-profile-rename-modal" role="dialog" aria-modal="true" aria-label="重命名 AI 分析">
-    <header class="cuoti-modal-viewer-head">
-      <div><div class="cuoti-modal-kicker">RENAME</div><div class="cuoti-modal-title">重命名 AI 分析</div><div class="cuoti-modal-sub">${esc(target.name)} · 只修改这份分析的名称，不影响分析内容。</div></div>
-      <button class="cuoti-close" type="button" data-close-student-profile-rename aria-label="关闭">×</button>
-    </header>
-    <form class="cuoti-profile-rename-form" data-student-profile-rename-form>
-      <label class="cuoti-report-edit-field"><span>分析名称</span><input name="profileTitle" value="${esc(target.title)}" maxlength="120" autocomplete="off" placeholder="输入分析名称"></label>
-      ${target.error ? `<div class="cuoti-error">${esc(target.error)}</div>` : ''}
-      <div class="cuoti-profile-viewer-toolbar"><button class="cuoti-btn" type="button" data-close-student-profile-rename>取消</button><button class="cuoti-btn cuoti-primary" type="submit"${target.saving ? ' disabled' : ''}>${target.saving ? '保存中…' : '保存名称'}</button></div>
-    </form>
-  </section></div>`
-  const input = modalRoot.querySelector('[name="profileTitle"]')
-  if (input) {
-    input.focus()
-    input.select()
-  }
-}
-
-function closeStudentProfileRename() {
-  state.studentProfileRename = null
-  modalRoot.innerHTML = ''
-}
-
-async function saveStudentProfileRename(form) {
-  const target = state.studentProfileRename
-  if (!target || target.saving) return
-  const title = Array.from(String(form.querySelector('[name="profileTitle"]')?.value || '').trim()).slice(0, 120).join('').trim()
-  if (!title) {
-    target.error = '分析名称不能为空'
-    renderStudentProfileRenameModal()
-    return
-  }
-  target.title = title
-  target.saving = true
-  target.error = ''
-  renderStudentProfileRenameModal()
-  try {
-    const response = await fetch('/api/students/profile-analyses', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: target.id, title }),
-    })
-    if (response.status === 401) { location.href = '/login'; return }
-    const body = await response.json()
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const saved = body.data || {}
-    const name = target.name
-    const box = studentProfileHistoryBox(name)
-    const items = (box.items || []).map(item => (
-      studentProfileRecordId(item) === target.id
-        ? { ...item, title: saved.title || title, titleCustomized: true, updatedAt: saved.updatedAt || item.updatedAt }
-        : item
-    ))
-    state.studentProfileHistory = {
-      ...(state.studentProfileHistory || {}),
-      [name]: { ...box, items },
-    }
-    if (state.studentProfileViewer?.recordId === target.id && state.studentProfileViewer?.name === name) {
-      state.studentProfileViewer.record = {
-        ...state.studentProfileViewer.record,
-        title: saved.title || title,
-        titleCustomized: true,
-      }
-    }
-    state.studentProfileRename = null
-    modalRoot.innerHTML = ''
-    if (isStudentProfileActive(name)) refreshStudentDetail()
-  } catch (error) {
-    target.saving = false
-    target.error = error.message || String(error)
-    renderStudentProfileRenameModal()
-  }
 }
 
 async function runCardAi(run) {
@@ -6500,7 +6489,7 @@ content.addEventListener('scroll', event => {
 
 content.addEventListener('change', event => {
   if (event.target.matches('[data-student-profile-sort]')) {
-    state.studentProfileSort = event.target.value === 'asc' ? 'asc' : 'desc'
+    updateStudentProfileSort(event.target.dataset.studentProfileSort, event.target.value)
     refreshStudentProfileHistoryResults()
     return
   }
@@ -6673,11 +6662,6 @@ content.addEventListener('click', event => {
   const profileSelect = event.target.closest('[data-student-profile-select]')
   if (profileSelect) {
     selectStudentProfileAnalysis(profileSelect.dataset.studentProfileName, profileSelect.dataset.studentProfileSelect)
-    return
-  }
-  const profileRename = event.target.closest('[data-student-profile-rename]')
-  if (profileRename) {
-    openStudentProfileRename(profileRename.dataset.studentProfileName, profileRename.dataset.studentProfileRename)
     return
   }
   const profileViewerOpen = event.target.closest('[data-profile-viewer-open]')
@@ -7138,8 +7122,6 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-intake-ai-apply]')) { applyIntakeAiPreview(); return }
   if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-intake-ai-result-modal')) { closeIntakeAiPreview(); return }
   if (event.target.closest('[data-close-student-profile-viewer]')) { closeStudentProfileViewer(); return }
-  if (event.target.closest('[data-close-student-profile-rename]')) { closeStudentProfileRename(); return }
-  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-profile-rename-modal')) { closeStudentProfileRename(); return }
   if (event.target.closest('[data-student-profile-viewer-edit]')) {
     if (state.studentProfileViewer) {
       state.studentProfileViewer.editing = true
@@ -7458,11 +7440,6 @@ modalRoot.addEventListener('submit', event => {
     saveStudentProfileViewerEdit(event.target)
     return
   }
-  if (event.target.matches('[data-student-profile-rename-form]')) {
-    event.preventDefault()
-    saveStudentProfileRename(event.target)
-    return
-  }
   if (event.target.matches('[data-report-edit-form]')) {
     event.preventDefault()
     saveReportEditForm(event.target)
@@ -7624,7 +7601,6 @@ window.addEventListener('keydown', event => {
     else if (lightboxRoot.childElementCount) closeLightbox()
     else if (state.intakeAiPreview) closeIntakeAiPreview()
     else if (state.studentProfileViewer) closeStudentProfileViewer()
-    else if (state.studentProfileRename) closeStudentProfileRename()
     else if (state.aiRun?.configMenuOpen) { state.aiRun.configMenuOpen = false; renderAiRunModal() }
     else if (modalRoot.querySelector('[data-ai-standard-form][data-from-run="true"]')) closeAiStandardModal()
     else if (modalRoot.querySelector('[data-ai-template-form][data-from-run="true"]')) closeAiTemplateModal()
