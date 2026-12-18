@@ -5505,7 +5505,7 @@ function studentProfileHistoryHtml(student, box, items, selectedRecord) {
       <button type="button" class="cuoti-profile-history-select" data-student-profile-select="${esc(id)}" data-student-profile-name="${esc(name)}" aria-pressed="${id === selectedId ? 'true' : 'false'}">
         <span class="cuoti-profile-history-time">${esc(reportSavedTime(item.createdAt) || '时间未知')}</span>
         <span class="cuoti-profile-history-title">${esc(item.title || item.summary || 'AI 画像分析')}</span>
-        <span class="cuoti-profile-history-foot"><span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span><span class="cuoti-profile-history-open">查看 ›</span></span>
+        <span class="cuoti-profile-history-meta">${esc(meta || 'AI 画像分析')}</span>
       </button>
       <button type="button" class="cuoti-profile-history-delete" data-student-profile-delete="${esc(id)}" data-student-profile-name="${esc(name)}" ${state.studentProfileDeletePending === id ? 'disabled' : ''}>${state.studentProfileDeletePending === id ? '删除中…' : '删除'}</button>
     </div>`

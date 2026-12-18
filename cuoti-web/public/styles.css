@@ -4019,9 +4019,6 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 }
 .cuoti-ai-analysis .cuoti-profile-history-list { max-height: 320px; gap: 7px; }
 .cuoti-ai-analysis .cuoti-profile-history-select { padding: 9px 11px; border-radius: 10px; background: var(--cuoti-surface-2); }
-.cuoti-profile-history-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
-.cuoti-profile-history-foot .cuoti-profile-history-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cuoti-profile-history-open { flex: none; color: var(--cuoti-accent); font-size: 10px; font-weight: 600; }
 @media (max-width: 700px) {
   .cuoti-detail-tabs { width: 100%; }
   .cuoti-ai-hero { flex-wrap: wrap; align-items: flex-start; }
