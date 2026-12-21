@@ -4181,7 +4181,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 
 /* Account identity verification */
 .cuoti-account-identities { overflow: hidden; }
-.cuoti-identity-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.cuoti-identity-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .cuoti-identity-block { padding: 15px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); }
 .cuoti-identity-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
 .cuoti-identity-head h3 { margin: 0; font-size: 13px; }

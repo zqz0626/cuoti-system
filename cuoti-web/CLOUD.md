@@ -85,13 +85,13 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**。账号、个人资料、已验证的邮箱/手机号、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
+`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**。账号、个人资料、已验证的邮箱、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
 
-默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。注册必须验证邮箱，所以未配置 SMTP 时注册入口不可用；手机号不是必需项，短信服务可以不配。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
+默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。注册必须验证邮箱，所以未配置 SMTP 时注册入口不可用；手机号不参与注册、登录或找回密码验证。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
 
-### 验证码发送（邮箱 / 短信）
+### 验证码发送（邮箱）
 
-注册邮箱验证、更换/绑定邮箱或手机号、验证码登录和找回密码都会发送真实 6 位验证码。**注册与找回密码必须配置邮件（SMTP）**；手机号是可选的辅助登录方式，绑定手机号或使用短信验证码登录需要配置短信服务。未配置时接口会明确返回“发送服务未配置”，不会假装发送成功。把下面的变量填进 `.env`，再执行 `docker compose up -d --build`（Compose 已通过 `env_file` 把这些变量传入容器）。
+注册邮箱验证、更换邮箱、验证码登录和找回密码都会通过 SMTP 发送真实 6 位验证码。**必须配置邮件（SMTP）**；手机号不参与任何验证，不需要配置短信服务。未配置时接口会明确返回“发送服务未配置”，不会假装发送成功。把下面的变量填进 `.env`，再执行 `docker compose up -d --build`（Compose 已通过 `env_file` 把这些变量传入容器）。
 
 邮件使用 SMTP，QQ 邮箱、163、Gmail、企业邮箱均可。QQ/163 通常要填“SMTP 授权码”而不是登录密码：
 
@@ -105,28 +105,6 @@ CUOTI_SMTP_FROM=错题系统 <你的邮箱@qq.com>
 ```
 
 用 587 端口 STARTTLS 时改为 `CUOTI_SMTP_PORT=587`、`CUOTI_SMTP_SECURE=0`、`CUOTI_SMTP_STARTTLS=1`。`.env` 中的密码/授权码不要提交到 Git，保持 `chmod 600 .env`。
-
-短信三选一，`CUOTI_SMS_PROVIDER` 填 `aliyun`、`twilio` 或 `webhook`：
-
-```dotenv
-# 阿里云短信：短信签名和模板需审核通过，模板变量必须包含 ${code}
-CUOTI_SMS_PROVIDER=aliyun
-CUOTI_ALIYUN_SMS_ACCESS_KEY_ID=...
-CUOTI_ALIYUN_SMS_ACCESS_KEY_SECRET=...
-CUOTI_ALIYUN_SMS_SIGN_NAME=错题系统
-CUOTI_ALIYUN_SMS_TEMPLATE_CODE=SMS_123456789
-
-# 或 Twilio
-CUOTI_SMS_PROVIDER=twilio
-CUOTI_TWILIO_ACCOUNT_SID=...
-CUOTI_TWILIO_AUTH_TOKEN=...
-CUOTI_TWILIO_FROM=+1...
-
-# 或通用网关：向 URL POST JSON（to/phone/code/purpose/message），返回 2xx 即成功
-CUOTI_SMS_PROVIDER=webhook
-CUOTI_SMS_WEBHOOK_URL=https://你的网关/sms
-CUOTI_SMS_WEBHOOK_TOKEN=...
-```
 
 `CUOTI_SESSION_SECRET` 同时用于验证码哈希，必须保持随机且不要频繁更换；更换后旧登录和尚未使用的验证码会失效。
 

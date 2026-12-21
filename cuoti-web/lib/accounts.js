@@ -68,23 +68,12 @@ function normalizeEmail(value) {
   return email
 }
 
-function normalizePhone(value) {
-  let phone = String(value || '').trim().replace(/[\s\-()]/g, '')
-  if (/^1[3-9]\d{9}$/.test(phone)) phone = `+86${phone}`
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw httpError(400, '手机号格式不正确，请填写 +国家码 和号码，或 11 位大陆手机号')
-  return phone
-}
-
 function identityFor(type, value) {
   if (type === 'email') {
     const target = normalizeEmail(value)
     return { channel: 'email', type, target, key: target, purpose: 'bind_email' }
   }
-  if (type === 'phone') {
-    const target = normalizePhone(value)
-    return { channel: 'phone', type, target, key: target, purpose: 'bind_phone' }
-  }
-  throw httpError(400, '只支持绑定邮箱或手机号')
+  throw httpError(400, '目前只支持邮箱验证')
 }
 
 function maskIdentity(channel, target) {
@@ -147,8 +136,6 @@ export function publicUser(user) {
     profile: profileFromInput(user.profile || {}),
     email: user.email || '',
     emailVerifiedAt: iso(user.emailVerifiedAt),
-    phone: user.phone || '',
-    phoneVerifiedAt: iso(user.phoneVerifiedAt),
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
     sessionVersion: Number(user.sessionVersion || 0),
@@ -265,8 +252,6 @@ export async function authenticate(identifier, password) {
   const clauses = [{ usernameKey: key }]
   if (raw.includes('@')) {
     try { clauses.push({ emailKey: normalizeEmail(raw) }) } catch {}
-  } else {
-    try { clauses.push({ phoneKey: normalizePhone(raw) }) } catch {}
   }
   const user = await users.findOne({ $or: clauses })
   if (!user) {
@@ -422,9 +407,8 @@ async function consumeVerification({ purpose, userId, targetKey, code }) {
 
 async function issueVerification({ purpose, channel, target, key, userId, ip = '' }) {
   const status = notificationStatus()
-  if ((channel === 'email' && !status.emailConfigured) || (channel === 'phone' && !status.smsConfigured)) {
-    throw httpError(503, channel === 'email' ? '邮件发送服务未配置，请联系管理员' : '短信发送服务未配置，请联系管理员')
-  }
+  if (channel !== 'email') throw httpError(400, '目前只支持邮箱验证')
+  if (!status.emailConfigured) throw httpError(503, '邮件发送服务未配置，请联系管理员')
   const col = verificationsCollection()
   const now = new Date()
   const recent = await col.findOne({ purpose, targetKey: key }, { sort: { createdAt: -1 } })
@@ -462,10 +446,9 @@ export async function sendIdentityCode(userId, type, value, ip = '') {
   const users = usersCollection()
   const user = await users.findOne({ id: userId, status: 'active' })
   if (!user) throw httpError(401, '账号不可用，请重新登录')
-  const field = identity.channel === 'email' ? 'email' : 'phone'
-  if (user[`${field}Key`] === identity.key) throw httpError(400, `该${identity.channel === 'email' ? '邮箱' : '手机号'}已经绑定在当前账号`)
-  const conflict = await users.findOne({ [`${field}Key`]: identity.key, id: { $ne: userId } })
-  if (conflict) throw httpError(409, `该${identity.channel === 'email' ? '邮箱' : '手机号'}已被其他账号绑定`)
+  if (user.emailKey === identity.key) throw httpError(400, '该邮箱已经绑定在当前账号')
+  const conflict = await users.findOne({ emailKey: identity.key, id: { $ne: userId } })
+  if (conflict) throw httpError(409, '该邮箱已被其他账号绑定')
   return issueVerification({ purpose: identity.purpose, channel: identity.channel, target: identity.target, key: identity.key, userId, ip })
 }
 
@@ -474,60 +457,53 @@ export async function verifyIdentityCode(userId, type, value, code) {
   const users = usersCollection()
   const user = await users.findOne({ id: userId, status: 'active' })
   if (!user) throw httpError(401, '账号不可用，请重新登录')
-  const field = identity.channel === 'email' ? 'email' : 'phone'
-  if (user[`${field}Key`] === identity.key) throw httpError(400, `该${identity.channel === 'email' ? '邮箱' : '手机号'}已经绑定在当前账号`)
+  if (user.emailKey === identity.key) throw httpError(400, '该邮箱已经绑定在当前账号')
   await consumeVerification({ purpose: identity.purpose, userId, targetKey: identity.key, code })
-  const conflict = await users.findOne({ [`${field}Key`]: identity.key, id: { $ne: userId } })
-  if (conflict) throw httpError(409, `该${identity.channel === 'email' ? '邮箱' : '手机号'}已被其他账号绑定`)
+  const conflict = await users.findOne({ emailKey: identity.key, id: { $ne: userId } })
+  if (conflict) throw httpError(409, '该邮箱已被其他账号绑定')
   const now = new Date()
   let updated
   try {
     updated = await users.findOneAndUpdate(
       { id: userId, status: 'active' },
-      { $set: { [field]: identity.target, [`${field}Key`]: identity.key, [`${field}VerifiedAt`]: now, updatedAt: now } },
+      { $set: { email: identity.target, emailKey: identity.key, emailVerifiedAt: now, updatedAt: now } },
       { returnDocument: 'after' },
     )
   } catch (error) {
-    if (error?.code === 11000) throw httpError(409, `该${identity.channel === 'email' ? '邮箱' : '手机号'}已被其他账号绑定`)
+    if (error?.code === 11000) throw httpError(409, '该邮箱已被其他账号绑定')
     throw error
   }
   if (!updated) throw httpError(401, '账号不可用，请重新登录')
-  await audit(identity.channel === 'email' ? 'email_verified' : 'phone_verified', { userId, channel: identity.channel })
+  await audit('email_verified', { userId, channel: 'email' })
   return publicUser(updated)
 }
 
 export async function sendLoginCode(identifier, ip = '') {
   const raw = String(identifier || '').trim()
-  if (!raw) throw httpError(400, '请输入已验证的邮箱或手机号')
-  const isEmail = raw.includes('@')
-  const identity = isEmail
-    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw) }
-    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw) }
+  if (!raw) throw httpError(400, '请输入已验证的邮箱')
+  if (!raw.includes('@')) throw httpError(400, '登录验证码只支持已验证的邮箱')
+  const email = normalizeEmail(raw)
   const status = notificationStatus()
-  if ((identity.channel === 'email' && !status.emailConfigured) || (identity.channel === 'phone' && !status.smsConfigured)) {
-    throw httpError(503, identity.channel === 'email' ? '邮件发送服务未配置，请联系管理员' : '短信发送服务未配置，请联系管理员')
-  }
-  const user = await usersCollection().findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  if (!status.emailConfigured) throw httpError(503, '邮件发送服务未配置，请联系管理员')
+  const user = await usersCollection().findOne({ emailKey: email, status: 'active' })
   if (user) {
-    await issueVerification({ purpose: 'login_code', channel: identity.channel, target: identity.target, key: identity.key, userId: user.id, ip })
+    await issueVerification({ purpose: 'login_code', channel: 'email', target: email, key: email, userId: user.id, ip })
   }
-  return { channel: identity.channel, expiresInMinutes: 10, resendAfter: 60 }
+  return { channel: 'email', expiresInMinutes: 10, resendAfter: 60 }
 }
 
 export async function verifyLoginCode(identifier, code) {
   const raw = String(identifier || '').trim()
-  if (!raw) throw httpError(400, '请输入已验证的邮箱或手机号')
-  const isEmail = raw.includes('@')
-  const identity = isEmail
-    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw) }
-    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw) }
+  if (!raw) throw httpError(400, '请输入已验证的邮箱')
+  if (!raw.includes('@')) throw httpError(400, '登录验证码只支持已验证的邮箱')
+  const email = normalizeEmail(raw)
   const users = usersCollection()
-  const user = await users.findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  const user = await users.findOne({ emailKey: email, status: 'active' })
   if (!user) throw httpError(400, '验证码不正确或已过期，请重新发送')
-  await consumeVerification({ purpose: 'login_code', userId: user.id, targetKey: identity.key, code })
+  await consumeVerification({ purpose: 'login_code', userId: user.id, targetKey: email, code })
   const lastLoginAt = new Date()
   await users.updateOne({ _id: user._id }, { $set: { lastLoginAt } })
-  await audit('login_code', { userId: user.id, channel: identity.channel })
+  await audit('login_code', { userId: user.id, channel: 'email' })
   return { ok: true, user: publicUser({ ...user, lastLoginAt }) }
 }
 

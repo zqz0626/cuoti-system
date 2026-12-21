@@ -57,7 +57,7 @@ export function smsConfigured() {
 }
 
 export function notificationStatus() {
-  return { emailConfigured: emailConfigured(), smsConfigured: smsConfigured(), smsProvider: smsProvider() || 'none' }
+  return { emailConfigured: emailConfigured() }
 }
 
 class SmtpConnection {

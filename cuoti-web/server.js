@@ -384,7 +384,7 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       await sendLoginCode(payload.identifier, String(ip))
-      json(res, 200, { ok: true, data: { sent: true, message: '如果该邮箱或手机号已绑定账号，登录验证码已发送' } })
+      json(res, 200, { ok: true, data: { sent: true, message: '如果该已验证邮箱已绑定账号，登录验证码已发送' } })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/auth/login-code/verify') {

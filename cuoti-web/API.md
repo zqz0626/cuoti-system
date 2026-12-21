@@ -8,10 +8,10 @@
 POST /api/login
 content-type: application/json
 
-{"username":"admin 或 已验证邮箱/手机号","password":"..."}
+{"username":"admin 或 已验证邮箱","password":"..."}
 ```
 
-未启用账号时登录接口直接跳过；启用后 `username` 字段可以填用户名、已验证邮箱或已验证手机号，用户名或密码错误统一返回 401。账号存储需要 MongoDB（`GET /api/auth/config` 的 `accountsReady`）；未连接时返回 503。初始管理员只在没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建。
+未启用账号时登录接口直接跳过；启用后 `username` 字段可以填用户名或已验证邮箱，用户名或密码错误统一返回 401。账号存储需要 MongoDB（`GET /api/auth/config` 的 `accountsReady`）；未连接时返回 503。初始管理员只在没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建。
 
 成功后服务器下发 Cookie：
 
@@ -29,9 +29,9 @@ GET /logout
 
 ## 注册与账号
 
-`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled, registrationEmailRequired, accountsReady, emailConfigured, smsConfigured, smsProvider }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`；`registrationEnabled` 还要求邮件发送服务已配置。
+`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled, registrationEmailRequired, accountsReady, emailConfigured }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`；`registrationEnabled` 还要求邮件发送服务已配置。
 
-注册必须验证邮箱（手机号不是必需项）：
+注册必须验证邮箱（手机号不参与任何验证）：
 
 ```http
 POST /api/register/email/send
@@ -60,16 +60,16 @@ content-type: application/json
 POST /api/auth/login-code/send
 content-type: application/json
 
-{"identifier":"已验证邮箱或手机号"}
+{"identifier":"已验证邮箱"}
 ```
 
-只向状态为 `active` 且已绑定该邮箱/手机号的账号发送 6 位验证码；无论账号是否存在都返回相同的 `{ sent: true, message }`。未配置发送服务返回 503，接口按 IP 和目标限制发送频率。
+只向状态为 `active` 且已绑定该已验证邮箱的账号发送 6 位验证码；无论账号是否存在都返回相同的 `{ sent: true, message }`。非邮箱标识返回 400；未配置邮件服务返回 503，接口按 IP 和目标限制发送频率。
 
 ```http
 POST /api/auth/login-code/verify
 content-type: application/json
 
-{"identifier":"已验证邮箱或手机号","code":"123456"}
+{"identifier":"已验证邮箱","code":"123456"}
 ```
 
 验证通过后设置 `cuoti_session` Cookie 并返回 `{ user }`；验证码规则与绑定验证码相同（10 分钟、60 秒冷却、最多 5 次尝试）。
@@ -84,7 +84,7 @@ content-type: application/json
 {"displayName":"张老师","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/phone/phoneVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示。
+`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示；手机号不参与验证或登录。
 
 ```http
 POST /api/account/password
@@ -95,7 +95,7 @@ content-type: application/json
 
 验证当前密码后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号存储在 MongoDB 的 `users` 集合（密码为 scrypt 哈希）。旧版 `users.json` 只在首次启动且 `users` 为空时迁移。
 
-### 绑定邮箱或手机号（需要登录）
+### 绑定或更换邮箱（需要登录）
 
 ```http
 POST /api/account/identities/send-code
@@ -104,7 +104,7 @@ content-type: application/json
 {"type":"email","value":"teacher@example.com"}
 ```
 
-`type` 为 `email` 或 `phone`；手机号支持 11 位大陆手机号或 `+国家码` 格式。成功返回 `{ channel, target（脱敏）, expiresInMinutes: 10, resendAfter: 60 }`。服务器通过 SMTP 或配置的短信服务真实发送 6 位验证码；未配置对应服务返回 503，邮箱/手机号已被其他账号绑定返回 409，60 秒内重发或次数过多返回 429。
+`type` 只支持 `email`（传 `phone` 返回 400）。成功返回 `{ channel, target（脱敏）, expiresInMinutes: 10, resendAfter: 60 }`。服务器通过 SMTP 真实发送 6 位验证码；未配置邮件服务返回 503，邮箱已被其他账号绑定返回 409，60 秒内重发或次数过多返回 429。
 
 ```http
 POST /api/account/identities/verify
@@ -113,7 +113,7 @@ content-type: application/json
 {"type":"email","value":"teacher@example.com","code":"123456"}
 ```
 
-验证通过后返回更新后的账号，`email`/`emailVerifiedAt` 或 `phone`/`phoneVerifiedAt` 被写入；同一个已验证邮箱/手机号只能绑定一个账号，重复返回 409。验证码只保存 HMAC 哈希在 `account_verifications` 集合，10 分钟过期，连续输错 5 次失效。
+验证通过后返回更新后的账号，`email`/`emailVerifiedAt` 被写入；同一个已验证邮箱只能绑定一个账号，重复返回 409。验证码只保存 HMAC 哈希在 `account_verifications` 集合，10 分钟过期，连续输错 5 次失效。
 
 ### 找回密码（不需要登录）
 
@@ -124,7 +124,7 @@ content-type: application/json
 {"identifier":"已验证邮箱"}
 ```
 
-找回密码只接受已验证邮箱（传入手机号返回 400）。无论账号是否存在都返回相同的 `{ sent: true, message }`；存在且已绑定时向该邮箱发送验证码（用途 `reset_password`）。
+找回密码只接受已验证邮箱（手机号不参与验证）。无论账号是否存在都返回相同的 `{ sent: true, message }`；存在且已绑定时向该邮箱发送验证码（用途 `reset_password`）。
 
 ```http
 POST /api/auth/password/reset
@@ -145,7 +145,7 @@ content-type: application/json
 {"id":"账号id","action":"approve"}
 ```
 
-`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱/手机号以释放唯一绑定。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱以释放唯一绑定。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
 
 ## 大纲
 

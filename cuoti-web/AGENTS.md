@@ -60,7 +60,7 @@ cuoti-web/
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
 │  ├─ accounts.js             账号、scrypt 哈希、验证码与审批（Mongo）
-│  ├─ notify.js               SMTP / 阿里云 / Twilio / webhook 验证码发送
+│  ├─ notify.js               SMTP 邮件验证码发送（旧短信适配器未启用）
 │  ├─ analysis.js             调用 OpenAI 兼容 /chat/completions
 │  ├─ analysis-prompts.js     六种场景、默认标准/大纲、占位符、消息拼装
 │  ├─ similar.js              同类型题 AI 结果规范化、图片/关联/去重键
@@ -102,7 +102,7 @@ cuoti-web/
 
 相关环境变量：`CUOTI_HOME`、`CUOTI_USERS_FILE`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_USERNAME`、`CUOTI_PASSWORD`、`CUOTI_REGISTRATION_MODE`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
 
-验证码发送：`CUOTI_SMTP_HOST/PORT/SECURE/STARTTLS/USER/PASS/FROM`、`CUOTI_SMS_PROVIDER`（`aliyun`/`twilio`/`webhook`）及对应密钥变量；完整清单见 `.env.example`。
+验证码发送：`CUOTI_SMTP_HOST/PORT/SECURE/STARTTLS/USER/PASS/FROM`；完整清单见 `.env.example`。
 
 > 直接运行 `node server.js` 不会自动读取 `.env`；`start.ps1` / `start-lan.ps1` 会读取并注入，Docker Compose 也使用它。
 
@@ -171,8 +171,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.2 鉴权与安全
 
-- 账号存 Mongo `users`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员；之后 env 不再覆盖账号密码。注册必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱和 `emailVerifiedAt`），手机号可选、只辅助登录；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
-- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt` 或 `phone/phoneVerifiedAt`，已验证邮箱/手机号唯一；登录可用用户名、已验证邮箱/手机号 + 密码，或邮箱/手机号一次性验证码（`sendLoginCode`/`verifyLoginCode`）。`lib/notify.js` 支持 SMTP、阿里云短信、Twilio、webhook；未配置服务返回 503。
+- 账号存 Mongo `users`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员；之后 env 不再覆盖账号密码。注册必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱和 `emailVerifiedAt`），手机号不参与任何注册/登录验证；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
+- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt`，已验证邮箱唯一；登录可用用户名、已验证邮箱 + 密码，或已验证邮箱一次性验证码（`sendLoginCode`/`verifyLoginCode`）。手机号不参与任何验证或登录（旧 `phone*` 数据/索引保留但不读取、不写入）；`lib/notify.js` 当前只启用 SMTP；未配置服务返回 503。
 - 启用账号时（设置 `CUOTI_PASSWORD` 或 Mongo 有账号），除 `/api/login`、`/api/register`、`/api/auth/password/*`、`/api/auth/config`、`/login`、`/register`、`/reset-password` 外所有 API/页面要求有效会话；token 含用户 id 与 `sessionVersion`，7 天，改密码/重置密码递增版本使旧会话失效；登录/注册/找回密码有按 IP 限流。管理员可访问 `/api/admin/*`（审批注册）和 `/api/mongo/sync`，普通用户返回 403。
 - `start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；未设置时每次启动随机生成，重启后旧登录失效。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。

@@ -44,8 +44,8 @@
       <button class="tab" id="tab-code" type="button" data-login-tab="code" role="tab" aria-selected="false">验证码登录</button>
     </div>
     <form id="login-form">
-      <p>请输入用户名，或已验证的邮箱 / 手机号，以及密码。</p>
-      <label for="username">用户名 / 已验证邮箱或手机号</label>
+      <p>请输入用户名，或已验证的邮箱，以及密码。</p>
+      <label for="username">用户名 / 已验证邮箱</label>
       <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
       <label for="password">密码</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required>
@@ -53,9 +53,9 @@
       <div class="error" id="error"></div>
     </form>
     <form id="code-form" hidden>
-      <p>向已验证的邮箱或手机号发送 6 位一次性登录验证码，不需要密码。</p>
-      <label for="code-identifier">已验证的邮箱或手机号</label>
-      <input id="code-identifier" name="identifier" type="text" autocapitalize="none" spellcheck="false" required>
+      <p>向已验证的邮箱发送 6 位一次性登录验证码，不需要密码。</p>
+      <label for="code-identifier">已验证的邮箱</label>
+      <input id="code-identifier" name="identifier" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>
       <button class="secondary" id="send-code" type="button">发送登录验证码</button>
       <div class="hint" id="code-hint" hidden></div>
       <label for="code">6 位验证码</label>
@@ -123,7 +123,7 @@
       codeError.textContent = ''
       codeHint.hidden = true
       const identifier = codeIdentifier.value.trim()
-      if (!identifier) { codeError.textContent = '请输入已验证的邮箱或手机号'; return }
+      if (!identifier) { codeError.textContent = '请输入已验证的邮箱'; return }
       sendButton.disabled = true
       sendButton.textContent = '发送中…'
       try {
@@ -135,7 +135,7 @@
         const body = await response.json().catch(() => ({}))
         if (!response.ok || !body.ok) throw new Error(body.error || '发送失败')
         codeHint.hidden = false
-        codeHint.textContent = body.data?.message || '如果该邮箱或手机号已绑定账号，登录验证码已发送'
+        codeHint.textContent = body.data?.message || '如果该已验证邮箱已绑定账号，登录验证码已发送'
         codeInput.value = ''
         codeInput.focus()
       } catch (err) {

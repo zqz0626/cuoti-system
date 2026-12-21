@@ -200,10 +200,10 @@ const state = {
   accountNotice: null,
   accountPasswordBusy: false,
   notification: null,
-  identityInputs: { email: '', phone: '' },
-  identityCodes: { email: '', phone: '' },
-  identityNotice: { email: { text: '', error: false }, phone: { text: '', error: false } },
-  identityBusy: { email: '', phone: '' },
+  identityInputs: { email: '' },
+  identityCodes: { email: '' },
+  identityNotice: { email: { text: '', error: false } },
+  identityBusy: { email: '' },
   adminUsers: null,
   adminUsersLoading: false,
   adminUsersError: '',
@@ -2251,7 +2251,7 @@ const HELP_SEARCH_RELATIONS = [
   ['新增学生', '新学生', '添加学生', '创建学生'],
   ['登录', '密码', '退出', '会话', '重新登录'],
   ['注册', '账号', '账户', '用户名', '个人信息', '个人资料', '审批', '管理员'],
-  ['验证码', '绑定邮箱', '绑定手机号', '邮箱绑定', '手机号绑定', '找回密码', '忘记密码'],
+  ['验证码', '绑定邮箱', '邮箱绑定', '找回密码', '忘记密码'],
   ['快捷键', '方向键', 'esc', '关闭弹窗', '键盘'],
   ['窄屏', '平板', '响应式', '横屏'],
 ]
@@ -5222,7 +5222,6 @@ function adminUsersHtml() {
         <strong>${esc(user.displayName)} <span class="cuoti-account-handle">@${esc(user.username)}</span></strong>
         <small>${esc(summary || '未填写联系方式')}</small>
         ${user.email ? `<small>邮箱：${esc(user.email)}（已验证）</small>` : ''}
-        ${user.phone ? `<small>手机：${esc(user.phone)}（已验证）</small>` : ''}
         ${user.profile?.bio ? `<small>${esc(user.profile.bio)}</small>` : ''}
         <small>申请于 ${esc(accountDateText(user.createdAt) || '未知时间')}</small>
       </div>
@@ -5234,7 +5233,7 @@ function adminUsersHtml() {
   }).join('')
   const memberRows = members.map(user => `<div class="cuoti-account-member">
     <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">@${esc(user.username)}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
-    <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : '', user.phone ? `手机 ${user.phone}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
+    <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
   </div>`).join('')
   let body = ''
   if (state.adminUsersLoading && state.adminUsers === null) body = '<div class="cuoti-account-note">正在读取账号列表…</div>'
@@ -5258,14 +5257,12 @@ function identityBlockHtml(channel, label, current, verifiedAt, placeholder) {
   const code = state.identityCodes?.[channel] || ''
   const notice = state.identityNotice?.[channel] || { text: '', error: false }
   const busy = state.identityBusy?.[channel] || ''
-  const configured = state.notification
-    ? (channel === 'email' ? state.notification.emailConfigured : state.notification.smsConfigured)
-    : true
+  const configured = state.notification ? state.notification.emailConfigured : true
   const status = current ? '已验证' : '未绑定'
   return `<div class="cuoti-identity-block" data-identity-channel="${channel}">
     <div class="cuoti-identity-head"><h3>${esc(label)}</h3><span class="cuoti-account-role">${esc(status)}</span></div>
     ${current ? `<div class="cuoti-identity-value">${esc(current)}</div>` : `<div class="cuoti-identity-value is-empty">尚未绑定${esc(label)}</div>`}
-    ${configured ? '' : `<div class="cuoti-account-note" data-error="true">服务器尚未配置${channel === 'email' ? '邮件' : '短信'}发送服务，暂时无法发送验证码。</div>`}
+    ${configured ? '' : '<div class="cuoti-account-note" data-error="true">服务器尚未配置邮件发送服务，暂时无法发送验证码。</div>'}
     <div class="cuoti-identity-row">
       <input data-identity-input="${channel}" value="${esc(value)}" maxlength="${channel === 'email' ? 254 : 24}" placeholder="${esc(current ? `输入新的${label}` : placeholder)}" aria-label="${esc(label)}">
       <button class="cuoti-btn" type="button" data-identity-send="${channel}"${busy || !configured ? ' disabled' : ''}>${busy === 'send' ? '发送中…' : '发送验证码'}</button>
@@ -5328,11 +5325,10 @@ function accountPageHtml() {
       </section>
     </div>
     <section class="cuoti-account-card cuoti-account-identities">
-      <h2>邮箱与手机号</h2>
-      <p class="cuoti-account-note">邮箱是账号必需信息，验证后可用于登录和找回密码；手机号可选，验证后用于辅助登录。绑定前会向新邮箱或手机号发送真实验证码，验证码 10 分钟内有效，60 秒内只能发送一次。</p>
+      <h2>邮箱</h2>
+      <p class="cuoti-account-note">邮箱是账号必需信息，验证后可用于登录和找回密码。绑定前会向新邮箱发送真实验证码，验证码 10 分钟内有效，60 秒内只能发送一次。</p>
       <div class="cuoti-identity-grid">
         ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
-        ${identityBlockHtml('phone', '手机号', user.phone, user.phoneVerifiedAt, '13800000000 或 +8613800000000')}
       </div>
     </section>
     ${user.role === 'admin' ? adminUsersHtml() : ''}
@@ -5408,7 +5404,7 @@ async function changeAccountPassword(form) {
 
 async function sendIdentityCode(channel) {
   if (!state.account || state.identityBusy[channel]) return
-  const label = channel === 'email' ? '邮箱' : '手机号'
+  const label = '邮箱'
   const value = String(state.identityInputs[channel] || '').trim()
   if (!value) {
     state.identityNotice[channel] = { text: `请先输入${label}`, error: true }
@@ -5442,7 +5438,7 @@ async function sendIdentityCode(channel) {
 
 async function verifyIdentityCode(channel) {
   if (!state.account || state.identityBusy[channel]) return
-  const label = channel === 'email' ? '邮箱' : '手机号'
+  const label = '邮箱'
   const value = String(state.identityInputs[channel] || '').trim()
   const code = String(state.identityCodes[channel] || '').trim()
   if (!value) {
