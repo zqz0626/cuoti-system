@@ -350,7 +350,7 @@ const server = http.createServer(async (req, res) => {
       const result = await createRegistration(payload)
       json(res, 201, {
         ok: true,
-        data: { pending: result.pending, message: result.pending ? '注册申请已提交，等待管理员审批' : '注册成功，请登录' },
+        data: { pending: result.pending, message: result.pending ? '注册申请已提交，等待管理员审批' : '注册成功，请登录', accountId: result.user.accountId },
       })
       return
     }
@@ -413,7 +413,7 @@ const server = http.createServer(async (req, res) => {
         } else if (result.reason === 'disabled') {
           json(res, 401, { ok: false, error: '账号不可用，请联系管理员' })
         } else {
-          json(res, 401, { ok: false, error: '用户名或密码不正确' })
+          json(res, 401, { ok: false, error: '账号 ID、邮箱或密码不正确' })
         }
         return
       }
@@ -1117,9 +1117,10 @@ const server = http.createServer(async (req, res) => {
 
 await initMongo()
 const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD })
-if (accountInit.ready) {
-  if (accountInit.migrated) console.log(`账号系统：已从 users.json 迁移 ${accountInit.migrated} 个账号到 MongoDB`)
-  if (accountInit.adminSeeded) console.log(`账号系统：已初始化管理员账号 ${USERNAME}（密码以哈希保存）`)
+    if (accountInit.ready) {
+    if (accountInit.migrated) console.log(`账号系统：已从 users.json 迁移 ${accountInit.migrated} 个账号到 MongoDB`)
+    if (accountInit.idsAssigned) console.log(`账号系统：已为 ${accountInit.idsAssigned} 个既有账号分配数字 ID`)
+    if (accountInit.adminSeeded) console.log(`账号系统：已初始化管理员账号 ${USERNAME}（密码以哈希保存）`)
 } else {
   console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
 }

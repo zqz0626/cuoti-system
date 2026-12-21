@@ -111,7 +111,7 @@ PDF 导出需要本机有 Edge/Chrome（可用 `CUOTI_CHROME` / `CUOTI_EDGE` 指
 ### 4.2 MongoDB 模式（当前主要模式）
 
 - 启用条件：`MONGODB_URI` 或 `~/.cuoti-system/mongo.json` 中有 `uri`。
-- 集合：`students`、`cards`、`papers`、`documents`、`snapshots`，以及账号 `users`、`account_verifications`、`account_audit`。`documents` 常见 `type`：`学习报告`、`学生画像分析`、隔离导入的 `学情周报` / `组卷快照`，以及旧的档案、画像、学情摘要和说明文档；`snapshots` 只由 `syncFromFiles()` 写入，`buildMongoDashboard()` 每次根据 `students/cards` 实时计算，不读快照。
+- 集合：`students`、`cards`、`papers`、`documents`、`snapshots`，以及账号 `users`、`account_counters`、`account_verifications`、`account_audit`。`documents` 常见 `type`：`学习报告`、`学生画像分析`、隔离导入的 `学情周报` / `组卷快照`，以及旧的档案、画像、学情摘要和说明文档；`snapshots` 只由 `syncFromFiles()` 写入，`buildMongoDashboard()` 每次根据 `students/cards` 实时计算，不读快照。
 - `cards` 主要字段包括 `relPath`、`student`、`grade`、`topicId/topic/point/cause/status/difficulty`、`reviewCount`、`date`、`images`、`meta`、`body`、`similar` 等；题卡图片在 Mongo 模式常以 Data URL 保存。同类型题另有 `dedupeKey`（全局去重键：规范后的题目文本，无文字时用第一张题目图片 URL；不是数据库唯一索引）、`relatedWrongIds` 等。
 - 题库中的 `cards` 现在同时存两类题：错题（`type: 'wrong'` 或旧数据缺省）与同类型题（`type: 'similar'`）。同类型题用 `relatedWrongIds` 数组关联多道错题（多对多；同类型题的 `student` 可以为空），其上还有 `question/answer/analysis/similarity/images/body` 等字段。图片可带 `role: 'question' | 'solution'`。重复保存同类型题时只把新的 `relatedWrongIds` 合并进已有项，不会用新内容覆盖旧题；无效的关联 id 会被静默过滤。
 - 旧版嵌在错题 `similar` 数组里的同类题候选由 `migrateEmbeddedSimilars()` 在启动时拆成独立同类型题（幂等，原 `similar` 字段保留）；不要删除旧字段或重建集合。按学生统计/dashboard 的错题查询必须继续排除 `type:'similar'`。
@@ -171,8 +171,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.2 鉴权与安全
 
-- 账号存 Mongo `users`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员；之后 env 不再覆盖账号密码。注册必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱和 `emailVerifiedAt`），手机号不参与任何注册/登录验证；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
-- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt`，已验证邮箱唯一；登录可用用户名、已验证邮箱 + 密码，或已验证邮箱一次性验证码（`sendLoginCode`/`verifyLoginCode`）。手机号不参与任何验证或登录（旧 `phone*` 数据/索引保留但不读取、不写入）；`lib/notify.js` 当前只启用 SMTP；未配置服务返回 503。
+- 账号存 Mongo `users`、`account_counters`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员（仅内部用户名；登录用数字 ID）；之后 env 不再覆盖账号密码。数字 `accountId` 从 1 自增：`initAccounts` 为缺 ID 的旧账号补号（管理员优先，再按创建时间），`allocateAccountId` 用 `account_counters`；注册不再需要用户名（`username` 仅内部兼容），必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱、`emailVerifiedAt`、`accountId`），手机号不参与任何注册/登录验证；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
+- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt`，已验证邮箱唯一；密码登录只接受数字 `accountId` 或已验证邮箱（不再接受 `usernameKey`），或已验证邮箱一次性验证码（`sendLoginCode`/`verifyLoginCode`）。手机号不参与任何验证或登录（旧 `phone*` 数据/索引保留但不读取、不写入）；`lib/notify.js` 当前只启用 SMTP；未配置服务返回 503。
 - 启用账号时（设置 `CUOTI_PASSWORD` 或 Mongo 有账号），除 `/api/login`、`/api/register`、`/api/auth/password/*`、`/api/auth/config`、`/login`、`/register`、`/reset-password` 外所有 API/页面要求有效会话；token 含用户 id 与 `sessionVersion`，7 天，改密码/重置密码递增版本使旧会话失效；登录/注册/找回密码有按 IP 限流。管理员可访问 `/api/admin/*`（审批注册）和 `/api/mongo/sync`，普通用户返回 403。
 - `start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；未设置时每次启动随机生成，重启后旧登录失效。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
@@ -371,12 +371,6 @@ GET /api/help
 ```
 
 有密码时先通过 `/login` 登录，或本地用无密码服务测试；不要为了测试关闭真实环境的密码保护。
-
-### UI 回归建议
-
-- 至少走一遍：打开页面 → 切到相关视图 → 执行改动功能 → 关闭弹窗 → 刷新按钮 → 再打开确认状态；
-- AI 设置改动至少验证：AI 设置页默认/自定义项、AI 弹窗对应项、预览收起/展开、`+ 新增大纲` 往返；
-- 文档/帮助改动至少验证：帮助搜索命中、目录跳转、引用文案与真实按钮名称一致；
 
 ## 9. 明确不要做
 

@@ -52,6 +52,53 @@ async function audit(event, data = {}) {
   } catch {}
 }
 
+async function allocateAccountId() {
+  const db = mongoDatabase()
+  if (!db) throw httpError(503, '账号数据库未连接，请检查 MongoDB')
+  const counters = db.collection('account_counters')
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const doc = await counters.findOneAndUpdate(
+        { _id: 'accountId' },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      )
+      if (doc && Number.isSafeInteger(doc.seq) && doc.seq >= 1) return doc.seq
+    } catch (error) {
+      if (error?.code !== 11000) throw error
+    }
+  }
+  throw httpError(503, '账号 ID 分配失败，请稍后重试')
+}
+
+async function ensureAccountIds(users) {
+  const all = await users.find({}).toArray()
+  let next = all.reduce((max, user) => Number.isSafeInteger(user.accountId) && user.accountId > max ? user.accountId : max, 0)
+  const missing = all
+    .filter(user => !Number.isSafeInteger(user.accountId))
+    .sort((a, b) => {
+      const roleOrder = (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1)
+      if (roleOrder) return roleOrder
+      return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+    })
+  let assigned = 0
+  for (const user of missing) {
+    next += 1
+    await users.updateOne({ _id: user._id }, { $set: { accountId: next, updatedAt: new Date() } })
+    assigned += 1
+  }
+  return assigned
+}
+
+async function syncAccountCounter(users) {
+  const db = mongoDatabase()
+  if (!db) return
+  const top = await users.find({ accountId: { $type: 'number' } }).sort({ accountId: -1 }).limit(1).toArray()
+  const seq = top[0]?.accountId || 0
+  const counters = db.collection('account_counters')
+  await counters.updateOne({ _id: 'accountId' }, { $max: { seq } }, { upsert: true })
+}
+
 function cleanText(value, max) {
   return String(value ?? '').trim().slice(0, max)
 }
@@ -129,6 +176,7 @@ export function publicUser(user) {
   if (!user) return null
   return {
     id: user.id,
+    accountId: Number.isSafeInteger(user.accountId) ? user.accountId : null,
     username: user.username,
     displayName: user.displayName || user.username,
     role: user.role === 'admin' ? 'admin' : 'user',
@@ -170,6 +218,7 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
   const verifications = db.collection('account_verifications')
   const audits = db.collection('account_audit')
   await users.createIndex({ id: 1 }, { unique: true })
+  await users.createIndex({ accountId: 1 }, { unique: true, partialFilterExpression: { accountId: { $type: 'number' } } })
   await users.createIndex({ usernameKey: 1 }, { unique: true })
   await users.createIndex({ emailKey: 1 }, { unique: true, partialFilterExpression: { emailKey: { $type: 'string' } } })
   await users.createIndex({ phoneKey: 1 }, { unique: true, partialFilterExpression: { phoneKey: { $type: 'string' } } })
@@ -214,6 +263,8 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     }
   }
 
+  const idsAssigned = await ensureAccountIds(users)
+  await syncAccountCounter(users)
   hasUsersCache = (await users.countDocuments()) > 0
   adminExistsCache = Boolean(await users.findOne({ role: 'admin', status: 'active' }))
   let adminSeeded = false
@@ -232,7 +283,7 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
       })
     } else {
       await users.insertOne({
-        id: crypto.randomUUID(), username: name, usernameKey: key, displayName: '管理员',
+        id: crypto.randomUUID(), accountId: await allocateAccountId(), username: name, usernameKey: key, displayName: '管理员',
         role: 'admin', status: 'active', profile: { school: '', subject: '', contact: '', bio: '' },
         createdAt: now, updatedAt: now, sessionVersion: 0, ...passwordHash(password),
       })
@@ -242,18 +293,21 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     adminExistsCache = true
     hasUsersCache = true
   }
-  return { ready: true, migrated, adminSeeded }
+  return { ready: true, migrated, idsAssigned, adminSeeded }
 }
 
 export async function authenticate(identifier, password) {
   const users = usersCollection()
   const raw = String(identifier || '').trim()
-  const key = raw.toLowerCase()
-  const clauses = [{ usernameKey: key }]
+  const clauses = []
+  if (/^\d+$/.test(raw)) {
+    const accountId = Number(raw)
+    if (Number.isSafeInteger(accountId) && accountId >= 1) clauses.push({ accountId })
+  }
   if (raw.includes('@')) {
     try { clauses.push({ emailKey: normalizeEmail(raw) }) } catch {}
   }
-  const user = await users.findOne({ $or: clauses })
+  const user = clauses.length ? await users.findOne({ $or: clauses }) : null
   if (!user) {
     try { crypto.scryptSync(String(password ?? ''), DUMMY_SALT, 64) } catch {}
     return { ok: false, reason: 'invalid' }
@@ -295,8 +349,6 @@ export async function sendRegistrationEmailCode(emailInput, ip = '') {
 export async function createRegistration(input = {}) {
   const mode = registrationMode()
   if (mode === 'disabled') throw httpError(403, '当前未开放注册，请联系管理员')
-  const username = cleanText(input.username, 32)
-  if (!USERNAME_RE.test(username)) throw httpError(400, '用户名需为 2–32 个字符，只能包含文字、数字、下划线、点和短横线')
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
   if (!displayName) throw httpError(400, '请填写显示名或姓名')
   const email = normalizeEmail(input.email)
@@ -304,13 +356,14 @@ export async function createRegistration(input = {}) {
   if (password.length < MIN_PASSWORD) throw httpError(400, `密码至少需要 ${MIN_PASSWORD} 个字符`)
   if (password.length > MAX_PASSWORD) throw httpError(400, '密码过长')
   const users = usersCollection()
-  if (await users.findOne({ usernameKey: usernameKey(username) })) throw httpError(409, '用户名已被使用')
   if (await users.findOne({ emailKey: email })) throw httpError(409, '该邮箱已被注册')
   await consumeVerification({ purpose: 'register_email', userId: null, targetKey: email, code: input.emailCode })
   const now = new Date()
   const status = mode === 'open' ? 'active' : 'pending'
+  const accountId = await allocateAccountId()
+  const username = `user-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
   const user = {
-    id: crypto.randomUUID(), username, usernameKey: usernameKey(username), displayName,
+    id: crypto.randomUUID(), accountId, username, usernameKey: usernameKey(username), displayName,
     email, emailKey: email, emailVerifiedAt: now,
     role: 'user', status, profile: profileFromInput(input),
     createdAt: now, updatedAt: now, sessionVersion: 0, ...passwordHash(password),
@@ -318,11 +371,11 @@ export async function createRegistration(input = {}) {
   try {
     await users.insertOne(user)
   } catch (error) {
-    if (error?.code === 11000) throw httpError(409, '用户名或邮箱已被使用')
+    if (error?.code === 11000) throw httpError(409, '注册冲突，请重试')
     throw error
   }
   hasUsersCache = true
-  await audit('registration_created', { userId: user.id, username })
+  await audit('registration_created', { userId: user.id, accountId })
   return { user: publicUser(user), pending: status === 'pending' }
 }
 

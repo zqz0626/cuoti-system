@@ -2250,7 +2250,7 @@ const HELP_SEARCH_RELATIONS = [
   ['分组', '学生分组', '小组', '组别', '分组筛选'],
   ['新增学生', '新学生', '添加学生', '创建学生'],
   ['登录', '密码', '退出', '会话', '重新登录'],
-  ['注册', '账号', '账户', '用户名', '个人信息', '个人资料', '审批', '管理员'],
+  ['注册', '账号', '账户', '账号 ID', '个人信息', '个人资料', '审批', '管理员'],
   ['验证码', '绑定邮箱', '邮箱绑定', '找回密码', '忘记密码'],
   ['快捷键', '方向键', 'esc', '关闭弹窗', '键盘'],
   ['窄屏', '平板', '响应式', '横屏'],
@@ -5141,7 +5141,7 @@ function applyAccount(user) {
 }
 
 function renderAccountButton() {
-  const label = state.account?.displayName || state.account?.username || '账号'
+  const label = state.account?.displayName || (state.account?.accountId ? `ID ${state.account.accountId}` : '账号')
   accountButton.textContent = label
   accountButton.title = state.account ? `账号与个人资料：${label}` : '账号与个人资料'
 }
@@ -5219,7 +5219,7 @@ function adminUsersHtml() {
     const summary = accountProfileSummary(user)
     return `<div class="cuoti-account-request">
       <div class="cuoti-account-request-info">
-        <strong>${esc(user.displayName)} <span class="cuoti-account-handle">@${esc(user.username)}</span></strong>
+        <strong>${esc(user.displayName)} <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span></strong>
         <small>${esc(summary || '未填写联系方式')}</small>
         ${user.email ? `<small>邮箱：${esc(user.email)}（已验证）</small>` : ''}
         ${user.profile?.bio ? `<small>${esc(user.profile.bio)}</small>` : ''}
@@ -5232,7 +5232,7 @@ function adminUsersHtml() {
     </div>`
   }).join('')
   const memberRows = members.map(user => `<div class="cuoti-account-member">
-    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">@${esc(user.username)}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
+    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
     <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
   </div>`).join('')
   let body = ''
@@ -5296,7 +5296,7 @@ function accountPageHtml() {
       <section class="cuoti-account-card">
         <h2>个人信息</h2>
         <div class="cuoti-account-identity">
-          <span>登录账号</span><strong>${esc(user.username)}</strong>
+          <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
           <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>
           <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
         </div>

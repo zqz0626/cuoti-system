@@ -8,10 +8,10 @@
 POST /api/login
 content-type: application/json
 
-{"username":"admin 或 已验证邮箱","password":"..."}
+{"username":"1 或 已验证邮箱","password":"..."}
 ```
 
-未启用账号时登录接口直接跳过；启用后 `username` 字段可以填用户名或已验证邮箱，用户名或密码错误统一返回 401。账号存储需要 MongoDB（`GET /api/auth/config` 的 `accountsReady`）；未连接时返回 503。初始管理员只在没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建。
+未启用账号时登录接口直接跳过；启用后 `username` 字段（兼容字段名）填**数字账号 ID**或已验证邮箱，不再接受用户名；账号 ID、邮箱或密码错误统一返回 401。账号存储需要 MongoDB（`GET /api/auth/config` 的 `accountsReady`）；未连接时返回 503。初始管理员只在没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建，登录仍用系统分配的账号 ID。
 
 成功后服务器下发 Cookie：
 
@@ -46,11 +46,11 @@ content-type: application/json
 POST /api/register
 content-type: application/json
 
-{"username":"zhang","displayName":"张老师","email":"teacher@example.com","emailCode":"123456","password":"至少8位","contact":"..."}
+{"displayName":"张老师","email":"teacher@example.com","emailCode":"123456","password":"至少8位","contact":"..."}
 ```
 
-- `email` 和 `emailCode` 必填，必须与 `/api/register/email/send` 发出的验证码匹配；验证成功后账号立即写入 `email/emailVerifiedAt`。成功返回 `201` 和 `{ pending, message }`；默认模式下 `pending: true`，账号需管理员批准。用户名包含文字/数字/下划线/点/短横线，2–32 个字符；密码 8–128 个字符。
-- 用户名或邮箱重复返回 409；验证码错误/过期返回 400；关闭注册或邮件服务未配置返回 403/503；同一来源注册请求过多返回 429。管理员拒绝申请后会释放该邮箱，可重新注册。
+- `email` 和 `emailCode` 必填，必须与 `/api/register/email/send` 发出的验证码匹配；验证成功后账号立即写入 `email/emailVerifiedAt`。成功返回 `201` 和 `{ pending, message, accountId }`；默认模式下 `pending: true`，账号需管理员批准。密码 8–128 个字符。
+- 注册不再需要用户名；系统自动分配唯一数字 `accountId`，从 1 开始递增（已有账号升级时按顺序补发，计数器在 `account_counters` 集合）。邮箱重复返回 409；验证码错误/过期返回 400；关闭注册或邮件服务未配置返回 403/503；同一来源注册请求过多返回 429。管理员拒绝申请后会释放该邮箱，可重新注册。
 
 登录成功后返回 `{ ok: true, data: { user } }`，并设置 `cuoti_session` Cookie。只有状态为 `active` 的账号能登录；待审批账号返回 403，已拒绝/不可用账号返回 401。
 
@@ -84,7 +84,7 @@ content-type: application/json
 {"displayName":"张老师","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示；手机号不参与验证或登录。
+`GET` 返回当前账号（含 `accountId/username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`；`accountId` 是登录 ID，`username` 只是内部兼容字段，不再用于登录），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示；手机号不参与验证或登录。
 
 ```http
 POST /api/account/password
