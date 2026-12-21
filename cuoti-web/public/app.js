@@ -5207,7 +5207,7 @@ function accountStatusText(status) {
 
 function accountProfileSummary(user) {
   const profile = user?.profile || {}
-  return [profile.school, profile.subject, profile.contact].filter(Boolean).join(' · ')
+  return [profile.contact].filter(Boolean).join(' · ')
 }
 
 function adminUsersHtml() {
@@ -5220,7 +5220,7 @@ function adminUsersHtml() {
     return `<div class="cuoti-account-request">
       <div class="cuoti-account-request-info">
         <strong>${esc(user.displayName)} <span class="cuoti-account-handle">@${esc(user.username)}</span></strong>
-        <small>${esc(summary || '未填写学校 / 学科 / 联系方式')}</small>
+        <small>${esc(summary || '未填写联系方式')}</small>
         ${user.email ? `<small>邮箱：${esc(user.email)}（已验证）</small>` : ''}
         ${user.phone ? `<small>手机：${esc(user.phone)}（已验证）</small>` : ''}
         ${user.profile?.bio ? `<small>${esc(user.profile.bio)}</small>` : ''}
@@ -5305,8 +5305,6 @@ function accountPageHtml() {
         </div>
         <form data-account-profile-form>
           ${field('displayName', '显示名 / 姓名', 40, '例如：张老师')}
-          ${field('school', '学校 / 单位', 80, '可选')}
-          ${field('subject', '任教学科 / 年级', 60, '可选，例如：七、八年级数学')}
           ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
           <label class="cuoti-account-field"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
           <div class="cuoti-account-form-foot">

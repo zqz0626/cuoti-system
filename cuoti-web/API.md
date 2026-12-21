@@ -46,7 +46,7 @@ content-type: application/json
 POST /api/register
 content-type: application/json
 
-{"username":"zhang","displayName":"张老师","email":"teacher@example.com","emailCode":"123456","password":"至少8位","school":"...","subject":"...","contact":"..."}
+{"username":"zhang","displayName":"张老师","email":"teacher@example.com","emailCode":"123456","password":"至少8位","contact":"..."}
 ```
 
 - `email` 和 `emailCode` 必填，必须与 `/api/register/email/send` 发出的验证码匹配；验证成功后账号立即写入 `email/emailVerifiedAt`。成功返回 `201` 和 `{ pending, message }`；默认模式下 `pending: true`，账号需管理员批准。用户名包含文字/数字/下划线/点/短横线，2–32 个字符；密码 8–128 个字符。
@@ -81,10 +81,10 @@ GET /api/account
 PATCH /api/account
 content-type: application/json
 
-{"displayName":"张老师","school":"...","subject":"...","contact":"...","bio":"..."}
+{"displayName":"张老师","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/phone/phoneVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回发送服务配置状态；`PATCH` 只能改自己的资料。
+`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/phone/phoneVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示。
 
 ```http
 POST /api/account/password
