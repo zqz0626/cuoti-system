@@ -13,7 +13,7 @@ import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -347,6 +347,29 @@ const server = http.createServer(async (req, res) => {
       const payload = await readBody(req)
       await resetPassword(payload.identifier, payload.code, payload.newPassword)
       json(res, 200, { ok: true, data: { message: '密码已重置，请使用新密码登录' } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/login-code/send') {
+      const ip = loginClientIp(req)
+      if (!passwordResetAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '操作次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      await sendLoginCode(payload.identifier, String(ip))
+      json(res, 200, { ok: true, data: { sent: true, message: '如果该邮箱或手机号已绑定账号，登录验证码已发送' } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/login-code/verify') {
+      const ip = loginClientIp(req)
+      if (!passwordResetAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '操作次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      const result = await verifyLoginCode(payload.identifier, payload.code)
+      setSession(req, res, result.user)
+      json(res, 200, { ok: true, data: { user: result.user } })
       return
     }
     if (authRequired() && req.method === 'POST' && url.pathname === '/api/login') {

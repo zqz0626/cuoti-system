@@ -469,6 +469,41 @@ export async function verifyIdentityCode(userId, type, value, code) {
   return publicUser(updated)
 }
 
+export async function sendLoginCode(identifier, ip = '') {
+  const raw = String(identifier || '').trim()
+  if (!raw) throw httpError(400, '请输入已验证的邮箱或手机号')
+  const isEmail = raw.includes('@')
+  const identity = isEmail
+    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw) }
+    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw) }
+  const status = notificationStatus()
+  if ((identity.channel === 'email' && !status.emailConfigured) || (identity.channel === 'phone' && !status.smsConfigured)) {
+    throw httpError(503, identity.channel === 'email' ? '邮件发送服务未配置，请联系管理员' : '短信发送服务未配置，请联系管理员')
+  }
+  const user = await usersCollection().findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  if (user) {
+    await issueVerification({ purpose: 'login_code', channel: identity.channel, target: identity.target, key: identity.key, userId: user.id, ip })
+  }
+  return { channel: identity.channel, expiresInMinutes: 10, resendAfter: 60 }
+}
+
+export async function verifyLoginCode(identifier, code) {
+  const raw = String(identifier || '').trim()
+  if (!raw) throw httpError(400, '请输入已验证的邮箱或手机号')
+  const isEmail = raw.includes('@')
+  const identity = isEmail
+    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw) }
+    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw) }
+  const users = usersCollection()
+  const user = await users.findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  if (!user) throw httpError(400, '验证码不正确或已过期，请重新发送')
+  await consumeVerification({ purpose: 'login_code', userId: user.id, targetKey: identity.key, code })
+  const lastLoginAt = new Date()
+  await users.updateOne({ _id: user._id }, { $set: { lastLoginAt } })
+  await audit('login_code', { userId: user.id, channel: identity.channel })
+  return { ok: true, user: publicUser({ ...user, lastLoginAt }) }
+}
+
 export async function requestPasswordReset(identifier, ip = '') {
   const status = notificationStatus()
   const raw = String(identifier || '').trim()

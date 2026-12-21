@@ -43,6 +43,26 @@ content-type: application/json
 
 登录成功后返回 `{ ok: true, data: { user } }`，并设置 `cuoti_session` Cookie。只有状态为 `active` 的账号能登录；待审批账号返回 403，已拒绝/不可用账号返回 401。
 
+### 验证码登录（不需要密码）
+
+```http
+POST /api/auth/login-code/send
+content-type: application/json
+
+{"identifier":"已验证邮箱或手机号"}
+```
+
+只向状态为 `active` 且已绑定该邮箱/手机号的账号发送 6 位验证码；无论账号是否存在都返回相同的 `{ sent: true, message }`。未配置发送服务返回 503，接口按 IP 和目标限制发送频率。
+
+```http
+POST /api/auth/login-code/verify
+content-type: application/json
+
+{"identifier":"已验证邮箱或手机号","code":"123456"}
+```
+
+验证通过后设置 `cuoti_session` Cookie 并返回 `{ user }`；验证码规则与绑定验证码相同（10 分钟、60 秒冷却、最多 5 次尝试）。
+
 登录后：
 
 ```http

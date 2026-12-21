@@ -160,7 +160,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 | 范围 | 路由 |
 |---|---|
-| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register`、`POST /api/login`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review` |
+| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register`、`POST /api/login`、`POST /api/auth/login-code/send`、`POST /api/auth/login-code/verify`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review` |
 | 看板 / 帮助 / 状态 | `GET /api/dashboard`、`GET /api/help`、`GET /api/mongo/status`、`POST /api/mongo/sync`、`GET /api/taxonomy` |
 | AI 设置 | `GET/POST /api/settings/ai`、`POST /api/settings/ai/activate`、`POST /api/settings/ai/delete`、`POST /api/settings/ai/prompts`、`POST /api/settings/ai/standards`、`POST /api/settings/ai/standards/restore-defaults`、`POST /api/settings/ai/scenario-default`、`POST /api/settings/ai/templates`、`POST /api/settings/ai/test`（另有两个默认大纲 delete/restore 兼容路由，见 5.3） |
 | AI 分析 / 同类型题 | `GET /api/analysis/scenarios`、`POST /api/analysis`、`POST /api/analyze`、`POST /api/similar/find`、`POST /api/similar/save`、`POST /api/similar/analyze` |
