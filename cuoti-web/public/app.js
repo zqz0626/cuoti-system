@@ -199,6 +199,11 @@ const state = {
   accountSaving: false,
   accountNotice: null,
   accountPasswordBusy: false,
+  notification: null,
+  identityInputs: { email: '', phone: '' },
+  identityCodes: { email: '', phone: '' },
+  identityNotice: { email: { text: '', error: false }, phone: { text: '', error: false } },
+  identityBusy: { email: '', phone: '' },
   adminUsers: null,
   adminUsersLoading: false,
   adminUsersError: '',
@@ -2246,6 +2251,7 @@ const HELP_SEARCH_RELATIONS = [
   ['新增学生', '新学生', '添加学生', '创建学生'],
   ['登录', '密码', '退出', '会话', '重新登录'],
   ['注册', '账号', '账户', '用户名', '个人信息', '个人资料', '审批', '管理员'],
+  ['验证码', '绑定邮箱', '绑定手机号', '邮箱绑定', '手机号绑定', '找回密码', '忘记密码'],
   ['快捷键', '方向键', 'esc', '关闭弹窗', '键盘'],
   ['窄屏', '平板', '响应式', '横屏'],
 ]
@@ -5149,6 +5155,7 @@ async function loadAccount() {
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.notification = body.notification || null
     applyAccount(body.data)
   } catch (error) {
     state.accountError = error.message || String(error)
@@ -5214,6 +5221,8 @@ function adminUsersHtml() {
       <div class="cuoti-account-request-info">
         <strong>${esc(user.displayName)} <span class="cuoti-account-handle">@${esc(user.username)}</span></strong>
         <small>${esc(summary || '未填写学校 / 学科 / 联系方式')}</small>
+        ${user.email ? `<small>邮箱：${esc(user.email)}（已验证）</small>` : ''}
+        ${user.phone ? `<small>手机：${esc(user.phone)}（已验证）</small>` : ''}
         ${user.profile?.bio ? `<small>${esc(user.profile.bio)}</small>` : ''}
         <small>申请于 ${esc(accountDateText(user.createdAt) || '未知时间')}</small>
       </div>
@@ -5225,7 +5234,7 @@ function adminUsersHtml() {
   }).join('')
   const memberRows = members.map(user => `<div class="cuoti-account-member">
     <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">@${esc(user.username)}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
-    <small>${esc(accountProfileSummary(user) || '未填写补充资料')}</small>
+    <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : '', user.phone ? `手机 ${user.phone}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
   </div>`).join('')
   let body = ''
   if (state.adminUsersLoading && state.adminUsers === null) body = '<div class="cuoti-account-note">正在读取账号列表…</div>'
@@ -5242,6 +5251,31 @@ function adminUsersHtml() {
     <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。</p>
     ${body}
   </section>`
+}
+
+function identityBlockHtml(channel, label, current, verifiedAt, placeholder) {
+  const value = state.identityInputs?.[channel] || ''
+  const code = state.identityCodes?.[channel] || ''
+  const notice = state.identityNotice?.[channel] || { text: '', error: false }
+  const busy = state.identityBusy?.[channel] || ''
+  const configured = state.notification
+    ? (channel === 'email' ? state.notification.emailConfigured : state.notification.smsConfigured)
+    : true
+  const status = current ? '已验证' : '未绑定'
+  return `<div class="cuoti-identity-block" data-identity-channel="${channel}">
+    <div class="cuoti-identity-head"><h3>${esc(label)}</h3><span class="cuoti-account-role">${esc(status)}</span></div>
+    ${current ? `<div class="cuoti-identity-value">${esc(current)}</div>` : `<div class="cuoti-identity-value is-empty">尚未绑定${esc(label)}</div>`}
+    ${configured ? '' : `<div class="cuoti-account-note" data-error="true">服务器尚未配置${channel === 'email' ? '邮件' : '短信'}发送服务，暂时无法发送验证码。</div>`}
+    <div class="cuoti-identity-row">
+      <input data-identity-input="${channel}" value="${esc(value)}" maxlength="${channel === 'email' ? 254 : 24}" placeholder="${esc(current ? `输入新的${label}` : placeholder)}" aria-label="${esc(label)}">
+      <button class="cuoti-btn" type="button" data-identity-send="${channel}"${busy || !configured ? ' disabled' : ''}>${busy === 'send' ? '发送中…' : '发送验证码'}</button>
+    </div>
+    <div class="cuoti-identity-row">
+      <input data-identity-code="${channel}" value="${esc(code)}" inputmode="numeric" maxlength="6" placeholder="6 位验证码" aria-label="${esc(label)}验证码">
+      <button class="cuoti-btn cuoti-primary" type="button" data-identity-verify="${channel}"${busy || !configured ? ' disabled' : ''}>${busy === 'verify' ? '验证中…' : '确认绑定'}</button>
+    </div>
+    <div class="cuoti-account-message" data-identity-message="${channel}" data-error="${notice.error ? 'true' : 'false'}">${esc(notice.text || '')}</div>
+  </div>`
 }
 
 function accountPageHtml() {
@@ -5294,6 +5328,14 @@ function accountPageHtml() {
         </form>
       </section>
     </div>
+    <section class="cuoti-account-card cuoti-account-identities">
+      <h2>邮箱与手机号</h2>
+      <p class="cuoti-account-note">绑定前会向新邮箱或手机号发送真实验证码。验证码 10 分钟内有效，60 秒内只能发送一次；绑定后可以用已验证的邮箱或手机号登录。</p>
+      <div class="cuoti-identity-grid">
+        ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
+        ${identityBlockHtml('phone', '手机号', user.phone, user.phoneVerifiedAt, '13800000000 或 +8613800000000')}
+      </div>
+    </section>
     ${user.role === 'admin' ? adminUsersHtml() : ''}
   </div>`
 }
@@ -5362,6 +5404,79 @@ async function changeAccountPassword(form) {
       button.disabled = false
       button.textContent = '修改密码'
     }
+  }
+}
+
+async function sendIdentityCode(channel) {
+  if (!state.account || state.identityBusy[channel]) return
+  const label = channel === 'email' ? '邮箱' : '手机号'
+  const value = String(state.identityInputs[channel] || '').trim()
+  if (!value) {
+    state.identityNotice[channel] = { text: `请先输入${label}`, error: true }
+    render()
+    return
+  }
+  state.identityBusy[channel] = 'send'
+  state.identityNotice[channel] = { text: '', error: false }
+  render()
+  try {
+    const response = await fetch('/api/account/identities/send-code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: channel, value }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.identityCodes[channel] = ''
+    state.identityNotice[channel] = {
+      text: `验证码已发送到 ${body.data.target}，${body.data.expiresInMinutes} 分钟内有效`,
+      error: false,
+    }
+  } catch (error) {
+    state.identityNotice[channel] = { text: error.message || String(error), error: true }
+  } finally {
+    state.identityBusy[channel] = ''
+    if (state.view === 'account') render()
+  }
+}
+
+async function verifyIdentityCode(channel) {
+  if (!state.account || state.identityBusy[channel]) return
+  const label = channel === 'email' ? '邮箱' : '手机号'
+  const value = String(state.identityInputs[channel] || '').trim()
+  const code = String(state.identityCodes[channel] || '').trim()
+  if (!value) {
+    state.identityNotice[channel] = { text: `请先输入要绑定的${label}`, error: true }
+    render()
+    return
+  }
+  if (!/^\d{6}$/.test(code)) {
+    state.identityNotice[channel] = { text: '请输入 6 位验证码', error: true }
+    render()
+    return
+  }
+  state.identityBusy[channel] = 'verify'
+  state.identityNotice[channel] = { text: '', error: false }
+  render()
+  try {
+    const response = await fetch('/api/account/identities/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: channel, value, code }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    applyAccount(body.data)
+    state.identityInputs[channel] = ''
+    state.identityCodes[channel] = ''
+    state.identityNotice[channel] = { text: `${label}绑定成功，现在可以用它登录`, error: false }
+  } catch (error) {
+    state.identityNotice[channel] = { text: error.message || String(error), error: true }
+  } finally {
+    state.identityBusy[channel] = ''
+    if (state.view === 'account') render()
   }
 }
 
@@ -6750,6 +6865,14 @@ content.addEventListener('input', event => {
     state.accountForm[event.target.dataset.accountField] = event.target.value
     return
   }
+  if (event.target.matches('[data-identity-input]')) {
+    state.identityInputs[event.target.dataset.identityInput] = event.target.value
+    return
+  }
+  if (event.target.matches('[data-identity-code]')) {
+    state.identityCodes[event.target.dataset.identityCode] = event.target.value
+    return
+  }
   if (event.target.matches('[data-student-profile-search]')) {
     state.studentProfileSearch = event.target.value
     refreshStudentProfileHistoryResults()
@@ -7070,6 +7193,16 @@ content.addEventListener('click', event => {
   const reviewButton = event.target.closest('[data-admin-review]')
   if (reviewButton) {
     reviewAccount(reviewButton.dataset.adminReview, reviewButton.dataset.adminAction)
+    return
+  }
+  const identitySend = event.target.closest('[data-identity-send]')
+  if (identitySend) {
+    sendIdentityCode(identitySend.dataset.identitySend)
+    return
+  }
+  const identityVerify = event.target.closest('[data-identity-verify]')
+  if (identityVerify) {
+    verifyIdentityCode(identityVerify.dataset.identityVerify)
     return
   }
   const historyClear = event.target.closest('[data-history-clear]')

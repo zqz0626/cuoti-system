@@ -13,7 +13,8 @@ import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { authenticate, bootstrapAdmin, changePassword, createRegistration, getAccount, getSessionUser, hasActiveAdmin, listUsers, registrationMode, reviewUser, updateProfile, usersExist } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { notificationStatus } from './lib/notify.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -26,6 +27,7 @@ const SESSION_COOKIE = 'cuoti_session'
 const SESSION_TTL = 7 * 24 * 60 * 60
 const loginAttempts = new Map()
 const registerAttempts = new Map()
+const passwordResetAttempts = new Map()
 if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
 
 const MIME = {
@@ -49,14 +51,6 @@ function safeEqualText(left, right) {
   return crypto.timingSafeEqual(a, b)
 }
 
-function authRequired() {
-  return Boolean(PASSWORD) || usersExist()
-}
-
-function registrationAvailable() {
-  return authRequired() && hasActiveAdmin() && registrationMode() !== 'disabled'
-}
-
 function sessionToken(user) {
   const expires = Date.now() + SESSION_TTL * 1000
   const version = Number(user.sessionVersion || 0)
@@ -74,7 +68,7 @@ function cookies(req) {
   return out
 }
 
-function sessionUser(req) {
+async function sessionUser(req) {
   const token = cookies(req)[SESSION_COOKIE] || ''
   const parts = token.split('.')
   if (parts.length !== 4) return null
@@ -82,11 +76,11 @@ function sessionUser(req) {
   if (!/^\d+$/.test(expires) || Number(expires) < Date.now() || !/^\d+$/.test(version)) return null
   const expected = crypto.createHmac('sha256', SESSION_SECRET).update(`${expires}.${userId}.${version}`).digest('hex')
   if (!safeEqualText(signature, expected)) return null
-  return getSessionUser(userId, version)
+  return await getSessionUser(userId, version)
 }
 
-function isAuthenticated(req) {
-  return !authRequired() || Boolean(sessionUser(req))
+async function isAuthenticated(req) {
+  return !authRequired() || Boolean(await sessionUser(req))
 }
 
 function isSecureRequest(req) {
@@ -135,6 +129,18 @@ function registrationAllowed(ip) {
   item.count += 1
   registerAttempts.set(ip, item)
   return item.count <= 5
+}
+
+function passwordResetAllowed(ip) {
+  const now = Date.now()
+  if (passwordResetAttempts.size > 1000) {
+    for (const [key, item] of passwordResetAttempts) if (item.reset <= now) passwordResetAttempts.delete(key)
+  }
+  const item = passwordResetAttempts.get(ip) || { count: 0, reset: now + 15 * 60_000 }
+  if (item.reset <= now) { item.count = 0; item.reset = now + 15 * 60_000 }
+  item.count += 1
+  passwordResetAttempts.set(ip, item)
+  return item.count <= 10
 }
 
 function readBody(req) {
@@ -267,7 +273,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (authRequired() && (url.pathname === '/login' || url.pathname === '/login.html')) {
-      if (isAuthenticated(req)) {
+      if (await isAuthenticated(req)) {
         res.writeHead(302, { location: '/' })
         res.end()
         return
@@ -276,7 +282,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (url.pathname === '/register' || url.pathname === '/register.html') {
-      if (authRequired() && isAuthenticated(req)) {
+      if (authRequired() && await isAuthenticated(req)) {
         res.writeHead(302, { location: '/' })
         res.end()
         return
@@ -284,10 +290,22 @@ const server = http.createServer(async (req, res) => {
       serveStatic(res, '/register.html')
       return
     }
+    if (url.pathname === '/reset-password' || url.pathname === '/reset-password.html') {
+      if (!authRequired()) {
+        res.writeHead(302, { location: '/' })
+        res.end()
+        return
+      }
+      serveStatic(res, '/reset-password.html')
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/auth/config') {
       json(res, 200, {
         ok: true,
-        data: { authRequired: authRequired(), registrationMode: registrationMode(), registrationEnabled: registrationAvailable() },
+        data: {
+          authRequired: authRequired(), registrationMode: registrationMode(), registrationEnabled: registrationAvailable(),
+          accountsReady: accountStoreReady(), ...notificationStatus(),
+        },
       })
       return
     }
@@ -302,11 +320,33 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      const result = createRegistration(payload)
+      const result = await createRegistration(payload)
       json(res, 201, {
         ok: true,
         data: { pending: result.pending, message: result.pending ? '注册申请已提交，等待管理员审批' : '注册成功，请登录' },
       })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/password/send') {
+      const ip = loginClientIp(req)
+      if (!passwordResetAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '操作次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      await requestPasswordReset(payload.identifier, String(ip))
+      json(res, 200, { ok: true, data: { sent: true, message: '如果该邮箱或手机号已绑定账号，验证码已发送' } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/auth/password/reset') {
+      const ip = loginClientIp(req)
+      if (!passwordResetAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '操作次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      await resetPassword(payload.identifier, payload.code, payload.newPassword)
+      json(res, 200, { ok: true, data: { message: '密码已重置，请使用新密码登录' } })
       return
     }
     if (authRequired() && req.method === 'POST' && url.pathname === '/api/login') {
@@ -316,7 +356,7 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      const result = authenticate(payload.username, payload.password)
+      const result = await authenticate(payload.username || payload.identifier, payload.password)
       if (!result.ok) {
         if (result.reason === 'pending') {
           json(res, 403, { ok: false, error: '账号正在等待管理员审批' })
@@ -332,7 +372,7 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: { user: result.user } })
       return
     }
-    if (authRequired() && !isAuthenticated(req)) {
+    if (authRequired() && !(await isAuthenticated(req))) {
       if (url.pathname.startsWith('/api/')) json(res, 401, { ok: false, error: '需要登录' })
       else {
         res.writeHead(302, { location: '/login' })
@@ -351,48 +391,70 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/account') {
-      json(res, 200, { ok: true, data: sessionUser(req), authRequired: authRequired() })
+      json(res, 200, { ok: true, data: await sessionUser(req), authRequired: authRequired(), notification: notificationStatus() })
       return
     }
     if (req.method === 'PATCH' && url.pathname === '/api/account') {
-      const current = sessionUser(req)
+      const current = await sessionUser(req)
       if (!current) {
         json(res, 401, { ok: false, error: '需要登录' })
         return
       }
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: updateProfile(current.id, payload) })
+      json(res, 200, { ok: true, data: await updateProfile(current.id, payload) })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/account/password') {
-      const current = sessionUser(req)
+      const current = await sessionUser(req)
       if (!current) {
         json(res, 401, { ok: false, error: '需要登录' })
         return
       }
       const payload = await readBody(req)
-      const updated = changePassword(current.id, payload.currentPassword, payload.newPassword)
+      const updated = await changePassword(current.id, payload.currentPassword, payload.newPassword)
       setSession(req, res, updated)
       json(res, 200, { ok: true, data: updated })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/account/identities/send-code') {
+      const current = await sessionUser(req)
+      if (!current) {
+        json(res, 401, { ok: false, error: '需要登录' })
+        return
+      }
+      const payload = await readBody(req)
+      const result = await sendIdentityCode(current.id, payload.type, payload.value, loginClientIp(req))
+      json(res, 200, { ok: true, data: result })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account/identities/verify') {
+      const current = await sessionUser(req)
+      if (!current) {
+        json(res, 401, { ok: false, error: '需要登录' })
+        return
+      }
+      const payload = await readBody(req)
+      const updated = await verifyIdentityCode(current.id, payload.type, payload.value, payload.code)
+      json(res, 200, { ok: true, data: updated })
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/admin/users') {
-      const current = sessionUser(req)
+      const current = await sessionUser(req)
       if (!current || current.role !== 'admin') {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
       }
-      json(res, 200, { ok: true, data: { users: listUsers() } })
+      json(res, 200, { ok: true, data: { users: await listUsers() } })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/users/review') {
-      const current = sessionUser(req)
+      const current = await sessionUser(req)
       if (!current || current.role !== 'admin') {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
       }
       const payload = await readBody(req)
-      json(res, 200, { ok: true, data: reviewUser(current.id, String(payload.id || ''), payload.action) })
+      json(res, 200, { ok: true, data: await reviewUser(current.id, String(payload.id || ''), payload.action) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
@@ -705,7 +767,7 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/mongo/sync') {
-      const current = sessionUser(req)
+      const current = await sessionUser(req)
       if (authRequired() && (!current || current.role !== 'admin')) {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
@@ -1004,8 +1066,13 @@ const server = http.createServer(async (req, res) => {
 })
 
 await initMongo()
-const seededAdmin = bootstrapAdmin(USERNAME, PASSWORD)
-if (seededAdmin) console.log(`账号系统：已初始化管理员账号 ${seededAdmin.username}（密码以哈希保存）`)
+const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD })
+if (accountInit.ready) {
+  if (accountInit.migrated) console.log(`账号系统：已从 users.json 迁移 ${accountInit.migrated} 个账号到 MongoDB`)
+  if (accountInit.adminSeeded) console.log(`账号系统：已初始化管理员账号 ${USERNAME}（密码以哈希保存）`)
+} else {
+  console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
+}
 if (mongoEnabled()) {
   const status = mongoStatus()
   if (status.ready) console.log(`MongoDB: ${status.database}, ${status.cards} cards`)

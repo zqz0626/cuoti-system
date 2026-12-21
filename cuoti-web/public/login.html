@@ -31,14 +31,14 @@
     <div class="mark">错</div>
     <div class="eyebrow">LOCAL MISTAKE SYSTEM</div>
     <h1>错题系统</h1>
-    <p>请输入管理员用户名和密码。</p>
-    <label for="username">用户名</label>
+    <p>请输入用户名，或已验证的邮箱 / 手机号，以及密码。</p>
+    <label for="username">用户名 / 已验证邮箱或手机号</label>
     <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
     <label for="password">密码</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button id="submit" type="submit">进入系统</button>
     <div class="error" id="error"></div>
-    <div class="foot">只允许授权用户访问。登录状态会在当前浏览器保留 7 天。<br>还没有账号？<a href="/register">注册账户</a></div>
+    <div class="foot">只允许授权用户访问。登录状态会在当前浏览器保留 7 天。<br><a href="/reset-password">忘记密码？</a> · 还没有账号？<a href="/register">注册账户</a></div>
   </form>
   <script>
     const form = document.getElementById('login-form')

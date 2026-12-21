@@ -4178,3 +4178,25 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-account-card { padding: 17px; }
   .cuoti-account-button { max-width: 110px; }
 }
+
+/* Account identity verification */
+.cuoti-account-identities { overflow: hidden; }
+.cuoti-identity-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.cuoti-identity-block { padding: 15px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); }
+.cuoti-identity-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.cuoti-identity-head h3 { margin: 0; font-size: 13px; }
+.cuoti-identity-value { min-height: 20px; margin-bottom: 9px; color: var(--cuoti-text); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.cuoti-identity-value.is-empty { color: var(--cuoti-muted); font-weight: 400; }
+.cuoti-identity-block .cuoti-account-note { margin-bottom: 9px; }
+.cuoti-identity-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; }
+.cuoti-identity-row input {
+  flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--cuoti-border);
+  border-radius: 9px; background: var(--cuoti-surface); color: var(--cuoti-text); font: inherit; font-size: 12px; outline: none;
+}
+.cuoti-identity-row input:focus { border-color: var(--cuoti-accent); }
+.cuoti-identity-row .cuoti-btn { flex: none; height: 34px; padding: 0 11px; font-size: 12px; }
+.cuoti-identity-row .cuoti-btn:disabled { opacity: .45; cursor: not-allowed; }
+.cuoti-identity-block .cuoti-account-message { min-height: 18px; }
+@media (max-width: 900px) {
+  .cuoti-identity-grid { grid-template-columns: 1fr; }
+}

@@ -3,6 +3,8 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    env_file:
+      - .env
     depends_on:
       mongo:
         condition: service_healthy

@@ -47,6 +47,10 @@ export function mongoStatus() {
   }
 }
 
+export function mongoDatabase() {
+  return state.ready ? db : null
+}
+
 export async function initMongo() {
   if (!state.enabled) return false
   try {

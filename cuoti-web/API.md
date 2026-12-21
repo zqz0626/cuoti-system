@@ -8,10 +8,10 @@
 POST /api/login
 content-type: application/json
 
-{"username":"admin","password":"..."}
+{"username":"admin 或 已验证邮箱/手机号","password":"..."}
 ```
 
-未启用密码时登录接口直接跳过；启用后用户名默认为 `admin`（`CUOTI_USERNAME`），用户名或密码错误统一返回 401。
+未启用账号时登录接口直接跳过；启用后 `username` 字段可以填用户名、已验证邮箱或已验证手机号，用户名或密码错误统一返回 401。账号存储需要 MongoDB（`GET /api/auth/config` 的 `accountsReady`）；未连接时返回 503。初始管理员只在没有管理员时由 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建。
 
 成功后服务器下发 Cookie：
 
@@ -29,7 +29,7 @@ GET /logout
 
 ## 注册与账号
 
-`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`。
+`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled, accountsReady, emailConfigured, smsConfigured, smsProvider }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`。
 
 ```http
 POST /api/register
@@ -53,7 +53,7 @@ content-type: application/json
 {"displayName":"张老师","school":"...","subject":"...","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `username/displayName/role/status/profile/createdAt/updatedAt`）；`PATCH` 只能改自己的资料。
+`GET` 返回当前账号（含 `username/displayName/role/status/profile/email/emailVerifiedAt/phone/phoneVerifiedAt/createdAt/updatedAt`），同时在顶层 `notification` 返回发送服务配置状态；`PATCH` 只能改自己的资料。
 
 ```http
 POST /api/account/password
@@ -62,7 +62,47 @@ content-type: application/json
 {"currentPassword":"...","newPassword":"至少8位"}
 ```
 
-验证当前密码后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号数据不在 Mongo 中，保存在数据目录 `users.json`（密码为 scrypt 哈希）。
+验证当前密码后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号存储在 MongoDB 的 `users` 集合（密码为 scrypt 哈希）。旧版 `users.json` 只在首次启动且 `users` 为空时迁移。
+
+### 绑定邮箱或手机号（需要登录）
+
+```http
+POST /api/account/identities/send-code
+content-type: application/json
+
+{"type":"email","value":"teacher@example.com"}
+```
+
+`type` 为 `email` 或 `phone`；手机号支持 11 位大陆手机号或 `+国家码` 格式。成功返回 `{ channel, target（脱敏）, expiresInMinutes: 10, resendAfter: 60 }`。服务器通过 SMTP 或配置的短信服务真实发送 6 位验证码；未配置对应服务返回 503，邮箱/手机号已被其他账号绑定返回 409，60 秒内重发或次数过多返回 429。
+
+```http
+POST /api/account/identities/verify
+content-type: application/json
+
+{"type":"email","value":"teacher@example.com","code":"123456"}
+```
+
+验证通过后返回更新后的账号，`email`/`emailVerifiedAt` 或 `phone`/`phoneVerifiedAt` 被写入；同一个已验证邮箱/手机号只能绑定一个账号，重复返回 409。验证码只保存 HMAC 哈希在 `account_verifications` 集合，10 分钟过期，连续输错 5 次失效。
+
+### 找回密码（不需要登录）
+
+```http
+POST /api/auth/password/send
+content-type: application/json
+
+{"identifier":"已验证邮箱或手机号"}
+```
+
+无论账号是否存在都返回相同的 `{ sent: true, message }`；存在且已绑定时向该邮箱/手机号发送验证码（用途 `reset_password`）。
+
+```http
+POST /api/auth/password/reset
+content-type: application/json
+
+{"identifier":"已验证邮箱或手机号","code":"123456","newPassword":"至少8位"}
+```
+
+重置成功后该账号的旧会话立即失效。相关接口每 IP 有限流。
 
 管理员额外接口（普通账号返回 403）：
 
@@ -74,7 +114,7 @@ content-type: application/json
 {"id":"账号id","action":"approve"}
 ```
 
-`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请。`POST /api/mongo/sync` 也只允许管理员调用。
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
 
 ## 大纲
 

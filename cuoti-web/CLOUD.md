@@ -85,9 +85,50 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**。账号创建后会以密码哈希保存到 `/data/.cuoti-system/users.json`；之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。请同时备份 `/opt/cuoti/data`，里面还保存账号和 AI 设置。
+`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**。账号、个人资料、已验证的邮箱/手机号、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
 
 默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
+
+### 验证码发送（邮箱 / 短信）
+
+绑定邮箱/手机号和找回密码会发送真实 6 位验证码。必须至少配置一种发送服务；未配置时接口会明确返回“发送服务未配置”，不会假装发送成功。把下面的变量填进 `.env`，再执行 `docker compose up -d --build`（Compose 已通过 `env_file` 把这些变量传入容器）。
+
+邮件使用 SMTP，QQ 邮箱、163、Gmail、企业邮箱均可。QQ/163 通常要填“SMTP 授权码”而不是登录密码：
+
+```dotenv
+CUOTI_SMTP_HOST=smtp.qq.com
+CUOTI_SMTP_PORT=465
+CUOTI_SMTP_SECURE=1
+CUOTI_SMTP_USER=你的邮箱@qq.com
+CUOTI_SMTP_PASS=你的SMTP授权码
+CUOTI_SMTP_FROM=错题系统 <你的邮箱@qq.com>
+```
+
+用 587 端口 STARTTLS 时改为 `CUOTI_SMTP_PORT=587`、`CUOTI_SMTP_SECURE=0`、`CUOTI_SMTP_STARTTLS=1`。`.env` 中的密码/授权码不要提交到 Git，保持 `chmod 600 .env`。
+
+短信三选一，`CUOTI_SMS_PROVIDER` 填 `aliyun`、`twilio` 或 `webhook`：
+
+```dotenv
+# 阿里云短信：短信签名和模板需审核通过，模板变量必须包含 ${code}
+CUOTI_SMS_PROVIDER=aliyun
+CUOTI_ALIYUN_SMS_ACCESS_KEY_ID=...
+CUOTI_ALIYUN_SMS_ACCESS_KEY_SECRET=...
+CUOTI_ALIYUN_SMS_SIGN_NAME=错题系统
+CUOTI_ALIYUN_SMS_TEMPLATE_CODE=SMS_123456789
+
+# 或 Twilio
+CUOTI_SMS_PROVIDER=twilio
+CUOTI_TWILIO_ACCOUNT_SID=...
+CUOTI_TWILIO_AUTH_TOKEN=...
+CUOTI_TWILIO_FROM=+1...
+
+# 或通用网关：向 URL POST JSON（to/phone/code/purpose/message），返回 2xx 即成功
+CUOTI_SMS_PROVIDER=webhook
+CUOTI_SMS_WEBHOOK_URL=https://你的网关/sms
+CUOTI_SMS_WEBHOOK_TOKEN=...
+```
+
+`CUOTI_SESSION_SECRET` 同时用于验证码哈希，必须保持随机且不要频繁更换；更换后旧登录和尚未使用的验证码会失效。
 
 如果要在手机录入时用多模态 AI 分析，再填：
 
@@ -142,13 +183,15 @@ docker compose up -d
 
 迁移前先备份，迁移后检查 `/api/mongo/status` 的 `ready` 和 `/api/dashboard` 的学生/题卡数量。若希望完全禁止启动时从文件自动导入，可在 `docker-compose.yml` 中把 `CUOTI_MONGO_AUTOSYNC` 改为 `"0"`。DSH Skill 在服务器上也可以读同一个 `mongo.json`，或使用 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
-如果要把本机现有账号（包括已注册但尚未审批的申请）一起迁移，把本机的 `~/.cuoti-system/users.json` 复制到服务器的：
+账号数据已经在 MongoDB 里，上面的 `mongodump` / `mongorestore` 会一并迁移 `users`、`account_verifications`、`account_audit` 集合，不需要再单独复制账号文件。
+
+只有从旧版“文件账号”升级、且目标库的 `users` 集合为空时，才需要把旧版本机的 `~/.cuoti-system/users.json` 放到服务器的：
 
 ```text
 /opt/cuoti/data/.cuoti-system/users.json
 ```
 
-并执行 `sudo chown -R 1000:1000 /opt/cuoti/data`。如果没有复制该文件，服务器会用 `.env` 里的初始管理员配置重新创建一个只有管理员的新账号库。
+新版启动时会把该旧文件导入 MongoDB 一次，成功后改名为 `users.json.migrated` 留档；如果 `users` 已有数据则不会导入，也不会覆盖现有账号。复制后执行 `sudo chown -R 1000:1000 /opt/cuoti/data`。如果既没有旧账号文件也没有导入数据，服务器会用 `.env` 的初始管理员配置创建一个只有管理员的新账号库。
 
 ## 4. 启动
 
@@ -193,7 +236,7 @@ docker compose exec -T mongo mongodump --archive --gzip > cuoti-mongo-$(date +%F
 
 `/opt/cuoti/data` 现在只需保留配置和迁移归档；确认数据都在 Mongo 后，可以不再依赖 Markdown。
 
-账号文件 `/opt/cuoti/data/.cuoti-system/users.json` 和 `ai-settings.json` 不在 Mongo 里，也要定期备份；它们丢失后管理员密码和模型配置需要重新设置：
+MongoDB 备份已经包含账号、个人资料、验证码和审计数据。仍在 `/opt/cuoti/data/.cuoti-system` 里的 `config.json`、`ai-settings.json`（以及可能残留的旧 `users.json`）不在 Mongo 里，模型配置和本机路径需要单独备份：
 
 ```bash
 tar -czf cuoti-config-$(date +%F).tar.gz -C /opt/cuoti/data .cuoti-system
@@ -213,4 +256,4 @@ $env:CUOTI_WEB_PORT="8790"
 node server.js
 ```
 
-打开 `http://127.0.0.1:8790` 会跳转到登录页。
+打开 `http://127.0.0.1:8790` 会跳转到登录页。账号存储依赖 MongoDB，运行前要先启动 MongoDB；如果数据库里已有管理员，上面的 `CUOTI_PASSWORD` 不会覆盖已有账号密码（它是初始管理员种子）。
