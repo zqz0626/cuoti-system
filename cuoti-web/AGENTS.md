@@ -160,7 +160,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 | 范围 | 路由 |
 |---|---|
-| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register`、`POST /api/login`、`POST /api/auth/login-code/send`、`POST /api/auth/login-code/verify`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review` |
+| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register/email/send`、`POST /api/register`、`POST /api/login`、`POST /api/auth/login-code/send`、`POST /api/auth/login-code/verify`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review` |
 | 看板 / 帮助 / 状态 | `GET /api/dashboard`、`GET /api/help`、`GET /api/mongo/status`、`POST /api/mongo/sync`、`GET /api/taxonomy` |
 | AI 设置 | `GET/POST /api/settings/ai`、`POST /api/settings/ai/activate`、`POST /api/settings/ai/delete`、`POST /api/settings/ai/prompts`、`POST /api/settings/ai/standards`、`POST /api/settings/ai/standards/restore-defaults`、`POST /api/settings/ai/scenario-default`、`POST /api/settings/ai/templates`、`POST /api/settings/ai/test`（另有两个默认大纲 delete/restore 兼容路由，见 5.3） |
 | AI 分析 / 同类型题 | `GET /api/analysis/scenarios`、`POST /api/analysis`、`POST /api/analyze`、`POST /api/similar/find`、`POST /api/similar/save`、`POST /api/similar/analyze` |
@@ -171,8 +171,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.2 鉴权与安全
 
-- 账号存 Mongo `users`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员；之后 env 不再覆盖账号密码。
-- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt` 或 `phone/phoneVerifiedAt`，已验证邮箱/手机号唯一；登录可用用户名或已验证邮箱/手机号。`lib/notify.js` 支持 SMTP、阿里云短信、Twilio、webhook；未配置服务返回 503。
+- 账号存 Mongo `users`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员；之后 env 不再覆盖账号密码。注册必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱和 `emailVerifiedAt`），手机号可选、只辅助登录；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
+- 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt` 或 `phone/phoneVerifiedAt`，已验证邮箱/手机号唯一；登录可用用户名、已验证邮箱/手机号 + 密码，或邮箱/手机号一次性验证码（`sendLoginCode`/`verifyLoginCode`）。`lib/notify.js` 支持 SMTP、阿里云短信、Twilio、webhook；未配置服务返回 503。
 - 启用账号时（设置 `CUOTI_PASSWORD` 或 Mongo 有账号），除 `/api/login`、`/api/register`、`/api/auth/password/*`、`/api/auth/config`、`/login`、`/register`、`/reset-password` 外所有 API/页面要求有效会话；token 含用户 id 与 `sessionVersion`，7 天，改密码/重置密码递增版本使旧会话失效；登录/注册/找回密码有按 IP 限流。管理员可访问 `/api/admin/*`（审批注册）和 `/api/mongo/sync`，普通用户返回 403。
 - `start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；未设置时每次启动随机生成，重启后旧登录失效。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
@@ -277,7 +277,6 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 - 录入（`state.intakeKind` 为 `wrong | similar`）：左侧“录入”二级导航切换，`data-intake-kind` 高亮；类型只显示在顶栏标题，内容区无 `.cuoti-intake-head`。同类型题学生/`relatedWrongIds` 可为空，直接走 `/api/similar/save`，图片 role=`question/solution`；“分析并填入”走 `similar_analysis`，错题走录入分析。
 - 顶栏 `#page-search-slot` 始终隐藏；学生/题库检索框由 `pageSearchFieldHtml()` 放在各页工具栏。学生搜索用 `refreshStudentSearchResults()` 局部更新 `#student-index-toolbar-extra`、`#student-index-body`、`#student-detail`，不能替换输入框；`#card-nav-search` 是弹窗内导航搜索。
 - 键盘：全局 `keydown` 的 ←/→ 只在题卡查看器弹窗打开（`.cuoti-card-modal`）且焦点不在 input/textarea/select/contenteditable 时调用 `navigateCard()`；Esc 从最上层开始关闭（确认框、灯箱、AI/报告/试卷/编辑弹窗、题卡）。不要让方向键在编辑表单里切走题卡。
-- 刷新/重开后不保留：报告生成的选题和未保存草稿只存在 `state` 里（`state.reportGenerator` 仅跨本页面会话）；未保存的错题录入、AI 结果预览等都在当前页面内存，刷新页面会丢，先保存再刷新。
 
 ### 6.2.1 帮助中心与文档约定
 
@@ -378,7 +377,6 @@ GET /api/help
 - 至少走一遍：打开页面 → 切到相关视图 → 执行改动功能 → 关闭弹窗 → 刷新按钮 → 再打开确认状态；
 - AI 设置改动至少验证：AI 设置页默认/自定义项、AI 弹窗对应项、预览收起/展开、`+ 新增大纲` 往返；
 - 文档/帮助改动至少验证：帮助搜索命中、目录跳转、引用文案与真实按钮名称一致；
-- 有需要时可用无头 Edge + CDP 做 DOM/截图回归，但临时脚本应放在 `_mongo-build` 之类非交付目录，不要提交临时测试数据或调试截图到 `public/`。
 
 ## 9. 明确不要做
 

@@ -21,6 +21,10 @@
     input:focus, textarea:focus { border-color:var(--accent); }
     .field { margin-bottom:13px; }
     .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .code-row { display:flex; align-items:stretch; gap:8px; margin-bottom:13px; }
+    .code-row input { flex:1; min-width:0; }
+    .code-row button { flex:none; width:auto; height:40px; margin-top:0; padding:0 12px; border:1px solid var(--line); background:#fff; color:var(--accent); font-size:12px; }
+    .code-hint { margin:-5px 0 13px; padding:8px 10px; border-radius:8px; background:#eef3f8; color:var(--accent); font-size:11px; line-height:1.6; }
     button { width:100%; height:42px; margin-top:10px; border:0; border-radius:9px; background:var(--accent); color:#fffdf8; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
     button:disabled { opacity:.6; cursor:wait; }
     .error { min-height:18px; margin-top:10px; color:var(--danger); font-size:11px; }
@@ -40,7 +44,7 @@
     <div class="mark">错</div>
     <div class="eyebrow">ACCOUNT REGISTRATION</div>
     <h1>注册账户</h1>
-    <p>注册并登录后可以在「个人资料」里完善学校、学科和联系方式，并绑定邮箱或手机号。</p>
+    <p>邮箱为必填项，用于账号验证和找回密码；手机号可在登录后到个人资料中可选绑定，用于辅助登录。</p>
     <div class="note" id="mode-note">正在读取注册设置…</div>
     <div class="field">
       <label for="username">用户名</label>
@@ -50,6 +54,15 @@
       <label for="displayName">显示名 / 姓名</label>
       <input id="displayName" name="displayName" type="text" autocomplete="name" maxlength="40" required>
     </div>
+    <div class="field">
+      <label for="email">邮箱（必填，用于验证和找回密码）</label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+    </div>
+    <div class="code-row">
+      <input id="emailCode" name="emailCode" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位邮箱验证码" aria-label="邮箱验证码" required>
+      <button id="send-email-code" type="button">发送验证码</button>
+    </div>
+    <div class="code-hint" id="email-code-hint" hidden></div>
     <div class="row">
       <div class="field">
         <label for="password">密码（至少 8 位）</label>
@@ -71,8 +84,8 @@
       </div>
     </div>
     <div class="field">
-      <label for="contact">联系方式（可选）</label>
-      <input id="contact" name="contact" type="text" maxlength="80" placeholder="手机或邮箱">
+      <label for="contact">其他联系方式（可选）</label>
+      <input id="contact" name="contact" type="text" maxlength="80" placeholder="可选，例如手机号">
     </div>
     <button id="submit" type="submit">提交注册</button>
     <div class="error" id="error"></div>
@@ -91,7 +104,37 @@
     const error = document.getElementById('error')
     const button = document.getElementById('submit')
     const success = document.getElementById('success')
+    const emailInput = document.getElementById('email')
+    const emailCodeInput = document.getElementById('emailCode')
+    const sendEmailCodeButton = document.getElementById('send-email-code')
+    const emailCodeHint = document.getElementById('email-code-hint')
     let registrationEnabled = true
+    let cooldown = 0
+    let cooldownTimer = 0
+
+    function renderEmailButton() {
+      if (cooldown > 0) {
+        sendEmailCodeButton.disabled = true
+        sendEmailCodeButton.textContent = `${cooldown} 秒后重发`
+      } else {
+        sendEmailCodeButton.disabled = !registrationEnabled
+        sendEmailCodeButton.textContent = '发送验证码'
+      }
+    }
+
+    function startEmailCooldown(seconds) {
+      clearInterval(cooldownTimer)
+      cooldown = seconds
+      renderEmailButton()
+      cooldownTimer = setInterval(() => {
+        cooldown -= 1
+        if (cooldown <= 0) {
+          cooldown = 0
+          clearInterval(cooldownTimer)
+        }
+        renderEmailButton()
+      }, 1000)
+    }
 
     fetch('/api/auth/config', { cache: 'no-store' })
       .then(response => response.json())
@@ -100,21 +143,55 @@
           registrationEnabled = false
           note.textContent = body.data?.registrationMode === 'disabled'
             ? '当前未开放注册，请联系管理员。'
-            : '当前无法注册，请联系管理员。'
+            : (!body.data?.emailConfigured ? '管理员尚未配置邮件发送服务，暂时无法注册。' : '当前无法注册，请联系管理员。')
           form.querySelectorAll('input, button').forEach(el => { el.disabled = true })
+          renderEmailButton()
           return
         }
         note.textContent = body.data.registrationMode === 'open'
-          ? '注册后可直接登录使用。'
-          : '注册后需要管理员批准，批准后才能登录。'
+          ? '注册时需要验证邮箱，注册后可直接登录使用。'
+          : '注册时需要验证邮箱，提交后需要管理员批准才能登录。'
       })
       .catch(() => { note.textContent = '正在读取注册设置…' })
+
+    sendEmailCodeButton.addEventListener('click', async () => {
+      error.textContent = ''
+      if (!registrationEnabled) return
+      const email = emailInput.value.trim()
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        error.textContent = '请填写正确的邮箱'
+        return
+      }
+      sendEmailCodeButton.disabled = true
+      sendEmailCodeButton.textContent = '发送中…'
+      try {
+        const response = await fetch('/api/register/email/send', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email }),
+        })
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok || !body.ok) throw new Error(body.error || '发送失败')
+        emailCodeHint.hidden = false
+        emailCodeHint.textContent = body.data?.message || '如果该邮箱可以注册，验证码已发送'
+        emailCodeInput.focus()
+        startEmailCooldown(60)
+      } catch (err) {
+        error.textContent = err.message || '发送失败'
+        renderEmailButton()
+      }
+    })
 
     form.addEventListener('submit', async event => {
       event.preventDefault()
       error.textContent = ''
       if (!registrationEnabled) return
       const data = Object.fromEntries(new FormData(form).entries())
+      if (!data.emailCode || !/^\d{6}$/.test(data.emailCode.trim())) {
+        error.textContent = '请填写 6 位邮箱验证码'
+        return
+      }
+      data.emailCode = data.emailCode.trim()
       if (data.password !== data.confirmPassword) {
         error.textContent = '两次输入的密码不一致'
         return

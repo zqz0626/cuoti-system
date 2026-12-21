@@ -5294,6 +5294,7 @@ function accountPageHtml() {
     : '<span class="cuoti-account-message"></span>'
   const field = (name, label, maxlength, placeholder = '') => `<label class="cuoti-account-field"><span>${esc(label)}</span><input data-account-field="${name}" value="${esc(form[name] || '')}" maxlength="${maxlength}" placeholder="${esc(placeholder)}"></label>`
   return `<div class="cuoti-account-page">
+    ${user.email ? '' : `<section class="cuoti-account-card"><div class="cuoti-account-note">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快在下方发送验证码并绑定。</div></section>`}
     <div class="cuoti-account-grid">
       <section class="cuoti-account-card">
         <h2>个人信息</h2>
@@ -5330,7 +5331,7 @@ function accountPageHtml() {
     </div>
     <section class="cuoti-account-card cuoti-account-identities">
       <h2>邮箱与手机号</h2>
-      <p class="cuoti-account-note">绑定前会向新邮箱或手机号发送真实验证码。验证码 10 分钟内有效，60 秒内只能发送一次；绑定后可以用已验证的邮箱或手机号登录。</p>
+      <p class="cuoti-account-note">邮箱是账号必需信息，验证后可用于登录和找回密码；手机号可选，验证后用于辅助登录。绑定前会向新邮箱或手机号发送真实验证码，验证码 10 分钟内有效，60 秒内只能发送一次。</p>
       <div class="cuoti-identity-grid">
         ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
         ${identityBlockHtml('phone', '手机号', user.phone, user.phoneVerifiedAt, '13800000000 或 +8613800000000')}

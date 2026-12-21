@@ -29,17 +29,28 @@ GET /logout
 
 ## 注册与账号
 
-`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled, accountsReady, emailConfigured, smsConfigured, smsProvider }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`。
+`GET /api/auth/config` 不需要登录，返回 `{ authRequired, registrationMode, registrationEnabled, registrationEmailRequired, accountsReady, emailConfigured, smsConfigured, smsProvider }`。`registrationMode` 可选 `approval`（默认，管理员审批）/ `open` / `disabled`；`registrationEnabled` 还要求邮件发送服务已配置。
+
+注册必须验证邮箱（手机号不是必需项）：
+
+```http
+POST /api/register/email/send
+content-type: application/json
+
+{"email":"teacher@example.com"}
+```
+
+向未注册的邮箱发送 6 位注册验证码。无论邮箱是否已注册都返回相同的 `{ sent: true, message }`（已注册邮箱不会发送）；未配置邮件服务返回 503，关闭注册返回 403，频率过高返回 429。注册验证码 10 分钟有效、60 秒冷却、最多 5 次尝试。
 
 ```http
 POST /api/register
 content-type: application/json
 
-{"username":"zhang","displayName":"张老师","password":"至少8位","school":"...","subject":"...","contact":"..."}
+{"username":"zhang","displayName":"张老师","email":"teacher@example.com","emailCode":"123456","password":"至少8位","school":"...","subject":"...","contact":"..."}
 ```
 
-- 成功返回 `201` 和 `{ pending, message }`；默认模式下 `pending: true`，账号需管理员批准。用户名包含文字/数字/下划线/点/短横线，2–32 个字符；密码 8–128 个字符。
-- 用户名重复返回 409；关闭注册或不可用时返回 403；同一来源注册请求过多返回 429。
+- `email` 和 `emailCode` 必填，必须与 `/api/register/email/send` 发出的验证码匹配；验证成功后账号立即写入 `email/emailVerifiedAt`。成功返回 `201` 和 `{ pending, message }`；默认模式下 `pending: true`，账号需管理员批准。用户名包含文字/数字/下划线/点/短横线，2–32 个字符；密码 8–128 个字符。
+- 用户名或邮箱重复返回 409；验证码错误/过期返回 400；关闭注册或邮件服务未配置返回 403/503；同一来源注册请求过多返回 429。管理员拒绝申请后会释放该邮箱，可重新注册。
 
 登录成功后返回 `{ ok: true, data: { user } }`，并设置 `cuoti_session` Cookie。只有状态为 `active` 的账号能登录；待审批账号返回 403，已拒绝/不可用账号返回 401。
 
@@ -110,16 +121,16 @@ content-type: application/json
 POST /api/auth/password/send
 content-type: application/json
 
-{"identifier":"已验证邮箱或手机号"}
+{"identifier":"已验证邮箱"}
 ```
 
-无论账号是否存在都返回相同的 `{ sent: true, message }`；存在且已绑定时向该邮箱/手机号发送验证码（用途 `reset_password`）。
+找回密码只接受已验证邮箱（传入手机号返回 400）。无论账号是否存在都返回相同的 `{ sent: true, message }`；存在且已绑定时向该邮箱发送验证码（用途 `reset_password`）。
 
 ```http
 POST /api/auth/password/reset
 content-type: application/json
 
-{"identifier":"已验证邮箱或手机号","code":"123456","newPassword":"至少8位"}
+{"identifier":"已验证邮箱","code":"123456","newPassword":"至少8位"}
 ```
 
 重置成功后该账号的旧会话立即失效。相关接口每 IP 有限流。
@@ -134,7 +145,7 @@ content-type: application/json
 {"id":"账号id","action":"approve"}
 ```
 
-`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱/手机号以释放唯一绑定。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
 
 ## 大纲
 

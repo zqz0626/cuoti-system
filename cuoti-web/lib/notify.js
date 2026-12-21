@@ -308,6 +308,7 @@ async function sendWebhookSms(to, code, purpose, message) {
 }
 
 const PURPOSE_LABELS = {
+  register_email: '注册邮箱',
   bind_email: '绑定邮箱',
   bind_phone: '绑定手机号',
   login_code: '登录',

@@ -13,7 +13,7 @@ import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -303,15 +303,42 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, {
         ok: true,
         data: {
-          authRequired: authRequired(), registrationMode: registrationMode(), registrationEnabled: registrationAvailable(),
+          authRequired: authRequired(), registrationMode: registrationMode(),
+          registrationEnabled: registrationAvailable() && notificationStatus().emailConfigured, registrationEmailRequired: true,
           accountsReady: accountStoreReady(), ...notificationStatus(),
         },
+      })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/register/email/send') {
+      if (!registrationAvailable()) {
+        json(res, 403, { ok: false, error: '当前未开放注册，请联系管理员' })
+        return
+      }
+      if (!notificationStatus().emailConfigured) {
+        json(res, 503, { ok: false, error: '邮件发送服务未配置，暂时无法注册' })
+        return
+      }
+      const ip = loginClientIp(req)
+      if (!registrationAllowed(String(ip))) {
+        json(res, 429, { ok: false, error: '操作次数太多，请稍后再试' })
+        return
+      }
+      const payload = await readBody(req)
+      await sendRegistrationEmailCode(payload.email, String(ip))
+      json(res, 200, {
+        ok: true,
+        data: { sent: true, message: '如果该邮箱可以注册，验证码已发送；已注册邮箱请直接登录或找回密码' },
       })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/register') {
       if (!registrationAvailable()) {
         json(res, 403, { ok: false, error: '当前未开放注册，请联系管理员' })
+        return
+      }
+      if (!notificationStatus().emailConfigured) {
+        json(res, 503, { ok: false, error: '邮件发送服务未配置，暂时无法注册' })
         return
       }
       const ip = loginClientIp(req)
@@ -335,7 +362,7 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       await requestPasswordReset(payload.identifier, String(ip))
-      json(res, 200, { ok: true, data: { sent: true, message: '如果该邮箱或手机号已绑定账号，验证码已发送' } })
+      json(res, 200, { ok: true, data: { sent: true, message: '如果该已验证邮箱已绑定账号，验证码已发送' } })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/auth/password/reset') {

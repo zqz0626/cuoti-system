@@ -295,6 +295,18 @@ export async function listUsers() {
   return (await usersCollection().find({}).sort({ status: 1, createdAt: 1 }).toArray()).map(publicUser)
 }
 
+export async function sendRegistrationEmailCode(emailInput, ip = '') {
+  if (registrationMode() === 'disabled') throw httpError(403, '当前未开放注册，请联系管理员')
+  const email = normalizeEmail(emailInput)
+  if (!notificationStatus().emailConfigured) throw httpError(503, '邮件发送服务未配置，暂时无法注册')
+  const users = usersCollection()
+  const existing = await users.findOne({ emailKey: email })
+  if (!existing) {
+    await issueVerification({ purpose: 'register_email', channel: 'email', target: email, key: email, userId: null, ip })
+  }
+  return { channel: 'email', expiresInMinutes: 10, resendAfter: 60 }
+}
+
 export async function createRegistration(input = {}) {
   const mode = registrationMode()
   if (mode === 'disabled') throw httpError(403, '当前未开放注册，请联系管理员')
@@ -302,22 +314,26 @@ export async function createRegistration(input = {}) {
   if (!USERNAME_RE.test(username)) throw httpError(400, '用户名需为 2–32 个字符，只能包含文字、数字、下划线、点和短横线')
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
   if (!displayName) throw httpError(400, '请填写显示名或姓名')
+  const email = normalizeEmail(input.email)
   const password = String(input.password || '')
   if (password.length < MIN_PASSWORD) throw httpError(400, `密码至少需要 ${MIN_PASSWORD} 个字符`)
   if (password.length > MAX_PASSWORD) throw httpError(400, '密码过长')
   const users = usersCollection()
   if (await users.findOne({ usernameKey: usernameKey(username) })) throw httpError(409, '用户名已被使用')
+  if (await users.findOne({ emailKey: email })) throw httpError(409, '该邮箱已被注册')
+  await consumeVerification({ purpose: 'register_email', userId: null, targetKey: email, code: input.emailCode })
   const now = new Date()
   const status = mode === 'open' ? 'active' : 'pending'
   const user = {
     id: crypto.randomUUID(), username, usernameKey: usernameKey(username), displayName,
+    email, emailKey: email, emailVerifiedAt: now,
     role: 'user', status, profile: profileFromInput(input),
     createdAt: now, updatedAt: now, sessionVersion: 0, ...passwordHash(password),
   }
   try {
     await users.insertOne(user)
   } catch (error) {
-    if (error?.code === 11000) throw httpError(409, '用户名已被使用')
+    if (error?.code === 11000) throw httpError(409, '用户名或邮箱已被使用')
     throw error
   }
   hasUsersCache = true
@@ -366,10 +382,21 @@ export async function reviewUser(adminId, targetId, action) {
   const user = await users.findOne({ id: targetId })
   if (!user) throw httpError(404, '账号不存在')
   if (user.status !== 'pending') throw httpError(409, '该注册申请已处理')
-  const status = action === 'approve' ? 'active' : 'rejected'
-  await users.updateOne({ _id: user._id }, { $set: { status, updatedAt: new Date() } })
+  const now = new Date()
+  const updated = action === 'approve'
+    ? await users.findOneAndUpdate(
+      { _id: user._id, status: 'pending' },
+      { $set: { status: 'active', updatedAt: now } },
+      { returnDocument: 'after' },
+    )
+    : await users.findOneAndUpdate(
+      { _id: user._id, status: 'pending' },
+      { $set: { status: 'rejected', updatedAt: now }, $unset: { email: '', emailKey: '', emailVerifiedAt: '' } },
+      { returnDocument: 'after' },
+    )
+  if (!updated) throw httpError(409, '该注册申请已处理')
   await audit(action === 'approve' ? 'registration_approved' : 'registration_rejected', { actorId: adminId, userId: targetId })
-  return publicUser({ ...user, status })
+  return publicUser(updated)
 }
 
 async function consumeVerification({ purpose, userId, targetKey, code }) {
@@ -505,39 +532,32 @@ export async function verifyLoginCode(identifier, code) {
 }
 
 export async function requestPasswordReset(identifier, ip = '') {
-  const status = notificationStatus()
   const raw = String(identifier || '').trim()
-  const isEmail = raw.includes('@')
-  const identity = isEmail
-    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw), purpose: 'reset_password' }
-    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw), purpose: 'reset_password' }
-  if ((identity.channel === 'email' && !status.emailConfigured) || (identity.channel === 'phone' && !status.smsConfigured)) {
-    throw httpError(503, identity.channel === 'email' ? '邮件发送服务未配置，请联系管理员' : '短信发送服务未配置，请联系管理员')
-  }
-  const user = await usersCollection().findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  if (!raw.includes('@')) throw httpError(400, '找回密码请填写已验证的邮箱')
+  const email = normalizeEmail(raw)
+  if (!notificationStatus().emailConfigured) throw httpError(503, '邮件发送服务未配置，请联系管理员')
+  const user = await usersCollection().findOne({ emailKey: email, status: 'active' })
   if (user) {
-    await issueVerification({ purpose: 'reset_password', channel: identity.channel, target: identity.target, key: identity.key, userId: user.id, ip })
+    await issueVerification({ purpose: 'reset_password', channel: 'email', target: email, key: email, userId: user.id, ip })
   }
-  return { channel: identity.channel, expiresInMinutes: 10, resendAfter: 60 }
+  return { channel: 'email', expiresInMinutes: 10, resendAfter: 60 }
 }
 
 export async function resetPassword(identifier, code, newPassword) {
   const raw = String(identifier || '').trim()
-  const isEmail = raw.includes('@')
-  const identity = isEmail
-    ? { channel: 'email', target: normalizeEmail(raw), key: normalizeEmail(raw) }
-    : { channel: 'phone', target: normalizePhone(raw), key: normalizePhone(raw) }
+  if (!raw.includes('@')) throw httpError(400, '找回密码请填写已验证的邮箱')
+  const email = normalizeEmail(raw)
   const next = String(newPassword || '')
   if (next.length < MIN_PASSWORD) throw httpError(400, `新密码至少需要 ${MIN_PASSWORD} 个字符`)
   if (next.length > MAX_PASSWORD) throw httpError(400, '新密码过长')
   const users = usersCollection()
-  const user = await users.findOne({ [`${identity.channel}Key`]: identity.key, status: 'active' })
+  const user = await users.findOne({ emailKey: email, status: 'active' })
   if (!user) throw httpError(400, '验证码不正确或已过期，请重新发送')
-  await consumeVerification({ purpose: 'reset_password', userId: user.id, targetKey: identity.key, code })
+  await consumeVerification({ purpose: 'reset_password', userId: user.id, targetKey: email, code })
   await users.updateOne(
     { _id: user._id },
     { $set: { ...passwordHash(next), sessionVersion: Number(user.sessionVersion || 0) + 1, updatedAt: new Date() } },
   )
-  await audit('password_reset', { userId: user.id, channel: identity.channel })
+  await audit('password_reset', { userId: user.id, channel: 'email' })
   return { ok: true }
 }
