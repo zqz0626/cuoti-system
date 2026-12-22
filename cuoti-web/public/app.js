@@ -250,7 +250,11 @@ const state = {
   exportPapers: [],
   exportReports: [],
   exportFields: null,
-  exportPrivacy: { anonymizeName: false, hideGrade: false, hideGroup: false },
+  exportPrivacy: {
+    anonymizeName: false, hideGrade: false, hideGroup: false,
+    hideQuestion: false, hideMyAnswer: false, hideCorrectAnswer: false, hideAnalysis: false, hideImages: false,
+    hidePoint: false, hideCause: false, hideDifficulty: false, hideDate: false,
+  },
   exportQuery: '',
   exportCardType: 'all',
   exportGradeFilter: 'all',
@@ -5782,6 +5786,44 @@ function selectedExportFields() {
   return exportFieldList().filter(field => field.required || (state.exportFields || []).includes(field.key)).map(field => field.key)
 }
 
+const EXPORT_PRIVACY_GROUPS = [
+  {
+    label: '学生身份',
+    items: [
+      { key: 'anonymizeName', label: '匿名学生姓名', hint: '替换为“匿名学生1、匿名学生2…”，PDF 同步替换' },
+      { key: 'hideGrade', field: 'student.grade', label: '隐藏年级' },
+      { key: 'hideGroup', field: 'student.group', label: '隐藏分组 / 班级' },
+    ],
+  },
+  {
+    label: '题目内容',
+    items: [
+      { key: 'hideQuestion', field: 'card.question', label: '隐藏题目' },
+      { key: 'hideMyAnswer', field: 'card.myAnswer', label: '隐藏学生答案' },
+      { key: 'hideCorrectAnswer', field: 'card.correctAnswer', label: '隐藏正确答案' },
+      { key: 'hideAnalysis', field: 'card.analysis', label: '隐藏解析 / 过程' },
+      { key: 'hideImages', field: 'card.images', label: '隐藏图片' },
+    ],
+  },
+  {
+    label: '题目属性',
+    items: [
+      { key: 'hidePoint', field: 'card.point', label: '隐藏知识点' },
+      { key: 'hideCause', field: 'card.cause', label: '隐藏错因' },
+      { key: 'hideDifficulty', field: 'card.difficulty', label: '隐藏难度' },
+      { key: 'hideDate', field: 'card.date', label: '隐藏日期' },
+    ],
+  },
+]
+
+function privacyHiddenFieldKeys(privacy = state.exportPrivacy || {}) {
+  const keys = new Set()
+  for (const group of EXPORT_PRIVACY_GROUPS) {
+    for (const item of group.items) if (item.field && privacy[item.key] === true) keys.add(item.field)
+  }
+  return keys
+}
+
 function exportFilterOptions(field) {
   const catalog = state.exportCatalog || {}
   const items = [...(catalog.students || []), ...(catalog.cards || []), ...(catalog.papers || []), ...(catalog.reports || [])]
@@ -5800,18 +5842,19 @@ function exportFilterOptions(field) {
 function exportSummaryText() {
   const fields = exportFieldList()
   const privacy = state.exportPrivacy || {}
-  const required = fields.filter(field => field.required).map(field => {
+  const hiddenKeys = privacyHiddenFieldKeys(privacy)
+  const requiredLabels = fields.filter(field => field.required).map(field => {
+    if (hiddenKeys.has(field.key)) return ''
     if (field.key === 'student.name' && privacy.anonymizeName) return `${field.label}（匿名）`
-    if (field.key === 'student.grade' && privacy.hideGrade) return ''
-    if (field.key === 'student.group' && privacy.hideGroup) return ''
     return field.label
   }).filter(Boolean)
   const optional = fields.filter(field => !field.required && (state.exportFields || []).includes(field.key)).map(field => field.label)
   const privacyParts = []
-  privacyParts.push(privacy.anonymizeName ? '学生姓名匿名（匿名学生1、匿名学生2…）' : '学生姓名保留原样')
-  if (privacy.hideGrade) privacyParts.push('不导出年级')
-  if (privacy.hideGroup) privacyParts.push('不导出分组/班级')
-  return `固定导出：${required.join('、')}。可选：${optional.length ? optional.join('、') : '未选'}。隐私：${privacyParts.join('；')}。`
+  if (privacy.anonymizeName) privacyParts.push('学生姓名匿名（匿名学生1、匿名学生2…）')
+  const hiddenLabels = fields.filter(field => field.required && hiddenKeys.has(field.key)).map(field => field.label)
+  if (hiddenLabels.length) privacyParts.push(`已隐藏：${hiddenLabels.join('、')}`)
+  if (!privacy.anonymizeName && !hiddenLabels.length) privacyParts.push('不隐藏固定字段，保留原值')
+  return `固定导出：${requiredLabels.join('、')}。可选：${optional.length ? optional.join('、') : '未选'}。隐私：${privacyParts.join('；')}。`
 }
 
 function exportFieldsHtml() {
@@ -5842,11 +5885,12 @@ function exportFieldsHtml() {
       <div class="cuoti-export-field-options">${optionalFields.map(optionalChip).join('')}</div>
     </div>
     <div class="cuoti-export-privacy-block">
-      <div class="cuoti-export-block-head"><b>隐私处理</b><span>单独处理固定字段里的学生身份信息，导出结构不变</span></div>
-      <div class="cuoti-export-privacy-options">
-        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="anonymizeName"${privacy.anonymizeName ? ' checked' : ''}><span><b>匿名学生姓名</b><small>用“匿名学生1、匿名学生2…”代替，PDF 同步替换</small></span></label>
-        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="hideGrade"${privacy.hideGrade ? ' checked' : ''}><span><b>不导出年级</b><small>导入后显示为未填写</small></span></label>
-        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="hideGroup"${privacy.hideGroup ? ' checked' : ''}><span><b>不导出分组 / 班级</b><small>仅移除身份信息</small></span></label>
+      <div class="cuoti-export-block-head"><b>隐私处理</b><span>擦除固定字段里的敏感内容，导出结构不变；匿名学生姓名同步处理 PDF，其余作用于学生/题库 JSON 与题卡正文</span></div>
+      <div class="cuoti-export-privacy-groups">
+        ${EXPORT_PRIVACY_GROUPS.map(group => `<div class="cuoti-export-privacy-group">
+          <div class="cuoti-export-privacy-group-title">${esc(group.label)}</div>
+          <div class="cuoti-export-privacy-options">${group.items.map(item => `<label class="cuoti-export-privacy-option"${item.hint ? ` title="${esc(item.hint)}"` : ''}><input type="checkbox" data-export-privacy="${esc(item.key)}"${privacy[item.key] ? ' checked' : ''}><span>${esc(item.label)}</span></label>`).join('')}</div>
+        </div>`).join('')}
       </div>
     </div>
     <div class="cuoti-export-summary"><span>将导出</span><p data-export-summary>${esc(exportSummaryText())}</p></div>
@@ -5885,7 +5929,8 @@ function dataExportPageHtml() {
   return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
     <section class="cuoti-account-card cuoti-export-intro">
       <h2>数据导出</h2>
-      <p class="cuoti-account-note">选择要分享的数据并设置导出字段，生成独立数据包。选学生时会连同该学生的错题一起导出；组卷和报告只生成只读 PDF。</p>
+      <p class="cuoti-account-note">选择要分享的数据并设置导出字段，生成独立数据包；组卷和报告只生成只读 PDF。</p>
+      <div class="cuoti-export-scope-note"><b>勾选学生时</b><span>会自动导出该学生的全部错题，不受当前搜索、筛选或分页影响，并带上这些错题关联的同类型题；下方的隐私处理同样作用于这些错题；组卷和报告需要另外勾选。</span></div>
       ${message}
     </section>
     ${exportFieldsHtml()}
@@ -8119,7 +8164,9 @@ content.addEventListener('change', event => {
     return
   }
   if (event.target.matches('[data-export-privacy]')) {
-    state.exportPrivacy = { anonymizeName: false, hideGrade: false, hideGroup: false, ...(state.exportPrivacy || {}) }
+    const defaults = {}
+    for (const group of EXPORT_PRIVACY_GROUPS) for (const item of group.items) defaults[item.key] = false
+    state.exportPrivacy = { ...defaults, ...(state.exportPrivacy || {}) }
     state.exportPrivacy[event.target.dataset.exportPrivacy] = Boolean(event.target.checked)
     updateExportFieldUi()
     updateExportSelectionUi()

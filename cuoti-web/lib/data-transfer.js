@@ -293,11 +293,19 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const selectedPaperIds = stringArray(selection.paperIds)
   const selectedReportIds = stringArray(selection.reportIds)
   const fields = selectedExportFields(selection.fields)
-  const includeField = key => fields.has(key)
   const privacy = selection.privacy && typeof selection.privacy === 'object' ? selection.privacy : null
+  const effectiveFields = new Set(fields)
+  const privacyHideMap = {
+    hideGrade: 'student.grade', hideGroup: 'student.group', hideQuestion: 'card.question',
+    hideMyAnswer: 'card.myAnswer', hideCorrectAnswer: 'card.correctAnswer', hideAnalysis: 'card.analysis',
+    hideImages: 'card.images', hidePoint: 'card.point', hideCause: 'card.cause',
+    hideDifficulty: 'card.difficulty', hideDate: 'card.date',
+  }
+  if (privacy) for (const [flag, key] of Object.entries(privacyHideMap)) if (privacy[flag] === true) effectiveFields.delete(key)
+  const includeField = key => effectiveFields.has(key)
   const showStudentName = privacy ? privacy.anonymizeName !== true : includeField('student.name')
-  const includeGrade = privacy ? privacy.hideGrade !== true : includeField('student.grade')
-  const includeGroup = privacy ? privacy.hideGroup !== true : includeField('student.group')
+  const includeGrade = includeField('student.grade')
+  const includeGroup = includeField('student.group')
   if (!selectedStudentIds.length && !selectedCardIds.length && !selectedPaperIds.length && !selectedReportIds.length) {
     throw new Error('请至少选择一名学生、一道错题、一份组卷或一份报告')
   }
@@ -420,7 +428,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       delete copy.status
       if (meta) delete meta.status
     }
-    copy.body = copy.type === 'similar' ? buildSimilarCardBody(copy, fields) : filterWrongCardBody(copy.body, fields)
+    copy.body = copy.type === 'similar' ? buildSimilarCardBody(copy, effectiveFields) : filterWrongCardBody(copy.body, effectiveFields)
     if (!includeField('card.question')) {
       delete copy.question
       delete copy.dedupeKey
@@ -502,7 +510,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
 
   const exportedAt = new Date().toISOString()
   const exportId = `export_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
-  const selectedFieldList = EXPORT_FIELD_LIST.filter(field => fields.has(field.key))
+  const selectedFieldList = EXPORT_FIELD_LIST.filter(field => effectiveFields.has(field.key))
   const manifest = {
     format: 'cuoti-export',
     version: 1,
@@ -522,7 +530,20 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     },
     selectedFields: selectedFieldList.map(field => ({ key: field.key, label: field.label })),
     anonymous: !showStudentName,
-    privacy: { anonymizeName: !showStudentName, hideGrade: !includeGrade, hideGroup: !includeGroup },
+    privacy: {
+      anonymizeName: !showStudentName,
+      hideGrade: !includeField('student.grade'),
+      hideGroup: !includeField('student.group'),
+      hideQuestion: !includeField('card.question'),
+      hideMyAnswer: !includeField('card.myAnswer'),
+      hideCorrectAnswer: !includeField('card.correctAnswer'),
+      hideAnalysis: !includeField('card.analysis'),
+      hideImages: !includeField('card.images'),
+      hidePoint: !includeField('card.point'),
+      hideCause: !includeField('card.cause'),
+      hideDifficulty: !includeField('card.difficulty'),
+      hideDate: !includeField('card.date'),
+    },
     warnings,
     papers: papersManifest,
     reports: reportsManifest,
@@ -530,8 +551,19 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   }
   const privacyNotes = []
   if (!showStudentName) privacyNotes.push('学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。')
-  if (!includeGrade) privacyNotes.push('年级：已隐藏，导入后显示为未填写。')
-  if (!includeGroup) privacyNotes.push('分组/班级：已隐藏。')
+  const hiddenLabels = []
+  if (!includeGrade) hiddenLabels.push('年级')
+  if (!includeGroup) hiddenLabels.push('分组/班级')
+  if (!includeField('card.question')) hiddenLabels.push('题目')
+  if (!includeField('card.myAnswer')) hiddenLabels.push('学生答案')
+  if (!includeField('card.correctAnswer')) hiddenLabels.push('正确答案')
+  if (!includeField('card.analysis')) hiddenLabels.push('解析/过程')
+  if (!includeField('card.images')) hiddenLabels.push('图片')
+  if (!includeField('card.point')) hiddenLabels.push('知识点')
+  if (!includeField('card.cause')) hiddenLabels.push('错因')
+  if (!includeField('card.difficulty')) hiddenLabels.push('难度')
+  if (!includeField('card.date')) hiddenLabels.push('日期')
+  if (hiddenLabels.length) privacyNotes.push('已隐藏：' + hiddenLabels.join('、') + '。')
   const readme = [
     'cuoti-web 数据导出包',
     `导出时间：${exportedAt}`,
