@@ -1,4 +1,4 @@
-﻿const content = document.getElementById('content')
+const content = document.getElementById('content')
 const modalRoot = document.getElementById('modal-root')
 const confirmRoot = document.getElementById('confirm-root')
 const lightboxRoot = document.getElementById('lightbox-root')
@@ -5285,10 +5285,9 @@ function superEditFormHtml(user) {
       <div class="cuoti-super-edit-grid">
         <label class="cuoti-account-field"><span>显示名 / 姓名</span><input data-super-user-field="displayName" value="${esc(form.displayName || '')}" maxlength="40" required></label>
         <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
-        <div class="cuoti-account-field"><span>角色</span><div class="cuoti-super-role-value">${esc(accountRoleText(user.role))}</div></div>
         <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
       </div>
-      <p class="cuoti-account-note">系统只保留一位超级管理员，角色不可修改。设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新状态生效。</p>
+      <p class="cuoti-account-note">设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新状态生效。</p>
       <div class="cuoti-account-form-foot">
         <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
         <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
@@ -5328,7 +5327,7 @@ function adminAccountsPageHtml() {
             ${self ? '<span class="cuoti-account-role">当前登录</span>' : ''}
             <span class="cuoti-account-status" data-status="${esc(status)}">${esc(accountStatusText(status))}</span>
           </div>
-          <small>${esc(accountRoleText(user.role))} · 邮箱：${esc(emailText)}</small>
+          <small>邮箱：${esc(emailText)}</small>
           <small>注册于 ${esc(accountDateText(user.createdAt) || '未知')} · 最近登录 ${esc(accountDateText(user.lastLoginAt) || '从未登录')}</small>
           ${contact}${bio}
         </div>
@@ -5847,10 +5846,6 @@ function accountDateText(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', { hour12: false })
 }
 
-function accountRoleText(role) {
-  return role === 'super_admin' ? '超级管理员' : '教师'
-}
-
 function accountStatusText(status) {
   if (status === 'pending') return '待审批'
   if (status === 'rejected') return '已拒绝'
@@ -5904,7 +5899,7 @@ function adminUsersHtml() {
     </div>`
   }).join('')
   const memberRows = members.map(user => `<div class="cuoti-account-member">
-    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span> <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
+    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
     <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
   </div>`).join('')
   let body = ''
@@ -5969,7 +5964,6 @@ function accountPageHtml() {
         <h2>个人信息</h2>
         <div class="cuoti-account-identity">
           <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
-          <span class="cuoti-account-role">${esc(accountRoleText(user.role))}</span>
           <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
         </div>
         <form data-account-profile-form>
