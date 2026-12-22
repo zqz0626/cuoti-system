@@ -122,7 +122,7 @@ CUOTI_AI_MODEL=支持图片输入的模型名
 
 不填这三项时，手机录入仍然可用，只是“分析题目”走本地关键词规则，分类可以手动改；只上传图片不填文字时必须配置多模态模型。
 
-也可以部署后在「AI 设置」里直接填 API 地址、模型名和密钥。密钥会写进数据目录的 `ai-settings.json`，不会显示在页面里。
+也可以部署后在「AI 设置」里直接填 API 地址、模型名和密钥。密钥会写进当前账号专属的数据文件 `ai-settings-accounts/<账号>.json`，不会显示在页面里；每个账号的 AI 设置互相隔离，不随数据导出或审计归档。部署前已有的全局 `ai-settings.json` 启动时会归到超级管理员账号。
 
 图片会发给你配置的模型服务商，请用可信的 API 地址。
 
@@ -216,7 +216,7 @@ docker compose exec -T mongo mongodump --archive --gzip > cuoti-mongo-$(date +%F
 
 `/opt/cuoti/data` 现在只需保留配置和迁移归档；确认数据都在 Mongo 后，可以不再依赖 Markdown。
 
-MongoDB 备份已经包含账号、个人资料、验证码和审计数据。仍在 `/opt/cuoti/data/.cuoti-system` 里的 `config.json`、`ai-settings.json`（以及可能残留的旧 `users.json`）不在 Mongo 里，模型配置和本机路径需要单独备份：
+MongoDB 备份已经包含账号、个人资料、验证码和审计数据。仍在 `/opt/cuoti/data/.cuoti-system` 里的 `config.json`、`ai-settings-accounts/`（以及可能残留的旧 `users.json`）不在 Mongo 里，模型配置（按账号分开）和本机路径需要单独备份：
 
 ```bash
 tar -czf cuoti-config-$(date +%F).tar.gz -C /opt/cuoti/data .cuoti-system

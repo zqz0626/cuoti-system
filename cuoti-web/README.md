@@ -140,7 +140,7 @@ Mongo 模式下数据全部在文档库里：
 - `documents`：学生档案、画像、学情摘要、学生画像分析历史（`type: "学生画像分析"`）、学习报告（`type: "学习报告"`）、被隔离的非题卡文档（`type: "学情周报" | "组卷快照"`），以及静态说明文档副本；
 - `snapshots`：看板快照。
 
-网页不再生成题卡/卷子 Markdown，数据目录也不再保留业务 Markdown。AI 模型配置、分析标准和提示词大纲保存在 `~/.cuoti-system/ai-settings.json`（含 API Key），不存入 `documents`。
+网页不再生成题卡/卷子 Markdown，数据目录也不再保留业务 Markdown。AI 模型配置、分析标准和提示词大纲按账号保存在 `~/.cuoti-system/ai-settings-accounts/<账号>.json`（含 API Key），不存入 `documents`，不会随数据导出或数据审计归档离开当前账号；旧版全局 `ai-settings.json` 启动时会归到当前超级管理员账号。
 
 后端直接提供 Mongo 版统计：
 

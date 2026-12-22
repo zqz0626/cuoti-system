@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { currentOwnerId } from './workspace.js'
 import { DEFAULT_STANDARDS, SCENARIO_DEFAULT_STANDARDS, DEFAULT_SCENARIOS, resolvePromptSettings } from './analysis-prompts.js'
 import {
   formatModelHttpError,
@@ -9,9 +10,57 @@ import {
   formatModelPayloadError,
 } from './model-errors.js'
 
-function settingsFile() {
+let legacyEnvOwnerId = ''
+
+function legacySettingsFile() {
   const home = process.env.CUOTI_HOME || path.join(os.homedir(), '.cuoti-system')
   return process.env.CUOTI_AI_SETTINGS_FILE || path.join(home, 'ai-settings.json')
+}
+
+function ownerSettingsFile(ownerId) {
+  const base = legacySettingsFile()
+  const stem = path.basename(base, path.extname(base))
+  const directory = path.join(path.dirname(base), `${stem}-accounts`)
+  const safeOwner = String(ownerId || 'local').replace(/[^a-zA-Z0-9._-]/g, '_') || 'local'
+  return path.join(directory, `${safeOwner}.json`)
+}
+
+function settingsFile() {
+  return ownerSettingsFile(currentOwnerId() || 'local')
+}
+
+export function bindLegacyAiSettings(ownerId) {
+  const id = String(ownerId || '').trim()
+  legacyEnvOwnerId = id
+  if (!id) return false
+  const legacy = legacySettingsFile()
+  const target = ownerSettingsFile(id)
+  if (!fs.existsSync(legacy) || fs.existsSync(target)) return false
+  try {
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    try {
+      fs.renameSync(legacy, target)
+    } catch {
+      fs.copyFileSync(legacy, target)
+      fs.rmSync(legacy, { force: true })
+    }
+    try { fs.chmodSync(target, 0o600) } catch {}
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function deleteAccountAiSettings(ownerId) {
+  const id = String(ownerId || '').trim()
+  if (!id) return false
+  try {
+    const file = ownerSettingsFile(id)
+    if (fs.existsSync(file)) fs.rmSync(file, { force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function envConfig() {
@@ -75,7 +124,8 @@ function readConnectionState() {
     }]
   }
   const env = envConfig()
-  const envAvailable = Boolean(env.baseUrl || env.model || env.apiKey)
+  const envConfigured = Boolean(env.baseUrl || env.model || env.apiKey)
+  const envAvailable = envConfigured && Boolean(legacyEnvOwnerId) && (currentOwnerId() || 'local') === legacyEnvOwnerId
   const publicConfigs = configs.map(config => ({
     id: config.id,
     name: config.name,

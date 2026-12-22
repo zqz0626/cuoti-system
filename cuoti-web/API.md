@@ -384,6 +384,8 @@ content-type: application/json
 
 ## AI 设置（模型连接与提示词）
 
+以下模型配置、分析标准和提示词大纲都与当前登录账号绑定，每个账号单独存储在 `ai-settings-accounts/<账号>.json`；其他账号无法读取或使用，数据导出包、导入包和数据审计归档均不包含这些 AI 设置。`CUOTI_AI_*` 环境变量配置只对超级管理员显示。账号注销时会删除该账号的 AI 设置文件。
+
 ```http
 GET /api/settings/ai
 ```
@@ -432,8 +434,8 @@ content-type: application/json
 ```
 
 - `apiKey` 留空表示保留该配置的原密钥；
-- 保存到服务端数据目录的 `ai-settings.json`，权限尽量为 `0600`；
-- 环境变量 `CUOTI_AI_*` 仍然可以作为默认配置。
+- 保存到服务端数据目录中当前账号专属的 `ai-settings-accounts/<账号>.json`，权限尽量为 `0600`；
+- 环境变量 `CUOTI_AI_*` 只作为超级管理员的默认配置，普通账号看不到。
 
 设为当前使用：
 
@@ -469,7 +471,7 @@ content-type: application/json
 {"clear": true}
 ```
 
-只清除页面保存的全部模型配置，提示词配置会保留。如果服务器还设置了 `CUOTI_AI_*` 环境变量，清除页面配置后环境变量仍会生效。
+只清除当前账号保存的全部模型配置，提示词配置会保留。如果服务器设置了 `CUOTI_AI_*` 环境变量，仅超级管理员账号在清除页面配置后仍可使用环境变量配置；其他账号互不影响。
 
 `GET /api/settings/ai` 还会返回 `prompts`：包含六套内置分析标准（录入分析、错题分析、学生画像、生成报告、寻找同类型题、同类型题分析）、`scenarioDefaults`（每个场景的默认标准）、六种场景的默认提示词、`defaultPrompt` 以及每个场景已保存的 `templates`。每个标准带 `scenario` 字段，表示它属于哪个场景；旧自定义标准如果没有 `scenario`，会作为 `all` 共享。密钥仍然不会返回。
 

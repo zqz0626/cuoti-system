@@ -1,4 +1,4 @@
-# cuoti-web 开发交接指南（给 AI Agent）
+﻿# cuoti-web 开发交接指南（给 AI Agent）
 
 本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，涉及功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
 
@@ -101,7 +101,7 @@ cuoti-web/
 |---|---|---|
 | `config.json` | `{ "root": "<错题库目录>" }` | 文件模式下用来找题卡；Mongo 模式下仍可能用于辅助路径 |
 | `mongo.json` | `{ "uri": "mongodb://...", "db": "cuoti" }` | 没有 `MONGODB_URI` 时据此启用 Mongo |
-| `ai-settings.json` | `configs`、`activeConfigId`、`prompts` | **含明文 API Key，绝不能输出到日志、提交到 Git 或返回给前端** |
+| `ai-settings-accounts/<ownerId>.json` | `configs`、`activeConfigId`、`prompts`（每账号独立） | **含明文 API Key，绝不能输出到日志、提交到 Git 或返回给前端；旧全局 `ai-settings.json` 启动时迁给超级管理员** |
 | `users.json` | 旧版文件账号（Mongo `users` 为空时启动导入一次） | 现行账号在 Mongo；旧文件不再写入；不返回哈希 |
 
 相关环境变量：`CUOTI_HOME`、`CUOTI_USERS_FILE`、`CUOTI_AI_SETTINGS_FILE`、`CUOTI_AI_BASE_URL`、`CUOTI_AI_API_KEY`、`CUOTI_AI_MODEL`、`MONGODB_URI`、`MONGODB_DB`、`CUOTI_MONGO_AUTOSYNC`、`CUOTI_WEB_HOST`、`CUOTI_WEB_PORT`、`CUOTI_USERNAME`、`CUOTI_PASSWORD`、`CUOTI_REGISTRATION_MODE`、`CUOTI_SESSION_SECRET`、`CUOTI_SECURE_COOKIE`、`CUOTI_CHROME`、`CUOTI_EDGE`、`CUOTI_NO_SANDBOX`。
@@ -188,7 +188,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 5.3 AI 配置与提示词（重要契约）
 
-- 持久化在 `ai-settings.json` 的 `prompts` 中；`resolvePromptSettings()` 是读取提示词的唯一解析入口。
+- 每账号独立持久化在 `ai-settings-accounts/<ownerId>.json`（`settingsFile()` 用 `currentOwnerId()` 选文件）；旧全局文件由 `bindLegacyAiSettings(superAdmin.id)` 迁移，`CUOTI_AI_*` 环境变量只对超级管理员显示；注销账号会删除其 AI 设置文件。数据导出和审计归档不包含 AI 设置。`resolvePromptSettings()` 是读取提示词的唯一解析入口。
 - **六个内置场景 ID 固定**：`intake`（录入分析）、`single_question`（错题分析）、`student_profile`（学生画像）、`report`（生成报告）、`similar_question`（寻找同类型题）、`similar_analysis`（同类型题分析）。新增场景需要同时改 `SCENARIO_IDS`、默认标准/默认场景、前后端列表和帮助文档。
 - **六个默认标准只读**：`std_intake`、`std_question`、`std_profile`、`std_report`、`std_similar`、`std_similar_analysis`。默认大纲 ID 是 `default`。后端 `saveAiPromptStandard` / `saveAiPromptTemplate` / `deleteAiPromptTemplate` 都会拒绝修改或删除默认项；前端只能编辑/删除自定义项。
 - 每个场景有默认标准选择（`scenarioDefaults`）；自定义标准可以是 `scenario` 或 `all`。删除自定义标准时要清理指向它的 `scenarioDefaults`。
@@ -408,7 +408,6 @@ GET /api/help
 ## 11. 快速找代码
 
 - 账号 / 注册：`lib/accounts.js`（`initAccounts`、`authenticate`、`createRegistration`、`sendIdentityCode`、`verifyIdentityCode`、`requestPasswordReset`、`resetPassword`、`reviewUser`）与 `lib/notify.js`；前端 `loadAccount()`、`accountPageHtml()`、`sendIdentityCode()`、`verifyIdentityCode()`、`loadAdminUsers()`、`reviewAccount()`，独立页 `public/login.html` / `register.html` / `reset-password.html`。
-- 学生与分组：`studentFilters()`、`studentGroupFilters()`、`visibleStudents()`、`studentIndexHtml()`、`studentIndexToolbarExtraHtml()`、`searchMatches()`、`openNewStudentModal()`、`createIntakeStudent()`、`openStudentGradeEditor()`（只改年级）；后端 `mongoAddStudent()`、`addStudent()`。
 - 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
 - 学习报告 / 历史：`reportPageHtml()`、`reportResultHtml()`、`reportHistoryPageHtml()`、`loadSavedReports()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`、`deleteSavedReport()`、`captureReportGeneratorState()` / `restoreReportGeneratorState()`、`composeHistoryPageHtml()`、`paperViewerModalHtml()`、`refreshPaperViewerModal()`、`viewHistoryPaper()`、`deleteSavedPaper()`；后端 `mongoSaveReport()`、`mongoListReports()`、`mongoDeleteReport()`、`mongoDeletePaper()`、`deletePaper()`。
 

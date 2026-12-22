@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import { mongoDatabase, claimUnownedData } from './mongo-store.js'
 import { archiveAndDeleteWorkspace } from './data-audit.js'
 import { notificationStatus, sendVerificationMessage } from './notify.js'
+import { bindLegacyAiSettings, deleteAccountAiSettings } from './ai-config.js'
 
 const USERNAME_RE = /^[\p{L}\p{N}_.-]{2,32}$/u
 const FIELD_LIMITS = { displayName: 40, school: 80, subject: 60, contact: 80, bio: 400 }
@@ -328,11 +329,16 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     hasUsersCache = true
   }
   let claimedData = 0
+  let aiSettingsMigrated = false
   const activeSuperAdmin = await users.findOne({ role: 'super_admin', status: 'active' })
-  if (activeSuperAdmin) claimedData = await claimUnownedData(activeSuperAdmin.id)
+  if (activeSuperAdmin) {
+    claimedData = await claimUnownedData(activeSuperAdmin.id)
+    aiSettingsMigrated = bindLegacyAiSettings(activeSuperAdmin.id)
+  }
   return {
     ready: true, migrated, idsAssigned, adminSeeded, superAdminPromoted,
     legacyAdminsDemoted: demotedLegacyAdmins.modifiedCount || 0, extraSuperAdminsDemoted, claimedData,
+    aiSettingsMigrated,
   }
 }
 
@@ -559,6 +565,7 @@ export async function deleteUserBySuperAdmin(actorId, targetId) {
   if (target.id === actor.id) throw httpError(400, '不能注销自己的账号')
   const archive = await archiveAndDeleteWorkspace(target, actor)
   await users.deleteOne({ _id: target._id })
+  deleteAccountAiSettings(target.id)
   const now = new Date()
   await verificationsCollection().updateMany(
     { userId: target.id, consumedAt: null },

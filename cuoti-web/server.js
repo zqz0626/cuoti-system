@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { buildDashboard, readCardDetail, readAsset, helpDocs } from './lib/data.js'
 import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePaper } from './lib/paper.js'
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
-import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
+import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig, bindLegacyAiSettings } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog } from './lib/data-audit.js'
@@ -1284,6 +1284,7 @@ const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD 
     if (accountInit.superAdminPromoted) console.log('账号系统：已将一个既有管理员升级为超级管理员')
     if (accountInit.legacyAdminsDemoted) console.log(`账号系统：已移除 ${accountInit.legacyAdminsDemoted} 个普通管理员角色`)
     if (accountInit.claimedData) console.log(`账号系统：已将 ${accountInit.claimedData} 条既有数据归入超级管理员工作区`)
+    if (accountInit.aiSettingsMigrated) console.log('账号系统：已将既有 AI 设置迁移到当前超级管理员账号')
     if (accountInit.adminSeeded) console.log(`账号系统：已初始化超级管理员账号 ${USERNAME}（密码以哈希保存）`)
   } else {
     console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
@@ -1291,6 +1292,7 @@ const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD 
   if (!authRequired() && mongoEnabled()) {
     try { await claimUnownedData('local') } catch {}
   }
+  if (!authRequired()) bindLegacyAiSettings('local')
 if (mongoEnabled()) {
   const status = mongoStatus()
   if (status.ready) console.log(`MongoDB: ${status.database}, ${status.cards} cards`)
