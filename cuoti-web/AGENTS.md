@@ -1,4 +1,4 @@
-﻿# cuoti-web 开发交接指南（给 AI Agent）
+# cuoti-web 开发交接指南（给 AI Agent）
 
 本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，涉及功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
 
@@ -270,7 +270,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 | `reportHistory` | 报告历史 | `reportHistoryPageHtml()`；`loadSavedReports()`、`loadSavedReport()` |
 | `settings` | AI 设置 | `aiSettingsPageHtml()`；`loadAiSettings()`、`saveAiSettings()` |
 | `help` | 帮助 | `helpHtml()`；`loadHelp()` |
-| `account` | 账号与个人资料 | `accountPageHtml()`；`loadAccount()`、`openAccountView()`、`loadAdminUsers()` |
+| `account` | 账号与个人资料 | `accountPageHtml()`；`loadAccount()`、`openAccountView()`（不再渲染注册审批） |
 | `adminAccounts` | 账号管理（仅超级管理员） | `adminAccountsPageHtml()`；`loadSuperUsers()`、`openSuperUserEdit()`、`saveSuperUserEdit()`、`deleteSuperUser()` |
 | `dataExport` | 数据导出 / 导入（所有账号） | `dataExportPageHtml()`；`loadExportCatalog()`、`startExportPackage()`、`handleExportImportFile()` |
 | `dataAudit` | 数据审计（仅超级管理员） | `dataAuditPageHtml()`；`loadDataAudits()`、`openDataAudit()`、`loadDataAuditDetail()` |
