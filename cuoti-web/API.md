@@ -211,7 +211,27 @@ content-type: application/zip
 <上一步导出的 ZIP 二进制>
 ```
 
-将学生与错题复制到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。组卷/报告 PDF 存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看，不能还原成可编辑数据。同一个导出包对同一账号只能导入一次，重复导入返回 400。
+将数据包全部内容导入到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。组卷/报告 PDF 存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看，不能还原成可编辑数据。同一个导出包对同一账号只能导入一次，重复导入返回 400。
+
+导入前预览与按组导入：
+
+```http
+POST /api/data/import/preview
+content-type: application/zip
+
+<ZIP 二进制>
+```
+
+返回 `token` 以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组。预览不会写入数据库。
+
+```http
+POST /api/data/import/confirm
+content-type: application/json
+
+{"token":"预览返回的 token","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"pdfFiles":["papers/paper-1.pdf"]}}
+```
+
+只导入选中分组，返回导入数量 `counts`、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。
 
 ```http
 POST /api/data/transfer

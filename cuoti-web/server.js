@@ -12,7 +12,7 @@ import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiP
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
-import { exportCatalog, buildExportPackage, buildProfileExportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
+import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
@@ -31,7 +31,30 @@ const SESSION_TTL = 7 * 24 * 60 * 60
 const loginAttempts = new Map()
 const registerAttempts = new Map()
 const passwordResetAttempts = new Map()
+const pendingImportUploads = new Map()
+const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000
 if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
+
+function cleanupPendingImports() {
+  const now = Date.now()
+  for (const [token, item] of pendingImportUploads) {
+    if (!item || now - Number(item.createdAt || 0) > IMPORT_PREVIEW_TTL_MS) pendingImportUploads.delete(token)
+  }
+}
+
+function savePendingImport(ownerId, buffer) {
+  cleanupPendingImports()
+  const token = crypto.randomUUID()
+  pendingImportUploads.set(token, { ownerId: String(ownerId), buffer, createdAt: Date.now() })
+  return token
+}
+
+function getPendingImport(ownerId, token) {
+  cleanupPendingImports()
+  const item = pendingImportUploads.get(String(token || ''))
+  if (!item || String(item.ownerId) !== String(ownerId)) return null
+  return item
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -632,6 +655,36 @@ const server = http.createServer(async (req, res) => {
         res.end(result.buffer)
       } catch (error) {
         json(res, 400, { ok: false, error: error.message || '导出失败' })
+      }
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/import/preview') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      try {
+        const buffer = await readRawBody(req)
+        if (!buffer.length) { json(res, 400, { ok: false, error: '请选择要导入的数据包' }); return }
+        const preview = previewImportPackage(buffer)
+        const token = savePendingImport(current.id, buffer)
+        json(res, 200, { ok: true, data: { token, ...preview } })
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '读取数据包失败' })
+      }
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/import/confirm') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      try {
+        const payload = await readBody(req)
+        const token = String(payload.token || '').trim()
+        const pending = getPendingImport(current.id, token)
+        if (!pending) { json(res, 400, { ok: false, error: '导入预览已过期，请重新选择文件' }); return }
+        const result = await importExportPackage(current.id, pending.buffer, current, payload.selection || null)
+        pendingImportUploads.delete(token)
+        json(res, 200, { ok: true, data: result })
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '导入失败' })
       }
       return
     }

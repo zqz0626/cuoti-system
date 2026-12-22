@@ -601,7 +601,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   return { buffer, manifest }
 }
 
-export async function importExportPackage(ownerId, buffer, sourceAccount = {}) {
+export async function importExportPackage(ownerId, buffer, sourceAccount = {}, selection = null) {
   const db = mongoDatabase()
   if (!db) throw new Error('MongoDB 未连接')
   const zip = readZip(buffer)
@@ -623,14 +623,21 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}) {
       return value
     } catch { throw new Error(`${name} 格式无效`) }
   }
-  const exportStudents = readJson('students.json')
-  const exportCards = readJson('cards.json')
+  const allStudents = readJson('students.json')
+  const allCards = readJson('cards.json')
+  const hasSelection = Boolean(selection && typeof selection === 'object' && ['studentIds', 'cardIds', 'pdfFiles'].some(key => Array.isArray(selection[key])))
+  const selectedStudentIds = new Set(hasSelection ? stringArray(selection.studentIds) : [])
+  const selectedCardIds = new Set(hasSelection ? stringArray(selection.cardIds) : [])
+  const selectedPdfFiles = new Set(hasSelection ? stringArray(selection.pdfFiles) : [])
+  const exportStudents = hasSelection ? allStudents.filter((raw, index) => selectedStudentIds.has(importGroupId(raw, index, 'student'))) : allStudents
+  const exportCards = hasSelection ? allCards.filter((raw, index) => selectedCardIds.has(importGroupId(raw, index, 'card'))) : allCards
+  if (hasSelection && !exportStudents.length && !exportCards.length && !selectedPdfFiles.size) throw new Error('请至少选择一组要导入的内容')
   const existingStudents = await db.collection('students').find({ ownerId }).toArray()
   const usedNames = new Set(existingStudents.map(student => student.name).filter(Boolean))
   const studentMap = new Map()
   const renamedStudents = []
   let studentCount = 0
-  for (const raw of exportStudents) {
+    for (const raw of exportStudents) {
     const originalName = String(raw?.name || '').trim()
     if (!originalName) continue
     const grade = String(raw?.grade || '').trim() || '未填写'
@@ -661,21 +668,33 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}) {
     await db.collection('students').insertOne(doc)
     studentCount += 1
     if (name !== originalName) renamedStudents.push({ from: originalName, to: name })
-    if (raw?.exportId) studentMap.set(String(raw.exportId), name)
-  }
-  const cardIdMap = new Map()
+      if (raw?.exportId) studentMap.set(String(raw.exportId), name)
+    }
+    if (hasSelection) {
+      for (const raw of exportCards) {
+        const studentExportId = String(raw?.studentExportId || '')
+        if ((raw?.student || studentExportId) && !studentMap.has(studentExportId)) {
+          throw new Error('所选题目缺少所属学生，请同时选择该学生后再导入')
+        }
+      }
+    }
+    const cardIdMap = new Map()
   for (const raw of exportCards) {
     if (!raw?.sourceId) continue
     cardIdMap.set(String(raw.sourceId), `import_card_${crypto.randomUUID()}`)
   }
-  const fileEntries = []
-  for (const meta of Array.isArray(manifest.papers) ? manifest.papers : []) {
-    const data = zip.get(String(meta.file || ''))
+    const fileEntries = []
+    for (const meta of Array.isArray(manifest.papers) ? manifest.papers : []) {
+      const file = String(meta.file || '')
+      if (hasSelection && !selectedPdfFiles.has(file)) continue
+      const data = zip.get(file)
     if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
     fileEntries.push({ kind: 'paper_pdf', entry: data, meta })
   }
-  for (const meta of Array.isArray(manifest.reports) ? manifest.reports : []) {
-    const data = zip.get(String(meta.file || ''))
+    for (const meta of Array.isArray(manifest.reports) ? manifest.reports : []) {
+      const file = String(meta.file || '')
+      if (hasSelection && !selectedPdfFiles.has(file)) continue
+      const data = zip.get(file)
     if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
     fileEntries.push({ kind: 'report_pdf', entry: data, meta })
   }
@@ -797,6 +816,84 @@ export async function buildProfileExportPackage(ownerId, profileIds, options = {
     studentNames: [...new Set(exported.map(doc => doc.student).filter(Boolean))],
   })
   return { buffer, manifest }
+}
+
+function importGroupId(raw, index, prefix) {
+  return String(raw?.exportId || raw?.sourceId || `${prefix}-${index + 1}`)
+}
+
+function importCardPreviewText(raw) {
+  let text = String(raw?.question || '').trim()
+  if (!text) {
+    const body = String(raw?.body || '')
+    const match = body.match(/(?:^|\n)##\s*(?:原题|题目)[^\n]*\n+([\s\S]*?)(?=\n\s*\*\*|\n##\s|$)/)
+    text = (match ? match[1] : body.replace(/^>\s*[^\n]*\n+/, '')).trim()
+  }
+  return text.replace(/[#>*_`\[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+}
+
+export function previewImportPackage(buffer) {
+  const zip = readZip(buffer)
+  const manifestEntry = zip.get('manifest.json')
+  if (!manifestEntry) throw new Error('导出包缺少 manifest.json')
+  let manifest
+  try { manifest = JSON.parse(manifestEntry.toString('utf8')) } catch { throw new Error('导出包 manifest.json 格式无效') }
+  if (manifest?.format !== 'cuoti-export' || Number(manifest.version) !== 1) throw new Error('不支持的导出包格式')
+  const readJson = name => {
+    const entry = zip.get(name)
+    if (!entry) return []
+    try {
+      const value = JSON.parse(entry.toString('utf8'))
+      if (!Array.isArray(value)) throw new Error('not array')
+      return value
+    } catch { throw new Error(`${name} 格式无效`) }
+  }
+  const rawStudents = readJson('students.json')
+  const rawCards = readJson('cards.json')
+  const studentGroupIdByExportId = new Map()
+  const studentIds = rawStudents.map((raw, index) => {
+    const id = importGroupId(raw, index, 'student')
+    if (raw?.exportId) studentGroupIdByExportId.set(String(raw.exportId), id)
+    return id
+  })
+  const cards = rawCards.map((raw, index) => ({
+    id: importGroupId(raw, index, 'card'),
+    studentId: raw?.studentExportId ? (studentGroupIdByExportId.get(String(raw.studentExportId)) || String(raw.studentExportId)) : '',
+    student: raw?.student || '',
+    grade: raw?.grade || raw?.meta?.grade || '',
+    type: raw?.type === 'similar' ? 'similar' : 'wrong',
+    date: raw?.date || '',
+    topic: raw?.topic || '', point: raw?.point || '', cause: raw?.cause || '', difficulty: raw?.difficulty || '',
+    status: raw?.status || '',
+    preview: importCardPreviewText(raw),
+  }))
+  const students = rawStudents.map((raw, index) => ({
+    id: studentIds[index],
+    name: raw?.name || '',
+    grade: raw?.grade || '',
+    group: raw?.group || raw?.class_name || '',
+    cardCount: cards.filter(card => card.studentId ? card.studentId === studentIds[index] : card.student && card.student === raw?.name).length,
+  }))
+  const pdfs = []
+  for (const [kind, list] of [['paper_pdf', manifest.papers], ['report_pdf', manifest.reports]]) {
+    for (const meta of Array.isArray(list) ? list : []) {
+      const file = String(meta?.file || '')
+      const data = file ? zip.get(file) : null
+      if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
+      pdfs.push({
+        id: file, kind,
+        title: meta?.title || (kind === 'paper_pdf' ? '未命名组卷' : '未命名报告'),
+        student: meta?.student || '', date: meta?.date || '',
+      })
+    }
+  }
+  return {
+    exportId: String(manifest.exportId || ''),
+    exportedAt: manifest.exportedAt || '',
+    counts: manifest.counts || {},
+    students, cards, pdfs,
+    warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
+  }
 }
 
 export async function transferExportToAccount(sourceOwnerId, selection, targetUserId, actor, options = {}) {

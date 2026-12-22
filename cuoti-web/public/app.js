@@ -261,6 +261,7 @@ const state = {
   exportGroupFilter: 'all',
   exportBusy: false,
   exportImportBusy: false,
+  importPreview: null,
   exportMessage: null,
   exportTab: 'wrong',
   exportStudentSelected: null,
@@ -6161,7 +6162,7 @@ function exportImportCardHtml(catalog) {
       <span class="cuoti-export-inline-label">导入数据包</span>
       <input id="export-import-file" type="file" accept=".zip,application/zip" hidden>
       <button class="cuoti-btn" type="button" data-export-import-pick ${state.exportImportBusy ? 'disabled' : ''}>${state.exportImportBusy ? '正在导入…' : '选择 .zip 文件'}</button>
-      <small class="cuoti-account-note">导入后为独立副本，同名学生会加「（导入）」后缀。</small>
+      <small class="cuoti-account-note">选择 .zip 后先预览，可按学生 / 单题 / PDF 分组勾选；确认后直接写入当前账号，同名学生会加「（导入）」后缀。</small>
     </div>
     ${imported.length ? `<details class="cuoti-export-imported"><summary>已导入的只读 PDF（${imported.length}）</summary><div class="cuoti-super-list">${imported.map(file => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(file.title || file.name || '导入的 PDF')}</strong><small>${esc([file.student, file.kind === 'paper_pdf' ? '组卷' : '报告', accountDateText(file.createdAt)].filter(Boolean).join(' · '))}</small></div><div class="cuoti-super-user-actions"><a class="cuoti-btn" href="/api/imported-files/${encodeURIComponent(file.id)}" target="_blank" rel="noopener">查看 PDF</a></div></div>`).join('')}</div></details>` : ''}
   </section>`
@@ -6650,21 +6651,215 @@ async function startDirectTransfer() {
   }
 }
 
+function importPreviewSets(preview) {
+  const selected = preview?.selected || {}
+  return {
+    students: new Set((selected.students || []).map(String)),
+    cards: new Set((selected.cards || []).map(String)),
+    pdfs: new Set((selected.pdfs || []).map(String)),
+  }
+}
+
+function importPreviewSetType(group) {
+  return group === 'student' ? 'students' : group === 'card' ? 'cards' : group === 'pdf' ? 'pdfs' : ''
+}
+
+function writeImportPreviewSelection(preview, sets) {
+  preview.selected = {
+    students: [...sets.students],
+    cards: [...sets.cards],
+    pdfs: [...sets.pdfs],
+  }
+}
+
+function syncImportPreviewDom() {
+  const preview = state.importPreview
+  if (!preview) return
+  const sets = importPreviewSets(preview)
+  modalRoot.querySelectorAll('[data-import-group]').forEach(input => {
+    const setName = importPreviewSetType(input.dataset.importGroup)
+    if (setName) input.checked = sets[setName].has(String(input.value))
+  })
+  const total = sets.students.size + sets.cards.size + sets.pdfs.size
+  const count = modalRoot.querySelector('[data-import-preview-count]')
+  if (count) count.textContent = `已选 ${total} 组`
+  const confirm = modalRoot.querySelector('[data-import-preview-confirm]')
+  if (confirm) confirm.disabled = Boolean(state.exportImportBusy) || total === 0
+  const sectionGroups = { students:{ key:'students', items:'students' }, cards:{ key:'cards', items:'cards' }, pdfs:{ key:'pdfs', items:'pdfs' } }
+  for (const [section, info] of Object.entries(sectionGroups)) {
+    const items = preview[info.items] || []
+    const button = modalRoot.querySelector(`[data-import-section-all="${section}"]`)
+    if (button) button.textContent = items.length > 0 && items.every(item => sets[info.key].has(String(item.id))) ? '取消全选' : '全选'
+  }
+}
+
+function updateImportPreviewSelection(type, id, checked) {
+  const preview = state.importPreview
+  if (!preview) return
+  const sets = importPreviewSets(preview)
+  if (type === 'student') {
+    if (checked) sets.students.add(String(id))
+    else {
+      sets.students.delete(String(id))
+      for (const card of preview.cards || []) {
+        if (String(card.studentId || '') === String(id)) sets.cards.delete(String(card.id))
+      }
+    }
+  } else if (type === 'card') {
+    const card = (preview.cards || []).find(item => String(item.id) === String(id))
+    if (checked) {
+      sets.cards.add(String(id))
+      if (card?.studentId) sets.students.add(String(card.studentId))
+    } else {
+      sets.cards.delete(String(id))
+    }
+  } else if (type === 'pdf') {
+    if (checked) sets.pdfs.add(String(id))
+    else sets.pdfs.delete(String(id))
+  }
+  writeImportPreviewSelection(preview, sets)
+  syncImportPreviewDom()
+}
+
+function toggleImportSection(type) {
+  const preview = state.importPreview
+  if (!preview) return
+  const sets = importPreviewSets(preview)
+  const key = type === 'students' ? 'students' : type === 'cards' ? 'cards' : type === 'pdfs' ? 'pdfs' : ''
+  if (!key) return
+  const items = preview[key] || []
+  const allSelected = items.length > 0 && items.every(item => sets[key].has(String(item.id)))
+  if (key === 'students') {
+    if (allSelected) {
+      const cleared = new Set(sets.students)
+      sets.students.clear()
+      for (const card of preview.cards || []) if (cleared.has(String(card.studentId || ''))) sets.cards.delete(String(card.id))
+    } else {
+      for (const student of preview.students || []) sets.students.add(String(student.id))
+    }
+  } else if (key === 'cards') {
+    if (allSelected) sets.cards.clear()
+    else {
+      for (const card of preview.cards || []) {
+        sets.cards.add(String(card.id))
+        if (card.studentId) sets.students.add(String(card.studentId))
+      }
+    }
+  } else if (allSelected) sets.pdfs.clear()
+  else for (const pdf of preview.pdfs || []) sets.pdfs.add(String(pdf.id))
+  writeImportPreviewSelection(preview, sets)
+  syncImportPreviewDom()
+}
+
+function renderImportPreviewModal() {
+  const preview = state.importPreview
+  if (!preview) { modalRoot.innerHTML = ''; return }
+  const sets = importPreviewSets(preview)
+  const students = preview.students || []
+  const cards = preview.cards || []
+  const pdfs = preview.pdfs || []
+  const sectionHead = (title, count, section) => `<div class="cuoti-import-preview-section-head"><h3>${title} <span>${count}</span></h3>${count ? `<button class="cuoti-export-all" type="button" data-import-section-all="${section}">${(section === 'students' ? students : section === 'cards' ? cards : pdfs).every(item => sets[section].has(String(item.id))) ? '取消全选' : '全选'}</button>` : ''}</div>`
+  const total = sets.students.size + sets.cards.size + sets.pdfs.size
+  modalRoot.innerHTML = `<div class="cuoti-backdrop cuoti-import-preview-backdrop">
+    <div class="cuoti-modal cuoti-import-preview-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-import-preview-title">
+      <div class="cuoti-modal-viewer-head">
+        <div><div class="cuoti-modal-kicker">导入数据包</div><h2 id="cuoti-import-preview-title">导入内容预览</h2>${preview.fileName ? `<p class="cuoti-import-preview-file">${esc(preview.fileName)}</p>` : ''}</div>
+        <button class="cuoti-close" type="button" data-import-preview-close aria-label="关闭"${state.exportImportBusy ? ' disabled' : ''}>×</button>
+      </div>
+      <p class="cuoti-import-preview-lead">勾选要导入的内容。学生按单个学生一组，题目按单题一组，PDF 按单个文件一组；导入后会直接写入当前账号的数据库。选择题目时会自动选中所属学生，取消学生会同时取消该学生的题目。</p>
+      <div class="cuoti-import-preview-body">
+        <section class="cuoti-import-preview-section">
+          ${sectionHead('学生', students.length, 'students')}
+          ${students.length ? `<div class="cuoti-import-preview-list">${students.map(student => `<label class="cuoti-import-preview-group"><input type="checkbox" data-import-group="student" value="${esc(student.id)}"${sets.students.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>` : '<div class="cuoti-account-note">数据包里没有学生。</div>'}
+        </section>
+        <section class="cuoti-import-preview-section">
+          ${sectionHead('题目', cards.length, 'cards')}
+          ${cards.length ? `<div class="cuoti-import-preview-list">${cards.map(card => `<label class="cuoti-import-preview-group cuoti-import-preview-card"><input type="checkbox" data-import-group="card" value="${esc(card.id)}" data-student-id="${esc(card.studentId || '')}"${sets.cards.has(String(card.id)) ? ' checked' : ''}><span><small class="cuoti-import-preview-meta">${esc([card.student || '未填写学生', card.grade || '未填写年级', card.date || '无日期', card.type === 'similar' ? '同类型题' : '错题'].join(' · '))}</small><b>${esc(card.preview || '（图片题）')}</b><small class="cuoti-import-preview-meta">${esc([card.topic, card.point, card.cause, card.difficulty].filter(Boolean).join(' · '))}</small>${!card.studentId && card.student ? '<small class="cuoti-import-preview-warning">缺少学生关联信息，可能无法导入</small>' : ''}</span></label>`).join('')}</div>` : '<div class="cuoti-account-note">数据包里没有题目。</div>'}
+        </section>
+        ${pdfs.length ? `<section class="cuoti-import-preview-section">
+          ${sectionHead('PDF', pdfs.length, 'pdfs')}
+          <div class="cuoti-import-preview-list">${pdfs.map(pdf => `<label class="cuoti-import-preview-group"><input type="checkbox" data-import-group="pdf" value="${esc(pdf.id)}"${sets.pdfs.has(String(pdf.id)) ? ' checked' : ''}><span><b>${esc(pdf.title || '未命名 PDF')}</b><small>${esc([pdf.kind === 'paper_pdf' ? '组卷 PDF' : '报告 PDF', pdf.student, pdf.date].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+        </section>` : ''}
+      </div>
+      ${preview.error ? `<div class="cuoti-error cuoti-import-preview-error">${esc(preview.error)}</div>` : ''}
+      <div class="cuoti-import-preview-footer">
+        <span data-import-preview-count>已选 ${total} 组</span>
+        <div><button class="cuoti-btn" type="button" data-import-preview-cancel${state.exportImportBusy ? ' disabled' : ''}>取消</button><button class="cuoti-btn cuoti-primary" type="button" data-import-preview-confirm${state.exportImportBusy || total === 0 ? ' disabled' : ''}>${state.exportImportBusy ? '正在导入…' : '导入所选'}</button></div>
+      </div>
+    </div>
+  </div>`
+}
+
+function closeImportPreview() {
+  if (state.exportImportBusy) return
+  state.importPreview = null
+  modalRoot.innerHTML = ''
+  const input = document.getElementById('export-import-file')
+  if (input) input.value = ''
+}
+
 async function handleExportImportFile(file) {
   if (!file || state.exportImportBusy) return
   state.exportImportBusy = true
-  state.exportMessage = { text: '正在读取并导入数据包…', error: false }
+  state.exportMessage = { text: '正在读取数据包…', error: false }
   render()
   try {
     const buffer = await file.arrayBuffer()
-    const response = await fetch('/api/data/import', {
+    const response = await fetch('/api/data/import/preview', {
       method: 'POST', headers: { 'content-type': 'application/zip' }, body: buffer,
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const data = body.data || {}
+    state.importPreview = {
+      ...data,
+      fileName: file.name || '',
+      selected: {
+        students: (data.students || []).map(item => String(item.id)),
+        cards: (data.cards || []).map(item => String(item.id)),
+        pdfs: (data.pdfs || []).map(item => String(item.id)),
+      },
+      error: '',
+    }
+    state.exportMessage = null
+    renderImportPreviewModal()
+  } catch (error) {
+    state.exportMessage = { text: error.message || '读取数据包失败', error: true }
+  } finally {
+    state.exportImportBusy = false
+    const input = document.getElementById('export-import-file')
+    if (input) input.value = ''
+    if (state.view === 'dataExport') render()
+  }
+}
+
+async function confirmImportPreview() {
+  const preview = state.importPreview
+  if (!preview || state.exportImportBusy) return
+  const sets = importPreviewSets(preview)
+  const selection = { studentIds: [...sets.students], cardIds: [...sets.cards], pdfFiles: [...sets.pdfs] }
+  if (!selection.studentIds.length && !selection.cardIds.length && !selection.pdfFiles.length) {
+    preview.error = '请至少选择一组要导入的内容'
+    renderImportPreviewModal()
+    return
+  }
+  state.exportImportBusy = true
+  preview.error = ''
+  renderImportPreviewModal()
+  try {
+    const response = await fetch('/api/data/import/confirm', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: preview.token, selection }),
     })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json().catch(() => ({}))
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     const counts = body.data?.counts || {}
     const renamed = body.data?.renamedStudents || []
+    state.importPreview = null
+    modalRoot.innerHTML = ''
+    state.exportImportBusy = false
     state.exportMessage = {
       text: `导入完成：学生 ${counts.students || 0} 名、错题 ${counts.cards || 0} 道、组卷 PDF ${counts.papers || 0} 份、报告 PDF ${counts.reports || 0} 份。${renamed.length ? `同名冲突已自动改名：${renamed.map(item => `${item.from}→${item.to}`).join('、')}。` : ''}`,
       error: false,
@@ -6675,12 +6870,17 @@ async function handleExportImportFile(file) {
     state.exportCards = []
     state.exportPapers = []
     state.exportReports = []
+    state.exportStudentSelected = null
+    state.exportProfileSelected = []
+    state.exportPaperSelected = []
+    state.exportReportSelected = []
     await loadExportCatalog(true)
   } catch (error) {
-    state.exportMessage = { text: error.message || '导入失败', error: true }
+    if (state.importPreview) state.importPreview.error = error.message || '导入失败'
   } finally {
     state.exportImportBusy = false
-    if (state.view === 'dataExport') render()
+    if (state.importPreview) renderImportPreviewModal()
+    else if (state.view === 'dataExport') render()
   }
 }
 
@@ -9363,6 +9563,11 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-import-preview-close]') || event.target.closest('[data-import-preview-cancel]')) { closeImportPreview(); return }
+  if (event.target.closest('[data-import-preview-confirm]')) { confirmImportPreview(); return }
+  const importSectionAll = event.target.closest('[data-import-section-all]')
+  if (importSectionAll) { toggleImportSection(importSectionAll.dataset.importSectionAll); return }
+  if (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-import-preview-modal')) { closeImportPreview(); return }
   if (event.target.closest('[data-close-intake-ai-preview]')) { closeIntakeAiPreview(); return }
   if (event.target.closest('[data-intake-ai-edit]')) {
     if (state.intakeAiPreview) {
@@ -9824,6 +10029,10 @@ modalRoot.addEventListener('input', event => {
   refreshCardNav()
 })
 modalRoot.addEventListener('change', event => {
+  if (event.target.matches('[data-import-group]')) {
+    updateImportPreviewSelection(event.target.dataset.importGroup, event.target.value, Boolean(event.target.checked))
+    return
+  }
   if (event.target.matches('[data-new-student-grade]')) state.newStudentGrade = event.target.value
   if (event.target.matches('[data-card-edit-form] input[name="tags"]')) {
     event.target.value = normalizeTagList(event.target.value).join('，')
@@ -9859,6 +10068,7 @@ confirmRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (state.confirmDialog) closeConfirmDialog()
+    else if (state.importPreview) closeImportPreview()
     else if (lightboxRoot.childElementCount) closeLightbox()
     else if (state.intakeAiPreview) closeIntakeAiPreview()
     else if (state.studentProfileViewer) closeStudentProfileViewer()
