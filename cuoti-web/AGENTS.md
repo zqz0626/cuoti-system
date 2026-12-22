@@ -1,4 +1,4 @@
-# cuoti-web 开发交接指南（给 AI Agent）
+﻿# cuoti-web 开发交接指南（给 AI Agent）
 
 本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，涉及功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
 
@@ -160,7 +160,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 | 范围 | 路由 |
 |---|---|
-| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register/email/send`、`POST /api/register`、`POST /api/login`、`POST /api/auth/login-code/send`、`POST /api/auth/login-code/verify`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review` |
+| 登录 / 账号 | `GET /api/auth/config`、`POST /api/register/email/send`、`POST /api/register`、`POST /api/login`、`POST /api/auth/login-code/send`、`POST /api/auth/login-code/verify`、`POST /api/auth/password/send`、`POST /api/auth/password/reset`、`GET /logout`（重定向）、`GET /api/logout`（JSON）、`GET/PATCH /api/account`、`POST /api/account/password`、`POST /api/account/identities/send-code`、`POST /api/account/identities/verify`、`GET /api/admin/users`、`POST /api/admin/users/review`、`GET/PATCH/DELETE /api/superadmin/users` |
 | 看板 / 帮助 / 状态 | `GET /api/dashboard`、`GET /api/help`、`GET /api/mongo/status`、`POST /api/mongo/sync`、`GET /api/taxonomy` |
 | AI 设置 | `GET/POST /api/settings/ai`、`POST /api/settings/ai/activate`、`POST /api/settings/ai/delete`、`POST /api/settings/ai/prompts`、`POST /api/settings/ai/standards`、`POST /api/settings/ai/standards/restore-defaults`、`POST /api/settings/ai/scenario-default`、`POST /api/settings/ai/templates`、`POST /api/settings/ai/test`（另有两个默认大纲 delete/restore 兼容路由，见 5.3） |
 | AI 分析 / 同类型题 | `GET /api/analysis/scenarios`、`POST /api/analysis`、`POST /api/analyze`、`POST /api/similar/find`、`POST /api/similar/save`、`POST /api/similar/analyze` |
@@ -173,6 +173,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 - 账号存 Mongo `users`、`account_counters`、`account_verifications`、`account_audit`（`initMongo()` 后 `initAccounts()` 建索引；`users` 为空时从旧 `users.json` 导入一次），密码 scrypt 哈希；`CUOTI_REGISTRATION_MODE=approval`（默认）/`open`/`disabled`。首次没有管理员时由 `CUOTI_USERNAME`/`CUOTI_PASSWORD` 创建管理员（仅内部用户名；登录用数字 ID）；之后 env 不再覆盖账号密码。数字 `accountId` 从 1 自增：`initAccounts` 为缺 ID 的旧账号补号（管理员优先，再按创建时间），`allocateAccountId` 用 `account_counters`；注册不再需要用户名（`username` 仅内部兼容），必须邮箱验证码（`sendRegistrationEmailCode` 只给未注册邮箱发码，`createRegistration` 写入邮箱、`emailVerifiedAt`、`accountId`），手机号不参与任何注册/登录验证；找回密码只接受已验证邮箱；拒绝申请会释放邮箱。
 - 验证码只存 HMAC-SHA256（purpose+target+code，密钥 `CUOTI_SESSION_SECRET`）在 `account_verifications`：10 分钟过期、60 秒冷却、每小时 5 次、最多 5 次尝试；绑定后写 `email/emailVerifiedAt`，已验证邮箱唯一；密码登录只接受数字 `accountId` 或已验证邮箱（不再接受 `usernameKey`），或已验证邮箱一次性验证码（`sendLoginCode`/`verifyLoginCode`）。手机号不参与任何验证或登录（旧 `phone*` 数据/索引保留但不读取、不写入）；`lib/notify.js` 当前只启用 SMTP；未配置服务返回 503。
+- 角色有 `user`/`admin`/`super_admin`；首次管理员创建为 `super_admin`，启动时无活跃 `super_admin` 会把最早活跃 `admin` 自动升级。仅 `super_admin` 可管理账号：`updateUserBySuperAdmin` 可改显示名、邮箱、角色、状态（`active` 必须有邮箱，`rejected` 释放邮箱，改邮箱校验唯一并标记已验证），`deleteUserBySuperAdmin` 永久删除并失效其未用验证码；两者都禁止操作自己。左侧 `#admin-accounts-nav` 仅超级管理员显示，指向 `adminAccounts` 视图；普通 `admin` 仍只用 `reviewUser` 审批注册。
 - 启用账号时（设置 `CUOTI_PASSWORD` 或 Mongo 有账号），除 `/api/login`、`/api/register`、`/api/auth/password/*`、`/api/auth/config`、`/login`、`/register`、`/reset-password` 外所有 API/页面要求有效会话；token 含用户 id 与 `sessionVersion`，7 天，改密码/重置密码递增版本使旧会话失效；登录/注册/找回密码有按 IP 限流。管理员可访问 `/api/admin/*`（审批注册）和 `/api/mongo/sync`，普通用户返回 403。
 - `start.ps1` / `start-lan.ps1` 会从 `.env` 加载 `CUOTI_*`/`MONGODB_*`（不覆盖已有环境变量），`.env` 已被忽略、不要提交；本地脚本把 401 当作“服务已在运行”。Cookie 由 `CUOTI_SESSION_SECRET` 做 HMAC；未设置时每次启动随机生成，重启后旧登录失效。HTTPS 场景使用 `CUOTI_SECURE_COOKIE=1`。
 - **永远不要把 `apiKey` 返回给浏览器**。前端只拿 `hasKey`，密钥继续留在服务端；`testAiConfig` 也只在服务端使用密钥。
@@ -265,10 +266,10 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 | `settings` | AI 设置 | `aiSettingsPageHtml()`；`loadAiSettings()`、`saveAiSettings()` |
 | `help` | 帮助 | `helpHtml()`；`loadHelp()` |
 | `account` | 账号与个人资料 | `accountPageHtml()`；`loadAccount()`、`openAccountView()`、`loadAdminUsers()` |
+| `adminAccounts` | 账号管理（仅超级管理员） | `adminAccountsPageHtml()`；`loadSuperUsers()`、`openSuperUserEdit()`、`saveSuperUserEdit()`、`deleteSuperUser()` |
 
 - 侧栏“组卷”下是“开始组卷 / 组卷历史”，“报告”下是“生成报告 / 报告历史”；`render()` 维护 `data-active` 和组高亮。历史页不重复显示大标题；查看报告/试卷是 `modalRoot` 弹窗，不切换主视图，可在背景保留历史页。
 - 页面加载：`loadDashboard()` → `GET /api/dashboard` → `state.data`。
-- AI 设置：`loadAiSettings()` → `GET /api/settings/ai` → `state.aiSettings` + 可编辑副本 `state.aiPrompts`；不要直接把可编辑副本和服务器对象混用（保存后要用 `cloneAiPrompts` 刷新）。
 - AI 分析弹窗状态在 `state.aiRun`；标准/大纲的查看、编辑、删除、新增、预览开关都在这里；顶部模型配置下拉用 `data-ai-run-config-toggle/option`（自定义菜单）。
 - 刷新按钮（`#refresh`）不整页 reload，而是按视图重拉数据（AI 设置、录入+taxonomy、帮助、报告、组卷历史、学生 AI 页签、账号资料）；显示“刷新中…”，结束后短暂显示“已刷新”（**当前 500ms**）或“刷新失败”。新增缓存数据要把重载挂到这里。
 - 搜索：学生页 `searchMatches()` 搜学生姓名/年级/分组 + 错题的年级/分组/日期/专题/知识点/错因/来源/难度/状态/标签（不搜题干/答案/解析）；搜索模式隐藏年级/分组筛选。题库 `bankSearchText()` 搜学生/专题/知识点/错因/来源/日期/状态/标签/类型 + 同类型题的题目/答案/解析；错题摘要没有题干字段，不按分组/年级文字搜索。
@@ -398,21 +399,13 @@ GET /api/help
 
 ## 11. 快速找代码
 
-- 页面导航：`index.html` 的 `data-view` + `app.js` 的 `render()`；
-- AI 设置：`aiSettingsPageHtml()`、`loadAiSettings()`、`saveAiSettings()`、`testAiConnection()`；
 - AI 分析弹窗：`renderAiRunModal()`、`openAiRunModal()`、`saveAiRunStandardEdit()`、`saveAiRunTemplateEdit()`、`deleteAiRunStandard()`、`deleteAiRunTemplate()`；
-- 新建标准/大纲：`openAiStandardModal()`、`openAiTemplateEditor()`、`saveAiStandardForm()`、`saveAiTemplateForm()`；
-- 最终预览：`composePromptWithStandard()`、`composeRunPrompt()`、`settingsPreviewPrompt()`、`settingsFinalPromptText()`（仅内部 helper）、`refreshSettingsPromptPreview()`、`data-ai*-preview-toggle`；
-- 模型下拉：`data-ai-run-config-toggle` / `data-ai-run-config-option`，样式 `.cuoti-ai-select-*`；
-- 刷新：`refreshButton` 事件监听（搜索 `let refreshLabelTimer`）；
 - 账号 / 注册：`lib/accounts.js`（`initAccounts`、`authenticate`、`createRegistration`、`sendIdentityCode`、`verifyIdentityCode`、`requestPasswordReset`、`resetPassword`、`reviewUser`）与 `lib/notify.js`；前端 `loadAccount()`、`accountPageHtml()`、`sendIdentityCode()`、`verifyIdentityCode()`、`loadAdminUsers()`、`reviewAccount()`，独立页 `public/login.html` / `register.html` / `reset-password.html`。
-- 帮助中心：`lib/data.js` 的 `helpDocs()` 读取 `lib/docs/HELP.md`（按 root 追加 `_系统/标准/*.md`）；前端 `helpHtml()`、`helpData()`、`splitHelpDoc()`、`helpSearchInfo()`、`helpSearchResultsHtml()`、`HELP_SEARCH_RELATIONS`、`syncHelpTocFromScroll()`、`scheduleHelpSpy()`。
 - 学生与分组：`studentFilters()`、`studentGroupFilters()`、`visibleStudents()`、`studentIndexHtml()`、`studentIndexToolbarExtraHtml()`、`searchMatches()`、`openNewStudentModal()`、`createIntakeStudent()`、`openStudentGradeEditor()`（只改年级）；后端 `mongoAddStudent()`、`addStudent()`。
 - 题库 / 同类型题：`bankCards()`、`runSimilarAi()`、`renderSimilarPreviewModal()`、`saveSimilarPreview()`、`runSimilarAnalysisAi()`、`renderSimilarAnalysisPreviewModal()`、`saveSimilarAnalysisPreview()`、`data-ai-similar-find`、`data-ai-similar-analyze`；后端 `lib/similar.js`、`mongoSaveSimilarItems()`、`mongoGetCardDoc()`、`migrateEmbeddedSimilars()`；
-- 学习报告 / 历史导航与查看弹窗：`reportPageHtml()`、`reportResultHtml()`、`reportResultToolbarHtml()`、`reportHistoryPageHtml()`、`reportViewerModalHtml()`、`refreshReportViewerModal()`、`closeReportViewer()`、`loadSavedReports()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`、`deleteSavedReport()`、`captureReportGeneratorState()` / `restoreReportGeneratorState()`、`composeHistoryPageHtml()`、`paperViewerModalHtml()`、`refreshPaperViewerModal()`、`closePaperViewer()`、`exportPaperViewerPdf()`、`hydrateHistoryPaper()`、`loadPaperHistory()`、`loadHistoryPaper()`、`viewHistoryPaper()`、`deleteSavedPaper()`；后端 `mongoSaveReport()`、`mongoListReports()`、`mongoDeleteReport()`、`mongoDeletePaper()`、`deletePaper()`，路由 `/api/reports/saved` 与 `/api/paper`（DELETE）；
+- 学习报告 / 历史：`reportPageHtml()`、`reportResultHtml()`、`reportHistoryPageHtml()`、`loadSavedReports()`、`loadSavedReport()`、`openReportEditor()`、`saveReportToLibrary()`、`exportReportPdf()`、`deleteSavedReport()`、`captureReportGeneratorState()` / `restoreReportGeneratorState()`、`composeHistoryPageHtml()`、`paperViewerModalHtml()`、`refreshPaperViewerModal()`、`viewHistoryPaper()`、`deleteSavedPaper()`；后端 `mongoSaveReport()`、`mongoListReports()`、`mongoDeleteReport()`、`mongoDeletePaper()`、`deletePaper()`。
 - 数据接口：`server.js` 中的 `url.pathname === '/api/...'`；
 - 提示词默认值：`lib/analysis-prompts.js` 的 `DEFAULT_STANDARDS`、`DEFAULT_SCENARIOS`、`SCENARIO_DEFAULT_STANDARDS`；
-- AI 配置：`lib/ai-config.js` 的 `publicAiConfig`、`saveAiConfig`、`saveAiPromptStandard`、`saveAiPromptTemplate`、`testAiConfig`；
 - Mongo 集合：`lib/mongo-store.js` 的 `initMongo()` 及 `mongo*` 导出函数。
 
 最后：任何拿不准的数据改动，先读代码、先只读接口探测、再用最小测试对象验证。保护用户数据优先于“改得快”。

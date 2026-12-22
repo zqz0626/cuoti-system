@@ -85,7 +85,7 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**初始管理员**；新建环境的管理员获得账号 ID 1，之后登录请使用账号 ID（或已验证邮箱），不再使用 `CUOTI_USERNAME`。账号、数字账号 ID、个人资料、已验证的邮箱、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_counters`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。已有账号升级时会自动按顺序补发账号 ID。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
+`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**超级管理员**；新建环境的初始管理员获得账号 ID 1，之后登录请使用账号 ID（或已验证邮箱），不再使用 `CUOTI_USERNAME`。已有系统若没有超级管理员，启动时会自动把最早的活跃管理员升级为超级管理员。超级管理员左侧导航栏有「账号管理」，可查看全部注册账号、修改账号信息或注销账号；普通管理员不具备这些权限。账号、数字账号 ID、个人资料、已验证的邮箱、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_counters`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。已有账号升级时会自动按顺序补发账号 ID。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
 
 默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。注册必须验证邮箱，所以未配置 SMTP 时注册入口不可用；手机号不参与注册、登录或找回密码验证。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
 

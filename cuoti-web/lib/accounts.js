@@ -14,6 +14,13 @@ const CODE_COOLDOWN_MS = 60_000
 const CODE_MAX_PER_HOUR = 5
 const CODE_MAX_ATTEMPTS = 5
 const DUMMY_SALT = 'cuoti-account-password-dummy'
+const ADMIN_ROLES = new Set(['admin', 'super_admin'])
+const ACCOUNT_ROLES = new Set(['user', 'admin', 'super_admin'])
+const ACCOUNT_STATUSES = new Set(['active', 'disabled', 'pending', 'rejected'])
+
+function isAdminRole(role) {
+  return ADMIN_ROLES.has(role)
+}
 
 let hasUsersCache = false
 let adminExistsCache = false
@@ -77,7 +84,7 @@ async function ensureAccountIds(users) {
   const missing = all
     .filter(user => !Number.isSafeInteger(user.accountId))
     .sort((a, b) => {
-      const roleOrder = (a.role === 'admin' ? 0 : 1) - (b.role === 'admin' ? 0 : 1)
+      const roleOrder = (isAdminRole(a.role) ? 0 : 1) - (isAdminRole(b.role) ? 0 : 1)
       if (roleOrder) return roleOrder
       return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
     })
@@ -179,13 +186,14 @@ export function publicUser(user) {
     accountId: Number.isSafeInteger(user.accountId) ? user.accountId : null,
     username: user.username,
     displayName: user.displayName || user.username,
-    role: user.role === 'admin' ? 'admin' : 'user',
+    role: ACCOUNT_ROLES.has(user.role) ? user.role : 'user',
     status: user.status || 'active',
     profile: profileFromInput(user.profile || {}),
     email: user.email || '',
     emailVerifiedAt: iso(user.emailVerifiedAt),
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
+    lastLoginAt: iso(user.lastLoginAt),
     sessionVersion: Number(user.sessionVersion || 0),
   }
 }
@@ -242,8 +250,8 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
           doc.sessionVersion = Number(doc.sessionVersion || 0)
           doc.createdAt = doc.createdAt ? new Date(doc.createdAt) : new Date()
           doc.updatedAt = doc.updatedAt ? new Date(doc.updatedAt) : doc.createdAt
-          doc.role = doc.role === 'admin' ? 'admin' : 'user'
-          doc.status = ['pending', 'active', 'rejected'].includes(doc.status) ? doc.status : 'active'
+          doc.role = ACCOUNT_ROLES.has(doc.role) ? doc.role : 'user'
+          doc.status = ACCOUNT_STATUSES.has(doc.status) ? doc.status : 'active'
           return doc
         })
         if (docs.length) {
@@ -266,7 +274,16 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
   const idsAssigned = await ensureAccountIds(users)
   await syncAccountCounter(users)
   hasUsersCache = (await users.countDocuments()) > 0
-  adminExistsCache = Boolean(await users.findOne({ role: 'admin', status: 'active' }))
+  let superAdminPromoted = false
+  if (!(await users.findOne({ role: 'super_admin', status: 'active' }))) {
+    const firstAdmin = await users.find({ role: 'admin', status: 'active' }).sort({ accountId: 1, createdAt: 1 }).limit(1).toArray()
+    if (firstAdmin[0]) {
+      await users.updateOne({ _id: firstAdmin[0]._id }, { $set: { role: 'super_admin', updatedAt: new Date() } })
+      await audit('super_admin_promoted', { userId: firstAdmin[0].id, accountId: firstAdmin[0].accountId })
+      superAdminPromoted = true
+    }
+  }
+  adminExistsCache = Boolean(await users.findOne({ role: { $in: [...ADMIN_ROLES] }, status: 'active' }))
   let adminSeeded = false
   if (!adminExistsCache && password) {
     const name = cleanText(username || 'admin', 32) || 'admin'
@@ -277,14 +294,14 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     if (existing) {
       await users.updateOne({ _id: existing._id }, {
         $set: {
-          role: 'admin', status: 'active', ...passwordHash(password), updatedAt: now,
+          role: 'super_admin', status: 'active', ...passwordHash(password), updatedAt: now,
           sessionVersion: Number(existing.sessionVersion || 0) + 1,
         },
       })
     } else {
       await users.insertOne({
-        id: crypto.randomUUID(), accountId: await allocateAccountId(), username: name, usernameKey: key, displayName: '管理员',
-        role: 'admin', status: 'active', profile: { school: '', subject: '', contact: '', bio: '' },
+        id: crypto.randomUUID(), accountId: await allocateAccountId(), username: name, usernameKey: key, displayName: '超级管理员',
+        role: 'super_admin', status: 'active', profile: { school: '', subject: '', contact: '', bio: '' },
         createdAt: now, updatedAt: now, sessionVersion: 0, ...passwordHash(password),
       })
     }
@@ -293,7 +310,7 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     adminExistsCache = true
     hasUsersCache = true
   }
-  return { ready: true, migrated, idsAssigned, adminSeeded }
+  return { ready: true, migrated, idsAssigned, adminSeeded, superAdminPromoted }
 }
 
 export async function authenticate(identifier, password) {
@@ -416,7 +433,7 @@ export async function reviewUser(adminId, targetId, action) {
   if (adminId === targetId) throw httpError(400, '不能处理自己的账号')
   const users = usersCollection()
   const admin = await users.findOne({ id: adminId })
-  if (!admin || admin.role !== 'admin' || admin.status !== 'active') throw httpError(403, '只有管理员可以处理注册申请')
+  if (!admin || !isAdminRole(admin.role) || admin.status !== 'active') throw httpError(403, '只有管理员可以处理注册申请')
   const user = await users.findOne({ id: targetId })
   if (!user) throw httpError(404, '账号不存在')
   if (user.status !== 'pending') throw httpError(409, '该注册申请已处理')
@@ -435,6 +452,96 @@ export async function reviewUser(adminId, targetId, action) {
   if (!updated) throw httpError(409, '该注册申请已处理')
   await audit(action === 'approve' ? 'registration_approved' : 'registration_rejected', { actorId: adminId, userId: targetId })
   return publicUser(updated)
+}
+
+async function requireSuperAdmin(actorId) {
+  const users = usersCollection()
+  const actor = await users.findOne({ id: actorId, status: 'active' })
+  if (!actor || actor.role !== 'super_admin') throw httpError(403, '需要超级管理员权限')
+  return { users, actor }
+}
+
+export async function updateUserBySuperAdmin(actorId, input = {}) {
+  const { users, actor } = await requireSuperAdmin(actorId)
+  const targetId = String(input.id || '')
+  const target = await users.findOne({ id: targetId })
+  if (!target) throw httpError(404, '账号不存在')
+  if (target.id === actor.id) throw httpError(400, '不能在账号管理中修改自己的超级管理员账号；请到个人资料页修改')
+  const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
+  if (!displayName) throw httpError(400, '显示名不能为空')
+  const role = ACCOUNT_ROLES.has(input.role) ? input.role : target.role
+  if (!ACCOUNT_ROLES.has(role)) throw httpError(400, '无效的角色')
+  const status = ACCOUNT_STATUSES.has(input.status) ? input.status : target.status
+  if (!ACCOUNT_STATUSES.has(status)) throw httpError(400, '无效的账号状态')
+  const emailInput = cleanText(input.email, 254).toLowerCase()
+  const usersCol = users
+  let email = target.email || ''
+  let emailKey = target.emailKey || ''
+  let emailChanged = false
+  if (status === 'rejected') {
+    email = ''
+    emailKey = ''
+  } else if (emailInput) {
+    const normalized = normalizeEmail(emailInput)
+    const conflict = await usersCol.findOne({ emailKey: normalized, id: { $ne: target.id } })
+    if (conflict) throw httpError(409, '该邮箱已被其他账号绑定')
+    email = normalized
+    emailKey = normalized
+    emailChanged = normalized !== (target.emailKey || '')
+  } else if (status === 'active') {
+    throw httpError(400, '启用账号必须填写邮箱')
+  } else if (emailKey) {
+    email = target.email || ''
+    emailKey = target.emailKey
+  } else {
+    email = ''
+    emailKey = ''
+  }
+  const now = new Date()
+  const set = { displayName, role, status, updatedAt: now }
+  const unset = {}
+  if (status === 'rejected') {
+    unset.email = ''
+    unset.emailKey = ''
+    unset.emailVerifiedAt = ''
+  } else if (emailKey) {
+    set.email = email
+    set.emailKey = emailKey
+    if (emailChanged || !target.emailVerifiedAt) set.emailVerifiedAt = now
+  } else {
+    unset.email = ''
+    unset.emailKey = ''
+    unset.emailVerifiedAt = ''
+  }
+  const update = { $set: set }
+  if (Object.keys(unset).length) update.$unset = unset
+  let updated
+  try {
+    updated = await users.findOneAndUpdate({ id: target.id }, update, { returnDocument: 'after' })
+  } catch (error) {
+    if (error?.code === 11000) throw httpError(409, '该邮箱已被其他账号绑定')
+    throw error
+  }
+  if (!updated) throw httpError(404, '账号不存在')
+  await audit('superadmin_user_updated', { actorId, userId: target.id, role, status })
+  return publicUser(updated)
+}
+
+export async function deleteUserBySuperAdmin(actorId, targetId) {
+  const { users, actor } = await requireSuperAdmin(actorId)
+  const target = await users.findOne({ id: String(targetId || '') })
+  if (!target) throw httpError(404, '账号不存在')
+  if (target.id === actor.id) throw httpError(400, '不能注销自己的账号')
+  await users.deleteOne({ _id: target._id })
+  const now = new Date()
+  await verificationsCollection().updateMany(
+    { userId: target.id, consumedAt: null },
+    { $set: { consumedAt: now } },
+  )
+  await audit('superadmin_user_deleted', { actorId, userId: target.id, accountId: target.accountId })
+  hasUsersCache = (await users.countDocuments()) > 0
+  adminExistsCache = Boolean(await users.findOne({ role: { $in: [...ADMIN_ROLES] }, status: 'active' }))
+  return { deleted: true, id: target.id, accountId: target.accountId }
 }
 
 async function consumeVerification({ purpose, userId, targetKey, code }) {

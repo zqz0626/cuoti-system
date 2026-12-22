@@ -208,6 +208,13 @@ const state = {
   adminUsersLoading: false,
   adminUsersError: '',
   adminReviewing: '',
+  superUsers: null,
+  superUsersLoading: false,
+  superUsersError: '',
+  superEditUser: '',
+  superEditForm: null,
+  superEditMessage: '',
+  superEditBusy: false,
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -4998,9 +5005,10 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
+  updateAdminAccountsNav()
   const searchSlot = document.getElementById('page-search-slot')
   searchSlot.hidden = true
   searchSlot.innerHTML = ''
@@ -5011,8 +5019,17 @@ function render() {
     return
   }
   if (state.view === 'account') {
-    if (state.account?.role === 'admin' && state.adminUsers === null && !state.adminUsersLoading && !state.adminUsersError) loadAdminUsers()
+    if (isAdminRole(state.account?.role) && state.adminUsers === null && !state.adminUsersLoading && !state.adminUsersError) loadAdminUsers()
     content.innerHTML = accountPageHtml()
+    return
+  }
+  if (state.view === 'adminAccounts') {
+    if (!isSuperAdmin()) {
+      content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
+      return
+    }
+    if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
+    content.innerHTML = adminAccountsPageHtml()
     return
   }
   if ((state.view === 'report' || state.view === 'reportHistory') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
@@ -5161,6 +5178,7 @@ async function loadAccount() {
     state.accountError = error.message || String(error)
   } finally {
     state.accountLoading = false
+    updateAdminAccountsNav()
     if (state.view === 'account') render()
   }
 }
@@ -5174,7 +5192,7 @@ function openAccountView() {
 
 async function loadAdminUsers(force = false) {
   if (state.adminUsersLoading || (state.adminUsers && !force)) return
-  if (!state.account || state.account.role !== 'admin') return
+  if (!isAdminRole(state.account?.role)) return
   state.adminUsersLoading = true
   state.adminUsersError = ''
   try {
@@ -5191,6 +5209,174 @@ async function loadAdminUsers(force = false) {
   }
 }
 
+async function loadSuperUsers(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.superUsersLoading || (state.superUsers && !force)) return
+  state.superUsersLoading = true
+  state.superUsersError = ''
+  if (state.view === 'adminAccounts') render()
+  try {
+    const response = await fetch('/api/superadmin/users', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.superUsers = body.data?.users || []
+    if (state.superEditUser && !state.superUsers.some(user => user.id === state.superEditUser)) {
+      state.superEditUser = ''
+      state.superEditForm = null
+    }
+  } catch (error) {
+    state.superUsersError = error.message || String(error)
+  } finally {
+    state.superUsersLoading = false
+    if (state.view === 'adminAccounts') render()
+  }
+}
+
+function superEditFormHtml(user) {
+  const form = state.superEditForm || {}
+  const role = form.role || user.role || 'user'
+  const status = form.status || user.status || 'active'
+  const roleOptions = [['user', '教师'], ['admin', '管理员'], ['super_admin', '超级管理员']]
+    .map(([value, label]) => `<option value="${value}"${value === role ? ' selected' : ''}>${label}</option>`).join('')
+  const statusOptions = [['active', '已启用'], ['disabled', '已停用'], ['pending', '待审批'], ['rejected', '已拒绝']]
+    .map(([value, label]) => `<option value="${value}"${value === status ? ' selected' : ''}>${label}</option>`).join('')
+  const message = state.superEditMessage
+    ? `<span class="cuoti-account-message" data-error="${state.superEditMessage.error ? 'true' : 'false'}">${esc(state.superEditMessage.text)}</span>`
+    : ''
+  return `<section class="cuoti-account-card cuoti-super-edit">
+    <h2>编辑账号 · ID ${esc(String(user.accountId ?? ''))}</h2>
+    <form data-super-user-form>
+      <div class="cuoti-super-edit-grid">
+        <label class="cuoti-account-field"><span>显示名 / 姓名</span><input data-super-user-field="displayName" value="${esc(form.displayName || '')}" maxlength="40" required></label>
+        <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
+        <label class="cuoti-account-field"><span>角色</span><select data-super-user-field="role">${roleOptions}</select></label>
+        <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
+      </div>
+      <p class="cuoti-account-note">设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新角色和状态生效。</p>
+      <div class="cuoti-account-form-foot">
+        <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
+        <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
+        ${message}
+      </div>
+    </form>
+  </section>`
+}
+
+function adminAccountsPageHtml() {
+  const users = [...(state.superUsers || [])].sort((a, b) => Number(a.accountId || 0) - Number(b.accountId || 0))
+  const editing = state.superEditUser ? users.find(user => user.id === state.superEditUser) : null
+  let body = ''
+  if (state.superUsersLoading && state.superUsers === null) body = '<div class="cuoti-account-note">正在读取全部账号…</div>'
+  else if (state.superUsersError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.superUsersError)}</div>`
+  else if (!users.length) body = '<div class="cuoti-account-note">还没有注册账号。</div>'
+  else {
+    body = users.map(user => {
+      const self = user.id === state.account?.id
+      const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
+      const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
+      const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
+      return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
+        <div class="cuoti-super-user-info">
+          <strong>ID ${esc(String(user.accountId ?? ''))} · ${esc(user.displayName)}</strong>
+          <small>邮箱：${esc(emailText)}</small>
+          <small>角色：${esc(accountRoleText(user.role))} · 状态：${esc(accountStatusText(user.status))}</small>
+          <small>注册时间：${esc(accountDateText(user.createdAt) || '未知')} · 最近登录：${esc(accountDateText(user.lastLoginAt) || '从未登录')}</small>
+          ${contact}${bio}
+        </div>
+        <div class="cuoti-super-user-actions">
+          ${self ? '<span class="cuoti-account-role">当前登录</span>' : `<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`}
+        </div>
+      </div>`
+    }).join('')
+  }
+  return `<div class="cuoti-account-page cuoti-super-page">
+    <section class="cuoti-account-card">
+      <h2>所有注册账号</h2>
+      <p class="cuoti-account-note">共 ${users.length} 个账号。可查看账号 ID、显示名、邮箱、角色、状态和注册登录时间；可修改除自己以外账号的账号信息，或注销账号。注销后该账号立即失效且无法恢复。</p>
+      <div class="cuoti-super-list">${body}</div>
+    </section>
+    ${editing ? superEditFormHtml(editing) : ''}
+  </div>`
+}
+
+function openSuperUserEdit(userId) {
+  if (!isSuperAdmin() || !userId || userId === state.account?.id) return
+  const user = (state.superUsers || []).find(item => item.id === userId)
+  if (!user) return
+  state.superEditUser = userId
+  state.superEditForm = {
+    displayName: user.displayName || '',
+    email: user.email || '',
+    role: user.role || 'user',
+    status: ['active', 'disabled', 'pending', 'rejected'].includes(user.status) ? user.status : 'active',
+  }
+  state.superEditMessage = null
+  render()
+  const form = content.querySelector('[data-super-user-form]')
+  if (form) form.scrollIntoView({ block: 'nearest' })
+}
+
+async function saveSuperUserEdit() {
+  if (!isSuperAdmin() || !state.superEditUser || !state.superEditForm || state.superEditBusy) return
+  state.superEditBusy = true
+  state.superEditMessage = null
+  render()
+  try {
+    const response = await fetch('/api/superadmin/users', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: state.superEditUser, ...state.superEditForm }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const updated = body.data || {}
+    state.superEditForm = {
+      displayName: updated.displayName || '',
+      email: updated.email || '',
+      role: updated.role || 'user',
+      status: updated.status || 'active',
+    }
+    state.superEditMessage = { text: '账号信息已保存', error: false }
+    state.superUsers = null
+    await loadSuperUsers(true)
+  } catch (error) {
+    state.superEditMessage = { text: error.message || '保存失败', error: true }
+    if (state.view === 'adminAccounts') render()
+  } finally {
+    state.superEditBusy = false
+    if (state.view === 'adminAccounts') render()
+  }
+}
+
+function requestDeleteSuperUser(userId) {
+  if (!isSuperAdmin() || !userId || userId === state.account?.id) return
+  const user = (state.superUsers || []).find(item => item.id === userId)
+  if (!user) return
+  openConfirmDialog({
+    title: '注销账号',
+    message: `确定注销「${user.displayName}」（ID ${user.accountId}，${user.email || '未绑定邮箱'}）吗？注销后该账号将无法登录，操作不可恢复。`,
+    confirmLabel: '确认注销',
+    onConfirm: async () => { await deleteSuperUser(userId) },
+  })
+}
+
+async function deleteSuperUser(userId) {
+  if (!isSuperAdmin() || userId === state.account?.id) throw new Error('不能注销自己的账号')
+  const response = await fetch(`/api/superadmin/users?id=${encodeURIComponent(userId)}`, { method: 'DELETE' })
+  if (response.status === 401) { location.href = '/login'; return }
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  if (state.superEditUser === userId) {
+    state.superEditUser = ''
+    state.superEditForm = null
+    state.superEditMessage = null
+  }
+  state.superUsers = null
+  await loadSuperUsers(true)
+}
+
 function accountDateText(value) {
   if (!value) return ''
   const date = new Date(value)
@@ -5198,11 +5384,28 @@ function accountDateText(value) {
 }
 
 function accountRoleText(role) {
+  if (role === 'super_admin') return '超级管理员'
   return role === 'admin' ? '管理员' : '教师'
 }
 
 function accountStatusText(status) {
-  return status === 'pending' ? '待审批' : status === 'rejected' ? '已拒绝' : '已启用'
+  if (status === 'pending') return '待审批'
+  if (status === 'rejected') return '已拒绝'
+  if (status === 'disabled') return '已停用'
+  return '已启用'
+}
+
+function isAdminRole(role) {
+  return role === 'admin' || role === 'super_admin'
+}
+
+function isSuperAdmin() {
+  return state.account?.role === 'super_admin'
+}
+
+function updateAdminAccountsNav() {
+  const nav = document.getElementById('admin-accounts-nav')
+  if (nav) nav.hidden = !isSuperAdmin()
 }
 
 function accountProfileSummary(user) {
@@ -5211,7 +5414,7 @@ function accountProfileSummary(user) {
 }
 
 function adminUsersHtml() {
-  if (!state.account || state.account.role !== 'admin') return ''
+  if (!isAdminRole(state.account?.role)) return ''
   const pending = (state.adminUsers || []).filter(user => user.status === 'pending')
   const members = (state.adminUsers || []).filter(user => user.status !== 'pending')
   const requests = pending.map(user => {
@@ -5246,8 +5449,8 @@ function adminUsersHtml() {
       </div>`
   }
   return `<section class="cuoti-account-card cuoti-account-admin">
-    <h2>账号管理</h2>
-    <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。</p>
+    <h2>注册审批</h2>
+    <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。超级管理员可以在左侧「账号管理」中查看全部资料、修改账号或注销账号。</p>
     ${body}
   </section>`
 }
@@ -5331,7 +5534,7 @@ function accountPageHtml() {
         ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
       </div>
     </section>
-    ${user.role === 'admin' ? adminUsersHtml() : ''}
+    ${isAdminRole(user.role) ? adminUsersHtml() : ''}
   </div>`
 }
 
@@ -5476,7 +5679,7 @@ async function verifyIdentityCode(channel) {
 }
 
 async function reviewAccount(userId, action) {
-  if (!state.account || state.account.role !== 'admin' || state.adminReviewing) return
+  if (!isAdminRole(state.account?.role) || state.adminReviewing) return
   state.adminReviewing = `${userId}:${action}`
   state.adminUsersError = ''
   render()
@@ -6819,8 +7022,12 @@ refreshButton.addEventListener('click', async () => {
       failed = Boolean(state.aiSettingsError)
     } else if (state.view === 'account') {
       await loadAccount()
-      if (state.account?.role === 'admin') await loadAdminUsers(true)
+      if (isAdminRole(state.account?.role)) await loadAdminUsers(true)
       failed = Boolean(state.accountError) || Boolean(state.adminUsersError)
+    } else if (state.view === 'adminAccounts') {
+      await loadAccount()
+      if (isSuperAdmin()) await loadSuperUsers(true)
+      failed = Boolean(state.accountError) || Boolean(state.superUsersError)
     } else {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
@@ -6851,10 +7058,20 @@ content.addEventListener('submit', event => {
   if (event.target.matches('[data-account-password-form]')) {
     event.preventDefault()
     changeAccountPassword(event.target)
+    return
+  }
+  if (event.target.matches('[data-super-user-form]')) {
+    event.preventDefault()
+    saveSuperUserEdit()
   }
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-super-user-field]')) {
+    if (!state.superEditForm) state.superEditForm = {}
+    state.superEditForm[event.target.dataset.superUserField] = event.target.value
+    return
+  }
   if (event.target.matches('[data-account-field]')) {
     if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
     state.accountForm[event.target.dataset.accountField] = event.target.value
@@ -7022,6 +7239,11 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-super-user-field]')) {
+    if (!state.superEditForm) state.superEditForm = {}
+    state.superEditForm[event.target.dataset.superUserField] = event.target.value
+    return
+  }
   if (event.target.matches('[data-student-group-filter]')) {
     state.studentGroupFilter = event.target.value || 'all'
     state.studentPage = 1
@@ -7183,6 +7405,24 @@ content.addEventListener('click', event => {
   const accountRetry = event.target.closest('[data-account-retry]')
   if (accountRetry) {
     loadAccount()
+    return
+  }
+  const superUserEdit = event.target.closest('[data-super-user-edit]')
+  if (superUserEdit) {
+    openSuperUserEdit(superUserEdit.dataset.superUserEdit)
+    return
+  }
+  const superUserDelete = event.target.closest('[data-super-user-delete]')
+  if (superUserDelete) {
+    requestDeleteSuperUser(superUserDelete.dataset.superUserDelete)
+    return
+  }
+  const superUserCancel = event.target.closest('[data-super-user-cancel]')
+  if (superUserCancel) {
+    state.superEditUser = ''
+    state.superEditForm = null
+    state.superEditMessage = null
+    render()
     return
   }
   const reviewButton = event.target.closest('[data-admin-review]')

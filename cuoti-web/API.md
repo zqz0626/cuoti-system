@@ -135,7 +135,7 @@ content-type: application/json
 
 重置成功后该账号的旧会话立即失效。相关接口每 IP 有限流。
 
-管理员额外接口（普通账号返回 403）：
+管理员额外接口（`admin` 或 `super_admin`，普通账号返回 403）：
 
 ```http
 GET /api/admin/users
@@ -145,7 +145,32 @@ content-type: application/json
 {"id":"账号id","action":"approve"}
 ```
 
-`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱以释放唯一绑定。`POST /api/mongo/sync` 也只允许管理员调用。账号操作的审计记录保存在 `account_audit` 集合。
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱以释放唯一绑定。`POST /api/mongo/sync` 也只允许 `admin` / `super_admin` 调用。账号操作的审计记录保存在 `account_audit` 集合。
+
+### 超级管理员账号管理
+
+角色 `super_admin` 可以访问以下接口（普通管理员和普通账号均返回 403）：
+
+```http
+GET /api/superadmin/users
+```
+
+返回全部注册账号，字段与 `/api/account` 相同，并包含 `accountId`、`email`、`role`、`status`、`createdAt`、`lastLoginAt` 等。
+
+```http
+PATCH /api/superadmin/users
+content-type: application/json
+
+{"id":"账号内部id","displayName":"新显示名","email":"new@example.com","role":"admin","status":"active"}
+```
+
+`role` 可选 `user`、`admin`、`super_admin`；`status` 可选 `active`、`disabled`、`pending`、`rejected`。`active` 必须有邮箱；设为 `rejected` 会释放邮箱；修改邮箱会校验唯一并视为已验证。超级管理员不能在账号管理接口中修改或注销自己的账号，这些限制返回 400。
+
+```http
+DELETE /api/superadmin/users?id=账号内部id
+```
+
+永久注销其他账号并使其所有会话立即失效，同时使该账号尚未使用的验证码失效。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员自动升级为 `super_admin`。
 
 ## 大纲
 

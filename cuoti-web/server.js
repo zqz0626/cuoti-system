@@ -13,7 +13,7 @@ import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -490,7 +490,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/admin/users') {
       const current = await sessionUser(req)
-      if (!current || current.role !== 'admin') {
+      if (!current || !['admin', 'super_admin'].includes(current.role)) {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
       }
@@ -499,12 +499,40 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/users/review') {
       const current = await sessionUser(req)
-      if (!current || current.role !== 'admin') {
+      if (!current || !['admin', 'super_admin'].includes(current.role)) {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
       }
       const payload = await readBody(req)
       json(res, 200, { ok: true, data: await reviewUser(current.id, String(payload.id || ''), payload.action) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/users') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      json(res, 200, { ok: true, data: { users: await listUsers() } })
+      return
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/superadmin/users') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await updateUserBySuperAdmin(current.id, payload) })
+      return
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/superadmin/users') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      json(res, 200, { ok: true, data: await deleteUserBySuperAdmin(current.id, url.searchParams.get('id')) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
@@ -818,7 +846,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/mongo/sync') {
       const current = await sessionUser(req)
-      if (authRequired() && (!current || current.role !== 'admin')) {
+      if (authRequired() && (!current || !['admin', 'super_admin'].includes(current.role))) {
         json(res, 403, { ok: false, error: '需要管理员权限' })
         return
       }
@@ -1120,6 +1148,7 @@ const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD 
     if (accountInit.ready) {
     if (accountInit.migrated) console.log(`账号系统：已从 users.json 迁移 ${accountInit.migrated} 个账号到 MongoDB`)
     if (accountInit.idsAssigned) console.log(`账号系统：已为 ${accountInit.idsAssigned} 个既有账号分配数字 ID`)
+    if (accountInit.superAdminPromoted) console.log('账号系统：已将一个既有管理员升级为超级管理员')
     if (accountInit.adminSeeded) console.log(`账号系统：已初始化管理员账号 ${USERNAME}（密码以哈希保存）`)
 } else {
   console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
