@@ -182,16 +182,16 @@ DELETE /api/superadmin/users?id=账号内部id
 GET /api/data/export/catalog
 ```
 
-返回当前账号可导出的学生、错题、组卷（仅元数据）、报告（仅元数据）以及已经导入的只读 PDF 列表。
+返回当前账号可导出的学生、错题、组卷（仅元数据）、报告（仅元数据）、已经导入的只读 PDF 列表，以及可选的导出字段配置 `fields`（每个字段包含 `key` 和中文 `label`）。
 
 ```http
 POST /api/data/export
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"]}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","student.grade","student.group","card.content","card.topic","card.point","card.cause","card.difficulty","card.date","card.tags","card.source","card.status","card.images"]}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。必导字段固定在 `manifest.json` 的 `requiredFields` 中。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。`fields` 省略时默认导出全部字段，传空数组会返回 400；未勾选的字段会从 `students.json`、`cards.json` 和相关 PDF 中移除。关闭 `student.name` 时，学生姓名会替换为“匿名学生1、匿名学生2…”（包括卡片关联学生、正文中的姓名和 PDF），`manifest.json` 中的 `selectedFields` 记录本次导出字段，`anonymous` 标记是否匿名。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
 
 ```http
 POST /api/data/import
@@ -206,19 +206,20 @@ content-type: application/zip
 POST /api/data/transfer
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"targetUserId":"接收账号内部id"}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","card.content"],"targetUserId":"接收账号内部id"}
 ```
 
-仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
+仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与导出包使用同一套字段和匿名规则。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
 
 超级管理员的数据审计接口：
 
 ```http
 GET /api/superadmin/data-audits
+GET /api/superadmin/data-audits?ownerId=账号内部ID
 GET /api/superadmin/data-audits?archiveId=归档编号
 ```
 
-第一个返回已注销账号的归档列表和最近导出/导入/归档事件；第二个返回指定归档的摘要（学生、错题、组卷、文档）。归档数据保存在独立审计集合中，只有超级管理员可读。
+第一个返回 `accounts`（每个账号的显示名、账号 ID、状态和当前数据数量）、已注销账号的归档列表以及最近导出/导入/归档事件；第二个返回指定账号当前的只读数据摘要（学生、题库、组卷、报告文档、导入 PDF）；第三个返回指定归档的摘要。三者都只允许超级管理员访问，AI 设置不会返回；注销归档数据保存在独立审计集合中。
 
 ## 大纲
 

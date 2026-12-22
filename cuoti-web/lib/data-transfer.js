@@ -3,11 +3,71 @@ import { mongoDatabase } from './mongo-store.js'
 import { createZip, readZip } from './zip.js'
 import { logDataAuditEvent } from './data-audit.js'
 
-export const REQUIRED_FIELDS = {
-  students: ['学生姓名', '年级', '分组/班级（如有）'],
-  cards: ['所属学生', '题目文字或题图（至少一个）', '学生答案', '正确答案', '解析/步骤', '知识点', '错因', '难度', '日期', '题目/答案/解析图片'],
-  papers: '仅 PDF，只读查看',
-  reports: '仅 PDF，只读查看',
+export const EXPORT_FIELD_GROUPS = [
+  {
+    id: 'student',
+    label: '学生',
+    fields: [
+      { key: 'student.name', label: '学生姓名', hint: '不勾选时用“匿名学生1、匿名学生2…”代替' },
+      { key: 'student.grade', label: '年级' },
+      { key: 'student.group', label: '分组 / 班级' },
+    ],
+  },
+  {
+    id: 'card',
+    label: '题库',
+    fields: [
+      { key: 'card.content', label: '题目、答案与解析' },
+      { key: 'card.topic', label: '专题' },
+      { key: 'card.point', label: '知识点' },
+      { key: 'card.cause', label: '错因' },
+      { key: 'card.difficulty', label: '难度' },
+      { key: 'card.date', label: '日期' },
+      { key: 'card.tags', label: '标签' },
+      { key: 'card.source', label: '来源' },
+      { key: 'card.status', label: '状态' },
+      { key: 'card.images', label: '图片' },
+    ],
+  },
+]
+
+const EXPORT_FIELD_LIST = EXPORT_FIELD_GROUPS.flatMap(group => group.fields)
+const EXPORT_FIELD_KEYS = new Set(EXPORT_FIELD_LIST.map(field => field.key))
+
+function selectedExportFields(value) {
+  if (!Array.isArray(value)) return new Set(EXPORT_FIELD_KEYS)
+  return new Set(value.map(key => String(key || '').trim()).filter(key => EXPORT_FIELD_KEYS.has(key)))
+}
+
+function replaceNamesDeep(value, aliases) {
+  if (typeof value === 'string') {
+    let text = value
+    for (const [from, to] of aliases) if (from && text.includes(from)) text = text.split(from).join(to)
+    return text
+  }
+  if (Array.isArray(value)) return value.map(item => replaceNamesDeep(item, aliases))
+  if (value && typeof value === 'object') {
+    const result = {}
+    for (const [key, item] of Object.entries(value)) result[key] = replaceNamesDeep(item, aliases)
+    return result
+  }
+  return value
+}
+
+function removeCardBodySection(body, heading) {
+  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return body.replace(new RegExp(`(?:^|\\n)##\\s+${escaped}[^\\n]*\\n[\\s\\S]*?(?=\\n##\\s|$)`), '')
+}
+
+function filterCardBody(body, fields, type) {
+  if (typeof body !== 'string' || !body) return body
+  let next = body
+  if (!fields.has('card.cause')) next = removeCardBodySection(next, '错因')
+  if (!fields.has('card.source')) next = removeCardBodySection(next, '来源')
+  if (!fields.has('card.point') || !fields.has('card.topic')) {
+    next = next.replace(/^- 识别信号：.*(?:\n|$)/m, '')
+  }
+  return next
 }
 
 function escapeHtml(value) {
@@ -115,7 +175,7 @@ function collectExportCards(cards, selectedCards, selectedStudentNames) {
 
 export async function exportCatalog(ownerId) {
   const db = mongoDatabase()
-  if (!db) return { students: [], cards: [], papers: [], reports: [], importedFiles: [] }
+  if (!db) return { students: [], cards: [], papers: [], reports: [], importedFiles: [], fields: EXPORT_FIELD_GROUPS }
   const [students, cards, papers, reports, importedFiles] = await Promise.all([
     db.collection('students').find({ ownerId }).sort({ name: 1 }).toArray(),
     db.collection('cards').find({ ownerId }).sort({ date: -1, createdAt: -1 }).toArray(),
@@ -124,6 +184,7 @@ export async function exportCatalog(ownerId) {
     db.collection('imported_files').find({ ownerId }, { projection: { data: 0 } }).sort({ createdAt: -1 }).toArray(),
   ])
   return {
+    fields: EXPORT_FIELD_GROUPS,
     students: students.map(student => ({
       id: String(student._id), name: student.name || '', grade: student.grade || '', group: student.group || '',
       cardCount: cards.filter(card => card.student === student.name && card.type !== 'similar').length,
@@ -156,6 +217,10 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const selectedCardIds = stringArray(selection.cardIds)
   const selectedPaperIds = stringArray(selection.paperIds)
   const selectedReportIds = stringArray(selection.reportIds)
+  const fields = selectedExportFields(selection.fields)
+  if (!fields.size) throw new Error('请至少保留一个导出字段')
+  const includeField = key => fields.has(key)
+  const showStudentName = includeField('student.name')
   if (!selectedStudentIds.length && !selectedCardIds.length && !selectedPaperIds.length && !selectedReportIds.length) {
     throw new Error('请至少选择一名学生、一道错题、一份组卷或一份报告')
   }
@@ -174,23 +239,35 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     throw new Error('所选数据不存在或不属于当前账号，请刷新页面后重试')
   }
 
+  const aliases = new Map()
+  const aliasFor = name => {
+    const original = String(name || '').trim()
+    if (!original) return ''
+    if (!aliases.has(original)) aliases.set(original, `匿名学生${aliases.size + 1}`)
+    return aliases.get(original)
+  }
+
   const exportStudents = []
   const studentExportByName = new Map()
   const studentExportById = new Map()
   const addStudent = (student, synthetic = false) => {
-    const name = String(student?.name || '').trim()
-    if (!name || studentExportByName.has(name)) return studentExportByName.get(name)
+    const sourceName = String(student?.name || '').trim()
+    if (!sourceName || studentExportByName.has(sourceName)) return studentExportByName.get(sourceName)
+    const name = showStudentName ? sourceName : aliasFor(sourceName)
     const exportId = `student-${exportStudents.length + 1}`
     const record = {
       exportId,
-      sourceId: student._id !== undefined ? String(student._id) : '',
+      ...(showStudentName ? { sourceId: student._id !== undefined ? String(student._id) : '' } : {}),
       name,
-      grade: student.grade || '',
-      group: student.group || '',
-      ...(!synthetic ? { class_name: student.class_name || '', created_at: student.created_at || '' } : {}),
+      ...(includeField('student.grade') ? { grade: student.grade || '' } : {}),
+      ...(includeField('student.group') ? { group: student.group || '' } : {}),
+      ...(!synthetic ? {
+        ...(includeField('student.group') ? { class_name: student.class_name || '' } : {}),
+        created_at: student.created_at || '',
+      } : {}),
     }
     exportStudents.push(record)
-    studentExportByName.set(name, exportId)
+    studentExportByName.set(sourceName, exportId)
     return exportId
   }
   for (const student of chosenStudents.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))) addStudent(student)
@@ -216,13 +293,74 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     copy.exportId = exportId
     copy.sourceId = sourceId
     copy.studentExportId = studentExportByName.get(card.student) || ''
-    copy.images = (Array.isArray(card.images) ? card.images : []).map((image, imageIndex) => {
-      const parsed = imageDataUrl(image)
-      if (!parsed) return image
-      const fileName = `images/${exportId}-${imageIndex + 1}.${parsed.ext}`
-      imageEntries.push({ name: fileName, data: parsed.data })
-      return { ...image, path: fileName, mime: parsed.mime }
-    })
+    if (!showStudentName) copy.student = aliasFor(card.student)
+    if (includeField('card.images')) {
+      copy.images = (Array.isArray(card.images) ? card.images : []).map((image, imageIndex) => {
+        const parsed = imageDataUrl(image)
+        if (!parsed) return image
+        const fileName = `images/${exportId}-${imageIndex + 1}.${parsed.ext}`
+        imageEntries.push({ name: fileName, data: parsed.data })
+        return { ...image, path: fileName, mime: parsed.mime }
+      })
+    } else {
+      delete copy.images
+    }
+    const meta = copy.meta && typeof copy.meta === 'object' ? { ...copy.meta } : copy.meta
+    if (!includeField('student.grade')) {
+      delete copy.grade
+      if (meta) delete meta.grade
+    }
+    if (!includeField('card.topic')) {
+      delete copy.topic
+      delete copy.topicId
+      if (meta) { delete meta.topic; delete meta.topic_id }
+    }
+    if (!includeField('card.point')) {
+      delete copy.point
+      if (meta) delete meta.point
+    }
+    if (!includeField('card.cause')) {
+      delete copy.cause
+      if (meta) { delete meta.cause; delete meta.cause_2 }
+    }
+    if (!includeField('card.difficulty')) {
+      delete copy.difficulty
+      if (meta) delete meta.difficulty
+    }
+    if (!includeField('card.date')) {
+      delete copy.date
+      if (meta) { delete meta.date; delete meta.recorded_at }
+    }
+    if (!includeField('card.tags')) {
+      delete copy.tags
+      if (meta) delete meta.tags
+    }
+    if (!includeField('card.source')) {
+      delete copy.source
+      if (meta) delete meta.source
+    }
+    if (!includeField('card.status')) {
+      delete copy.status
+      if (meta) delete meta.status
+    }
+    if (!includeField('card.content')) {
+      delete copy.question
+      delete copy.answer
+      delete copy.analysis
+      delete copy.similarity
+      delete copy.notes
+      delete copy.body
+      delete copy.dedupeKey
+    } else if (typeof copy.body === 'string') {
+      copy.body = filterCardBody(copy.body, fields, copy.type)
+    }
+    copy.meta = meta
+    if (!showStudentName) {
+      for (const key of ['student', 'grade', 'question', 'answer', 'analysis', 'similarity', 'topic', 'topicId', 'point', 'cause', 'source', 'date', 'status', 'difficulty', 'tags', 'body', 'notes', 'dedupeKey']) {
+        if (copy[key] !== undefined) copy[key] = replaceNamesDeep(copy[key], aliases)
+      }
+      if (copy.meta && typeof copy.meta === 'object') copy.meta = replaceNamesDeep(copy.meta, aliases)
+    }
     return copy
   })
   const exportIds = new Map()
@@ -240,33 +378,52 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   let pdfCount = 0
   for (let i = 0; i < chosenPapers.length; i += 1) {
     if (typeof options.pdfForPaper !== 'function') throw new Error('当前环境无法生成组卷 PDF')
-    const pdf = await options.pdfForPaper(chosenPapers[i])
+    const paper = chosenPapers[i]
+    let paperForPdf = paper
+    if (!showStudentName) {
+      aliasFor(paper.student)
+      if (Array.isArray(paper.items)) for (const item of paper.items) aliasFor(item.student)
+      paperForPdf = replaceNamesDeep(paper, aliases)
+      paperForPdf.student = aliasFor(paper.student)
+      if (Array.isArray(paperForPdf.items)) {
+        paperForPdf.items = paperForPdf.items.map(item => ({ ...item, student: item.student ? aliasFor(item.student) : item.student }))
+      }
+    }
+    const pdf = await options.pdfForPaper(paperForPdf)
     if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('组卷 PDF 生成失败')
     const file = `papers/paper-${i + 1}.pdf`
     entries.push({ name: file, data: pdf })
     pdfCount += 1
     papersManifest.push({
-      file, title: chosenPapers[i].title || '错题重组卷', student: chosenPapers[i].student || '',
-      date: chosenPapers[i].date || '', itemCount: Array.isArray(chosenPapers[i].items) ? chosenPapers[i].items.length : 0,
+      file, title: paper.title || '错题重组卷', student: showStudentName ? (paper.student || '') : aliasFor(paper.student),
+      date: paper.date || '', itemCount: Array.isArray(paper.items) ? paper.items.length : 0,
       viewOnly: true,
     })
   }
   for (let i = 0; i < chosenReports.length; i += 1) {
     if (typeof options.pdfForReport !== 'function') throw new Error('当前环境无法生成报告 PDF')
-    const pdf = await options.pdfForReport(chosenReports[i])
+    const report = chosenReports[i]
+    let reportForPdf = report
+    if (!showStudentName) {
+      aliasFor(report.student)
+      reportForPdf = replaceNamesDeep(report, aliases)
+      reportForPdf.student = aliasFor(report.student)
+    }
+    const pdf = await options.pdfForReport(reportForPdf)
     if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error('报告 PDF 生成失败')
     const file = `reports/report-${i + 1}.pdf`
     entries.push({ name: file, data: pdf })
     pdfCount += 1
     const period = chosenReports[i].period || chosenReports[i].data?.period || {}
     reportsManifest.push({
-      file, title: chosenReports[i].data?.title || chosenReports[i].title || '学习报告', student: chosenReports[i].student || '',
-      period, createdAt: chosenReports[i].createdAt || '', viewOnly: true,
+      file, title: report.data?.title || report.title || '学习报告', student: showStudentName ? (report.student || '') : aliasFor(report.student),
+      period, createdAt: report.createdAt || '', viewOnly: true,
     })
   }
 
   const exportedAt = new Date().toISOString()
   const exportId = `export_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  const selectedFieldList = EXPORT_FIELD_LIST.filter(field => fields.has(field.key))
   const manifest = {
     format: 'cuoti-export',
     version: 1,
@@ -284,20 +441,22 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       reports: reportsManifest.length,
       pdfs: pdfCount,
     },
-    requiredFields: REQUIRED_FIELDS,
+    selectedFields: selectedFieldList.map(field => ({ key: field.key, label: field.label })),
+    anonymous: !showStudentName,
     warnings,
     papers: papersManifest,
     reports: reportsManifest,
-    note: 'students.json 和 cards.json 可重新导入；papers/ 与 reports/ 只有 PDF，只读查看，不包含可编辑源数据。',
+    note: 'students.json 和 cards.json 可按所选字段重新导入；未勾选的字段不会导出，匿名导出时学生姓名会替换为匿名编号。papers/ 与 reports/ 只有 PDF，只读查看，不包含可编辑源数据。',
   }
   const readme = [
     'cuoti-web 数据导出包',
     `导出时间：${exportedAt}`,
     '学生与错题：students.json、cards.json（含图片文件 images/），可导入到另一个账号的工作区，导入后是独立副本。',
     '组卷与报告：只包含 PDF，可查看或下载，不能在导入后重新编辑。',
-    '必导字段：' + JSON.stringify(REQUIRED_FIELDS, null, 2),
+    '导出字段：' + selectedFieldList.map(field => field.label).join('、'),
+    showStudentName ? '' : '学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。',
     '本包不包含账号密码、邮箱验证码、模型 API Key、审计日志或未选中的数据。',
-  ].join('\n')
+  ].filter(Boolean).join('\n')
   entries.unshift(
     { name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') },
     { name: 'README.txt', data: Buffer.from(readme, 'utf8') },
@@ -307,7 +466,8 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   entries.push(...imageEntries)
   const buffer = createZip(entries)
   await logDataAuditEvent('data_exported', options.sourceAccount || {}, {
-    exportId, counts: manifest.counts, studentNames: exportStudents.map(student => student.name),
+    exportId, counts: manifest.counts, anonymous: !showStudentName,
+    studentNames: showStudentName ? exportStudents.map(student => student.name) : [],
   })
   return { buffer, manifest }
 }
@@ -344,8 +504,7 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}) {
   for (const raw of exportStudents) {
     const originalName = String(raw?.name || '').trim()
     if (!originalName) continue
-    const grade = String(raw?.grade || '').trim()
-    if (!grade) throw new Error(`学生「${originalName}」缺少年级，无法导入`)
+    const grade = String(raw?.grade || '').trim() || '未填写'
     let name = originalName
     let suffix = 1
     while (usedNames.has(name)) {

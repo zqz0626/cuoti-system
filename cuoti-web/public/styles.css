@@ -4365,3 +4365,22 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 
 /* Account/data pages fill the content column instead of leaving a right-side gap on wide screens */
 .cuoti-account-page, .cuoti-super-page { max-width: none; }
+
+/* Export fuzzy search, card-type filter, and selectable fields */
+.cuoti-export-filterbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.cuoti-export-filterbar input { flex: 1 1 240px; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: inherit; font-size: 12px; outline: none; }
+.cuoti-export-filterbar input:focus { border-color: var(--cuoti-accent); }
+.cuoti-export-filterbar select { height: 34px; padding: 0 28px 0 10px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: inherit; font-size: 12px; }
+.cuoti-export-filter-count { margin-bottom: 10px; color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-export-field-groups { display: grid; gap: 9px; margin-top: 10px; }
+.cuoti-export-field-group { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cuoti-export-field-group > b { padding-top: 4px; color: var(--cuoti-muted); font-size: 12px; font-weight: 600; }
+.cuoti-export-field-options { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.cuoti-export-field-option { display: inline-flex; align-items: center; gap: 6px; color: var(--cuoti-text); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.cuoti-export-field-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--cuoti-accent); }
+.cuoti-export-field-option small { color: var(--cuoti-muted); font-size: 10px; }
+.cuoti-export-anon-note { margin-top: 10px; padding: 8px 10px; border: 1px dashed color-mix(in srgb, var(--cuoti-accent) 35%, var(--cuoti-border)); border-radius: 8px; background: color-mix(in srgb, var(--cuoti-accent) 6%, var(--cuoti-surface-2)); color: var(--cuoti-muted); font-size: 11px; line-height: 1.6; }
+.cuoti-export-filter-empty { margin-top: 8px; }
+@media (max-width: 640px) {
+  .cuoti-export-field-group { grid-template-columns: 1fr; gap: 4px; }
+}

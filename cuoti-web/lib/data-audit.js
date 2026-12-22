@@ -143,3 +143,122 @@ export async function getDataAudit(archiveId) {
     preview: { students, cards, papers, documents },
   }
 }
+
+async function ownerCountMap(db, collection, match = {}) {
+  const pipeline = []
+  if (match && Object.keys(match).length) pipeline.push({ $match: match })
+  pipeline.push({ $group: { _id: '$ownerId', count: { $sum: 1 } } })
+  const rows = await db.collection(collection).aggregate(pipeline).toArray()
+  return new Map(rows.map(row => [String(row._id || ''), Number(row.count) || 0]))
+}
+
+function auditAccountSummary(user, counts) {
+  return {
+    id: String(user.id || ''),
+    accountId: Number.isSafeInteger(user.accountId) ? user.accountId : null,
+    displayName: user.displayName || user.username || '未命名账号',
+    email: user.email || '',
+    status: user.status || 'active',
+    createdAt: user.createdAt || '',
+    lastLoginAt: user.lastLoginAt || '',
+    counts,
+  }
+}
+
+export async function listAccountAuditSummaries() {
+  const db = mongoDatabase()
+  if (!db) return []
+  const [users, students, cards, similarCards, papers, documents, reports, profiles, importedFiles, snapshots] = await Promise.all([
+    db.collection('users').find({}).toArray(),
+    ownerCountMap(db, 'students'),
+    ownerCountMap(db, 'cards'),
+    ownerCountMap(db, 'cards', { type: 'similar' }),
+    ownerCountMap(db, 'papers'),
+    ownerCountMap(db, 'documents'),
+    ownerCountMap(db, 'documents', { type: '学习报告' }),
+    ownerCountMap(db, 'documents', { type: '学生画像分析' }),
+    ownerCountMap(db, 'imported_files'),
+    ownerCountMap(db, 'snapshots'),
+  ])
+  return users
+    .sort((a, b) => (Number(a.accountId ?? Number.MAX_SAFE_INTEGER) - Number(b.accountId ?? Number.MAX_SAFE_INTEGER)) || String(a.displayName || '').localeCompare(String(b.displayName || ''), 'zh-CN'))
+    .map(user => {
+      const id = String(user.id || '')
+      const get = map => map.get(id) || 0
+      const allCards = get(cards)
+      const similar = get(similarCards)
+      return auditAccountSummary(user, {
+        students: get(students),
+        cards: allCards,
+        wrongCards: Math.max(0, allCards - similar),
+        similarCards: similar,
+        papers: get(papers),
+        reports: get(reports),
+        profiles: get(profiles),
+        documents: get(documents),
+        importedFiles: get(importedFiles),
+        snapshots: get(snapshots),
+      })
+    })
+}
+
+export async function getAccountAudit(ownerId) {
+  const db = mongoDatabase()
+  if (!db) return null
+  const id = String(ownerId || '').trim()
+  if (!id) return null
+  const user = await db.collection('users').findOne({ id })
+  if (!user) return null
+  const [students, cards, papers, documents, importedFiles, snapshots] = await Promise.all([
+    db.collection('students').find({ ownerId: id }).sort({ name: 1 }).toArray(),
+    db.collection('cards').find({ ownerId: id }).sort({ date: -1, createdAt: -1 }).toArray(),
+    db.collection('papers').find({ ownerId: id }).sort({ createdAt: -1 }).toArray(),
+    db.collection('documents').find({ ownerId: id }).sort({ updatedAt: -1, createdAt: -1 }).toArray(),
+    db.collection('imported_files').find({ ownerId: id }, { projection: { data: 0 } }).sort({ createdAt: -1 }).toArray(),
+    db.collection('snapshots').countDocuments({ ownerId: id }),
+  ])
+  const preview = {
+    students: students.map(doc => ({
+      name: doc.name || '',
+      grade: doc.grade || '',
+      group: doc.group || doc.class_name || '',
+      createdAt: doc.created_at || doc.createdAt || '',
+    })).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')),
+    cards: cards.map(cardPreview).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))),
+    papers: papers.map(doc => ({
+      title: doc.title || '未命名组卷',
+      student: doc.student || '',
+      date: doc.date || '',
+      itemCount: Array.isArray(doc.items) ? doc.items.length : 0,
+    })),
+    documents: documents.map(doc => ({
+      title: doc.title || doc.type || '未命名文档',
+      type: doc.type || '',
+      student: doc.student || '',
+      createdAt: doc.createdAt || doc.created_at || '',
+    })),
+    importedFiles: importedFiles.map(file => ({
+      kind: file.kind || '',
+      name: file.name || '',
+      title: file.title || '',
+      student: file.student || '',
+      createdAt: file.createdAt || '',
+    })),
+  }
+  const similarCards = cards.filter(card => card.type === 'similar').length
+  return {
+    ...auditAccountSummary(user, {
+      students: students.length,
+      cards: cards.length,
+      wrongCards: Math.max(0, cards.length - similarCards),
+      similarCards,
+      papers: papers.length,
+      reports: documents.filter(doc => doc.type === '学习报告').length,
+      profiles: documents.filter(doc => doc.type === '学生画像分析').length,
+      documents: documents.length,
+      importedFiles: importedFiles.length,
+      snapshots,
+    }),
+    preview,
+  }
+}

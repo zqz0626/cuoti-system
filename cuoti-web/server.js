@@ -11,7 +11,7 @@ import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig, bindLegacyAiSettings } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
-import { listDataAudits, getDataAudit, listDataAuditLog } from './lib/data-audit.js'
+import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
 import { exportCatalog, buildExportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
@@ -575,7 +575,14 @@ const server = http.createServer(async (req, res) => {
         json(res, 200, { ok: true, data: detail })
         return
       }
-      json(res, 200, { ok: true, data: { archives: await listDataAudits(), events: await listDataAuditLog(80) } })
+      const ownerId = String(url.searchParams.get('ownerId') || '').trim()
+      if (ownerId) {
+        const detail = await getAccountAudit(ownerId)
+        if (!detail) { json(res, 404, { ok: false, error: '找不到这个账号的数据' }); return }
+        json(res, 200, { ok: true, data: detail })
+        return
+      }
+      json(res, 200, { ok: true, data: { accounts: await listAccountAuditSummaries(), archives: await listDataAudits(), events: await listDataAuditLog(80) } })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/data/export/catalog') {
