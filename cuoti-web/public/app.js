@@ -252,6 +252,8 @@ const state = {
   exportFields: null,
   exportQuery: '',
   exportCardType: 'all',
+  exportGradeFilter: 'all',
+  exportGroupFilter: 'all',
   exportBusy: false,
   exportImportBusy: false,
   exportMessage: null,
@@ -5772,6 +5774,21 @@ function selectedExportFields() {
   return all.filter(key => (state.exportFields || []).includes(key))
 }
 
+function exportFilterOptions(field) {
+  const catalog = state.exportCatalog || {}
+  const items = [...(catalog.students || []), ...(catalog.cards || []), ...(catalog.papers || []), ...(catalog.reports || [])]
+  const values = new Set()
+  let hasBlank = false
+  for (const item of items) {
+    const value = String(item[field] || '').trim()
+    if (value) values.add(value)
+    else hasBlank = true
+  }
+  const options = [...values].sort((a, b) => a.localeCompare(b, 'zh-CN')).map(value => ({ value, label: value }))
+  if (hasBlank) options.push({ value: '__none__', label: field === 'grade' ? '未填写年级' : '未分组' })
+  return options
+}
+
 function exportFieldsHtml() {
   const groups = state.exportCatalog?.fields || []
   if (!groups.length) return ''
@@ -5801,7 +5818,7 @@ function exportFieldsHtml() {
 function exportChoiceHtml(kind, id, label, meta = '', options = {}) {
   const checked = exportSelectionIds(kind).includes(id)
   const searchText = [label, meta, options.search || ''].join(' ').toLowerCase()
-  return `<label class="cuoti-export-choice" data-export-item-kind="${esc(kind)}" data-export-item-type="${esc(options.type || '')}" data-export-search-text="${esc(searchText)}"><input type="checkbox" data-export-choice="${esc(kind)}" value="${esc(id)}"${checked ? ' checked' : ''}><span><b>${esc(label)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</span></label>`
+  return `<label class="cuoti-export-choice" data-export-item-kind="${esc(kind)}" data-export-item-type="${esc(options.type || '')}" data-export-item-grade="${esc(options.grade || '')}" data-export-item-group="${esc(options.group || '')}" data-export-search-text="${esc(searchText)}"><input type="checkbox" data-export-choice="${esc(kind)}" value="${esc(id)}"${checked ? ' checked' : ''}><span><b>${esc(label)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</span></label>`
 }
 
 function exportAllSelected(kind) {
@@ -5819,6 +5836,10 @@ function dataExportPageHtml() {
   const totalSelected = ['students', 'cards', 'papers', 'reports'].reduce((sum, kind) => sum + exportSelectionIds(kind).length, 0)
   const fields = selectedExportFields()
   const fieldsReady = fields.length > 0
+  const gradeOptions = exportFilterOptions('grade')
+  const groupOptions = exportFilterOptions('group')
+  if (state.exportGradeFilter !== 'all' && !gradeOptions.some(option => option.value === state.exportGradeFilter)) state.exportGradeFilter = 'all'
+  if (state.exportGroupFilter !== 'all' && !groupOptions.some(option => option.value === state.exportGroupFilter)) state.exportGroupFilter = 'all'
   const message = state.exportMessage ? `<div class="cuoti-account-message" data-error="${state.exportMessage.error ? 'true' : 'false'}">${esc(state.exportMessage.text)}</div>` : ''
   const imported = catalog.importedFiles || []
   const targets = state.transferTargets || []
@@ -5838,24 +5859,32 @@ function dataExportPageHtml() {
           <option value="wrong"${state.exportCardType === 'wrong' ? ' selected' : ''}>错题</option>
           <option value="similar"${state.exportCardType === 'similar' ? ' selected' : ''}>同类型题</option>
         </select>
+        <select data-export-grade-filter aria-label="筛选年级">
+          <option value="all"${state.exportGradeFilter === 'all' ? ' selected' : ''}>全部年级</option>
+          ${gradeOptions.map(option => `<option value="${esc(option.value)}"${state.exportGradeFilter === option.value ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
+        </select>
+        <select data-export-group-filter aria-label="筛选分组">
+          <option value="all"${state.exportGroupFilter === 'all' ? ' selected' : ''}>全部分组</option>
+          ${groupOptions.map(option => `<option value="${esc(option.value)}"${state.exportGroupFilter === option.value ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}
+        </select>
         <button class="cuoti-btn" type="button" data-export-filter-clear>清空筛选</button>
       </div>
       <div class="cuoti-export-filter-count" data-export-filter-count></div>
       <div class="cuoti-export-section">
         <div class="cuoti-export-section-head"><h3>学生</h3><button class="cuoti-export-all" type="button" data-export-select-all="students">${selectAll('students')}</button></div>
-        ${catalog.students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${catalog.students.map(student => exportChoiceHtml('students', student.id, `${student.name}`, [student.grade, student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '), { search: [student.name, student.grade, student.group].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="students" style="display:none">没有匹配的学生。</div>` : '<div class="cuoti-account-note">当前工作区还没有学生。</div>'}
+        ${catalog.students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${catalog.students.map(student => exportChoiceHtml('students', student.id, `${student.name}`, [student.grade, student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '), { grade: student.grade, group: student.group, search: [student.name, student.grade, student.group].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="students" style="display:none">没有匹配的学生。</div>` : '<div class="cuoti-account-note">当前工作区还没有学生。</div>'}
       </div>
       <div class="cuoti-export-section">
         <div class="cuoti-export-section-head"><h3>错题</h3><button class="cuoti-export-all" type="button" data-export-select-all="cards">${selectAll('cards')}</button></div>
-        ${catalog.cards.length ? `<div class="cuoti-export-choice-list cuoti-export-card-list">${catalog.cards.map(card => exportChoiceHtml('cards', card.id, `${card.student || '未填写学生'} · ${card.date || '无日期'} · ${card.type === 'similar' ? '同类型题' : '错题'}`, [card.topic, card.point, card.cause, card.preview].filter(Boolean).join(' · '), { type: card.type === 'similar' ? 'similar' : 'wrong', search: [card.student, card.date, card.type, card.topic, card.point, card.cause, card.difficulty, card.status, card.preview].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="cards" style="display:none">没有匹配的错题。</div>` : '<div class="cuoti-account-note">当前工作区还没有错题。</div>'}
+        ${catalog.cards.length ? `<div class="cuoti-export-choice-list cuoti-export-card-list">${catalog.cards.map(card => exportChoiceHtml('cards', card.id, `${card.student || '未填写学生'} · ${card.date || '无日期'} · ${card.type === 'similar' ? '同类型题' : '错题'}`, [card.topic, card.point, card.cause, card.preview].filter(Boolean).join(' · '), { type: card.type === 'similar' ? 'similar' : 'wrong', grade: card.grade, group: card.group, search: [card.student, card.date, card.type, card.topic, card.point, card.cause, card.difficulty, card.status, card.preview, card.grade, card.group].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="cards" style="display:none">没有匹配的错题。</div>` : '<div class="cuoti-account-note">当前工作区还没有错题。</div>'}
       </div>
       <div class="cuoti-export-section">
         <div class="cuoti-export-section-head"><h3>组卷 <span class="cuoti-export-tag">仅 PDF</span></h3><button class="cuoti-export-all" type="button" data-export-select-all="papers">${selectAll('papers')}</button></div>
-        ${catalog.papers.length ? `<div class="cuoti-export-choice-list">${catalog.papers.map(paper => exportChoiceHtml('papers', paper.id, paper.title, [paper.student, paper.date, `${paper.itemCount} 题`].filter(Boolean).join(' · '), { search: [paper.title, paper.student, paper.date].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="papers" style="display:none">没有匹配的组卷。</div>` : '<div class="cuoti-account-note">当前工作区还没有组卷。</div>'}
+        ${catalog.papers.length ? `<div class="cuoti-export-choice-list">${catalog.papers.map(paper => exportChoiceHtml('papers', paper.id, paper.title, [paper.student, paper.date, `${paper.itemCount} 题`].filter(Boolean).join(' · '), { grade: paper.grade, group: paper.group, search: [paper.title, paper.student, paper.date, paper.grade, paper.group].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="papers" style="display:none">没有匹配的组卷。</div>` : '<div class="cuoti-account-note">当前工作区还没有组卷。</div>'}
       </div>
       <div class="cuoti-export-section">
         <div class="cuoti-export-section-head"><h3>报告 <span class="cuoti-export-tag">仅 PDF</span></h3><button class="cuoti-export-all" type="button" data-export-select-all="reports">${selectAll('reports')}</button></div>
-        ${catalog.reports.length ? `<div class="cuoti-export-choice-list">${catalog.reports.map(report => exportChoiceHtml('reports', report.id, report.title, [report.student, report.period?.start && `${report.period.start} 至 ${report.period.end || ''}`].filter(Boolean).join(' · '), { search: [report.title, report.student, report.period?.start, report.period?.end].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="reports" style="display:none">没有匹配的报告。</div>` : '<div class="cuoti-account-note">当前工作区还没有学习报告。</div>'}
+        ${catalog.reports.length ? `<div class="cuoti-export-choice-list">${catalog.reports.map(report => exportChoiceHtml('reports', report.id, report.title, [report.student, report.period?.start && `${report.period.start} 至 ${report.period.end || ''}`].filter(Boolean).join(' · '), { grade: report.grade, group: report.group, search: [report.title, report.student, report.period?.start, report.period?.end, report.grade, report.group].join(' ') })).join('')}</div><div class="cuoti-account-note cuoti-export-filter-empty" data-export-filter-empty="reports" style="display:none">没有匹配的报告。</div>` : '<div class="cuoti-account-note">当前工作区还没有学习报告。</div>'}
       </div>
     </section>
     <section class="cuoti-account-card cuoti-export-share-card">
@@ -5979,15 +6008,21 @@ function applyExportCatalogFilter() {
   const query = String(state.exportQuery || '').trim().toLowerCase()
   const tokens = query.split(/\s+/).filter(Boolean)
   const cardType = state.exportCardType || 'all'
+  const gradeFilter = state.exportGradeFilter || 'all'
+  const groupFilter = state.exportGroupFilter || 'all'
   const total = {}
   const visible = {}
   document.querySelectorAll('[data-export-item-kind]').forEach(element => {
     const kind = element.dataset.exportItemKind || ''
     total[kind] = (total[kind] || 0) + 1
     const text = element.dataset.exportSearchText || ''
+    const grade = element.dataset.exportItemGrade || ''
+    const group = element.dataset.exportItemGroup || ''
     const matchesQuery = !tokens.length || tokens.every(token => text.includes(token))
     const matchesType = kind !== 'cards' || cardType === 'all' || element.dataset.exportItemType === cardType
-    const show = matchesQuery && matchesType
+    const matchesGrade = gradeFilter === 'all' || (gradeFilter === '__none__' ? !grade : grade === gradeFilter)
+    const matchesGroup = groupFilter === 'all' || (groupFilter === '__none__' ? !group : group === groupFilter)
+    const show = matchesQuery && matchesType && matchesGrade && matchesGroup
     if (show) visible[kind] = (visible[kind] || 0) + 1
     element.style.display = show ? '' : 'none'
   })
@@ -8048,6 +8083,16 @@ content.addEventListener('change', event => {
     applyExportCatalogFilter()
     return
   }
+  if (event.target.matches('[data-export-grade-filter]')) {
+    state.exportGradeFilter = event.target.value || 'all'
+    applyExportCatalogFilter()
+    return
+  }
+  if (event.target.matches('[data-export-group-filter]')) {
+    state.exportGroupFilter = event.target.value || 'all'
+    applyExportCatalogFilter()
+    return
+  }
   if (event.target.matches('[data-transfer-target]')) {
     state.transferTargetId = event.target.value
     updateExportSelectionUi()
@@ -8236,7 +8281,7 @@ content.addEventListener('click', event => {
   const exportFieldsAll = event.target.closest('[data-export-fields-all]')
   if (exportFieldsAll) { toggleAllExportFields(); return }
   const exportFilterClear = event.target.closest('[data-export-filter-clear]')
-  if (exportFilterClear) { state.exportQuery = ''; state.exportCardType = 'all'; render(); return }
+  if (exportFilterClear) { state.exportQuery = ''; state.exportCardType = 'all'; state.exportGradeFilter = 'all'; state.exportGroupFilter = 'all'; render(); return }
   const exportClear = event.target.closest('[data-export-clear]')
   if (exportClear) {
     state.exportStudents = []

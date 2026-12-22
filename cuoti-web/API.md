@@ -188,10 +188,10 @@ GET /api/data/export/catalog
 POST /api/data/export
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","student.grade","student.group","card.content","card.topic","card.point","card.cause","card.difficulty","card.date","card.tags","card.source","card.status","card.images"]}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","student.grade","student.group","card.question","card.myAnswer","card.correctAnswer","card.analysis","card.topic","card.point","card.cause","card.difficulty","card.date","card.tags","card.source","card.status","card.images"]}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。`fields` 省略时默认导出全部字段，传空数组会返回 400；未勾选的字段会从 `students.json`、`cards.json` 和相关 PDF 中移除。关闭 `student.name` 时，学生姓名会替换为“匿名学生1、匿名学生2…”（包括卡片关联学生、正文中的姓名和 PDF），`manifest.json` 中的 `selectedFields` 记录本次导出字段，`anonymous` 标记是否匿名。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。`fields` 省略时默认导出全部字段，传空数组会返回 400；未勾选的字段会从 `students.json`、`cards.json` 和相关 PDF 中移除，历史字段 `card.content` 仍兼容为同时选择题目、学生答案、正确答案和解析。关闭 `student.name` 时，学生姓名会替换为“匿名学生1、匿名学生2…”（包括卡片关联学生、正文中的姓名和 PDF），`manifest.json` 中的 `selectedFields` 记录本次导出字段，`anonymous` 标记是否匿名。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
 
 ```http
 POST /api/data/import
@@ -206,7 +206,7 @@ content-type: application/zip
 POST /api/data/transfer
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","card.content"],"targetUserId":"接收账号内部id"}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","card.question","card.correctAnswer"],"targetUserId":"接收账号内部id"}
 ```
 
 仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与导出包使用同一套字段和匿名规则。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。

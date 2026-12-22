@@ -17,7 +17,10 @@ export const EXPORT_FIELD_GROUPS = [
     id: 'card',
     label: '题库',
     fields: [
-      { key: 'card.content', label: '题目、答案与解析' },
+      { key: 'card.question', label: '题目' },
+      { key: 'card.myAnswer', label: '学生答案' },
+      { key: 'card.correctAnswer', label: '正确答案' },
+      { key: 'card.analysis', label: '解析 / 过程' },
       { key: 'card.topic', label: '专题' },
       { key: 'card.point', label: '知识点' },
       { key: 'card.cause', label: '错因' },
@@ -36,7 +39,9 @@ const EXPORT_FIELD_KEYS = new Set(EXPORT_FIELD_LIST.map(field => field.key))
 
 function selectedExportFields(value) {
   if (!Array.isArray(value)) return new Set(EXPORT_FIELD_KEYS)
-  return new Set(value.map(key => String(key || '').trim()).filter(key => EXPORT_FIELD_KEYS.has(key)))
+  const keys = value.map(key => String(key || '').trim())
+  if (keys.includes('card.content')) keys.push('card.question', 'card.myAnswer', 'card.correctAnswer', 'card.analysis')
+  return new Set(keys.filter(key => EXPORT_FIELD_KEYS.has(key)))
 }
 
 function replaceNamesDeep(value, aliases) {
@@ -54,20 +59,83 @@ function replaceNamesDeep(value, aliases) {
   return value
 }
 
-function removeCardBodySection(body, heading) {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return body.replace(new RegExp(`(?:^|\\n)##\\s+${escaped}[^\\n]*\\n[\\s\\S]*?(?=\\n##\\s|$)`), '')
+function splitCardBody(body) {
+  const text = String(body || '')
+  const first = text.search(/^##\s+/m)
+  if (first < 0) return { prefix: text.trim(), sections: [] }
+  const prefix = text.slice(0, first).trim()
+  const rest = text.slice(first)
+  const sections = []
+  const re = /^##\s+([^\n]+)\n?/gm
+  let match
+  let last = null
+  while ((match = re.exec(rest))) {
+    if (last) sections.push({ heading: last.heading, content: rest.slice(last.start, match.index).trim() })
+    last = { heading: match[1].trim(), start: re.lastIndex }
+  }
+  if (last) sections.push({ heading: last.heading, content: rest.slice(last.start).trim() })
+  return { prefix, sections }
 }
 
-function filterCardBody(body, fields, type) {
-  if (typeof body !== 'string' || !body) return body
-  let next = body
-  if (!fields.has('card.cause')) next = removeCardBodySection(next, '错因')
-  if (!fields.has('card.source')) next = removeCardBodySection(next, '来源')
-  if (!fields.has('card.point') || !fields.has('card.topic')) {
-    next = next.replace(/^- 识别信号：.*(?:\n|$)/m, '')
+function filterWrongCardBody(body, fields) {
+  const text = String(body || '')
+  if (!text) return ''
+  const contentKeys = ['card.question', 'card.myAnswer', 'card.correctAnswer', 'card.analysis']
+  if (!contentKeys.some(key => fields.has(key))) return ''
+  const { prefix, sections } = splitCardBody(text)
+  const parts = []
+  if (prefix) parts.push(prefix)
+  for (const section of sections) {
+    const heading = section.heading
+    let content = section.content
+    if (heading === '原题') {
+      const marker = content.search(/\*\*我的答案：\*\*|\*\*正确答案：\*\*/)
+      const questionPart = (marker >= 0 ? content.slice(0, marker) : content).trim()
+      const myAnswer = (content.match(/\*\*我的答案：\*\*\s*([\s\S]*?)(?=\n\s*\n|\n\*\*正确答案：\*\*|$)/) || [])[1] || ''
+      const correctAnswer = (content.match(/\*\*正确答案：\*\*\s*([\s\S]*?)$/) || [])[1] || ''
+      const chunks = []
+      if (fields.has('card.question')) chunks.push(questionPart)
+      if (fields.has('card.myAnswer')) chunks.push(`**我的答案：** ${myAnswer.trim()}`)
+      if (fields.has('card.correctAnswer')) chunks.push(`**正确答案：** ${correctAnswer.trim()}`)
+      if (chunks.length) parts.push(`## ${heading}\n\n${chunks.filter(Boolean).join('\n\n')}`)
+      continue
+    }
+    if (heading === '解题过程') {
+      if (!fields.has('card.analysis')) continue
+      if (!fields.has('card.correctAnswer')) content = content.replace(/\*\*答案：\*\*[^\n]*\n?/g, '').trim()
+      if (content) parts.push(`## ${heading}\n\n${content}`)
+      continue
+    }
+    if (heading === '补充备注') {
+      if (!fields.has('card.analysis')) continue
+      if (content) parts.push(`## ${heading}\n\n${content}`)
+      continue
+    }
+    if (heading === '错因' && !fields.has('card.cause')) continue
+    if (heading === '来源' && !fields.has('card.source')) continue
+    if (heading === '总结' && (!fields.has('card.point') || !fields.has('card.topic'))) {
+      content = content.replace(/^- 识别信号：.*(?:\n|$)/gm, '').trim()
+    }
+    if (content) parts.push(`## ${heading}\n\n${content}`)
   }
-  return next
+  let result = parts.join('\n\n')
+  if (!fields.has('card.images')) result = result.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
+  return result.trim()
+}
+
+function buildSimilarCardBody(record, fields) {
+  const parts = []
+  if (fields.has('card.question')) parts.push(`## 原题\n\n${record.question || '（见题图）'}`)
+  if (fields.has('card.analysis')) {
+    if (record.analysis) parts.push(`## 解题过程\n\n${record.analysis}`)
+    if (record.similarity) parts.push(`## 相似点\n\n- ${record.similarity}`)
+    if (record.notes) parts.push(`## 补充备注\n\n${record.notes}`)
+  }
+  if (fields.has('card.correctAnswer') && record.answer) parts.push(`## 答案\n\n${record.answer}`)
+  if (fields.has('card.source') && record.source) parts.push(`## 来源\n\n${record.source}`)
+  let result = parts.join('\n\n')
+  if (!fields.has('card.images')) result = result.replace(/!\[[^\]]*\]\([^)]*\)\n?/g, '')
+  return result
 }
 
 function escapeHtml(value) {
@@ -183,6 +251,9 @@ export async function exportCatalog(ownerId) {
     db.collection('documents').find({ ownerId, type: '学习报告' }).sort({ updatedAt: -1 }).toArray(),
     db.collection('imported_files').find({ ownerId }, { projection: { data: 0 } }).sort({ createdAt: -1 }).toArray(),
   ])
+  const studentByName = new Map(students.map(student => [student.name, student]))
+  const gradeOf = (name, fallback = '') => String(fallback || studentByName.get(name)?.grade || '')
+  const groupOf = name => String(studentByName.get(name)?.group || '')
   return {
     fields: EXPORT_FIELD_GROUPS,
     students: students.map(student => ({
@@ -191,16 +262,19 @@ export async function exportCatalog(ownerId) {
     })),
     cards: cards.map(card => ({
       id: String(card._id), student: card.student || '', date: card.date || '', type: card.type === 'similar' ? 'similar' : 'wrong',
+      grade: gradeOf(card.student, card.grade || ''), group: groupOf(card.student),
       topic: card.topic || '', point: card.point || '', cause: card.cause || '', difficulty: card.difficulty || '', status: card.status || '',
       preview: String(card.question || card.body || '').replace(/[#>*_`\[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90),
       imageCount: Array.isArray(card.images) ? card.images.length : 0,
     })),
     papers: papers.map(paper => ({
       id: String(paper._id), title: paper.title || '未命名组卷', date: paper.date || '', student: paper.student || '',
+      grade: gradeOf(paper.student), group: groupOf(paper.student),
       itemCount: Array.isArray(paper.items) ? paper.items.length : 0,
     })),
     reports: reports.map(report => ({
       id: String(report._id), title: report.title || report.data?.title || '学习报告', student: report.student || '',
+      grade: gradeOf(report.student), group: groupOf(report.student),
       period: report.period || report.data?.period || {}, createdAt: report.createdAt || '',
     })),
     importedFiles: importedFiles.map(file => ({
@@ -343,17 +417,19 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       delete copy.status
       if (meta) delete meta.status
     }
-    if (!includeField('card.content')) {
+    copy.body = copy.type === 'similar' ? buildSimilarCardBody(copy, fields) : filterWrongCardBody(copy.body, fields)
+    if (!includeField('card.question')) {
       delete copy.question
-      delete copy.answer
+      delete copy.dedupeKey
+    }
+    if (!includeField('card.myAnswer')) delete copy.myAnswer
+    if (!includeField('card.correctAnswer')) delete copy.answer
+    if (!includeField('card.analysis')) {
       delete copy.analysis
       delete copy.similarity
       delete copy.notes
-      delete copy.body
-      delete copy.dedupeKey
-    } else if (typeof copy.body === 'string') {
-      copy.body = filterCardBody(copy.body, fields, copy.type)
     }
+    if (!copy.body) delete copy.body
     copy.meta = meta
     if (!showStudentName) {
       for (const key of ['student', 'grade', 'question', 'answer', 'analysis', 'similarity', 'topic', 'topicId', 'point', 'cause', 'source', 'date', 'status', 'difficulty', 'tags', 'body', 'notes', 'dedupeKey']) {
