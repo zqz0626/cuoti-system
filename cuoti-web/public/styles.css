@@ -4344,3 +4344,9 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 @media (max-width: 700px) {
   .cuoti-super-edit-grid { grid-template-columns: 1fr; }
 }
+
+/* Secondary sidebar items: text aligns with parent label, no extra bullet icon */
+.cuoti-side-link.cuoti-side-sublink { padding-left: 10px; gap: 0; line-height: 1; }
+.cuoti-side-link.cuoti-side-sublink::before { content: none; display: none; }
+.cuoti-side-link.cuoti-side-sublink > span { display: inline-flex; align-items: center; line-height: 1.2; }
+.cuoti-side-link > span, .cuoti-side-parent > span { line-height: 1.2; }
