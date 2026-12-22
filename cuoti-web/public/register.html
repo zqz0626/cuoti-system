@@ -128,15 +128,15 @@
         if (!body.ok || !body.data.registrationEnabled) {
           registrationEnabled = false
           note.textContent = body.data?.registrationMode === 'disabled'
-            ? '当前未开放注册，请联系管理员。'
-            : (!body.data?.emailConfigured ? '管理员尚未配置邮件发送服务，暂时无法注册。' : '当前无法注册，请联系管理员。')
+            ? '当前未开放注册，请联系超级管理员。'
+            : (!body.data?.emailConfigured ? '超级管理员尚未配置邮件发送服务，暂时无法注册。' : '当前无法注册，请联系超级管理员。')
           form.querySelectorAll('input, button').forEach(el => { el.disabled = true })
           renderEmailButton()
           return
         }
         note.textContent = body.data.registrationMode === 'open'
           ? '注册时需要验证邮箱，注册后可直接登录使用。'
-          : '注册时需要验证邮箱，提交后需要管理员批准才能登录。'
+          : '注册时需要验证邮箱，提交后需要超级管理员批准才能登录。'
       })
       .catch(() => { note.textContent = '正在读取注册设置…' })
 
@@ -201,7 +201,7 @@
         success.hidden = false
         document.getElementById('success-title').textContent = body.data?.pending ? '注册申请已提交' : '注册成功'
         const assignedId = body.data?.accountId ? `你的账号 ID 是 ${body.data.accountId}，登录时请使用这个 ID。` : ''
-        document.getElementById('success-message').textContent = `${assignedId}${body.data?.message || (body.data?.pending ? '等待管理员批准后即可登录。' : '现在可以登录使用。')}`
+        document.getElementById('success-message').textContent = `${assignedId}${body.data?.message || (body.data?.pending ? '等待超级管理员批准后即可登录。' : '现在可以登录使用。')}`
       } catch (err) {
         error.textContent = err.message || '注册失败'
         button.disabled = false

@@ -6,6 +6,7 @@ import { buildDashboard, readCardDetail } from './data.js'
 import { buildSimilarBody, normalizeSimilarItem, parseLegacySimilarCandidates, similarDedupeKey } from './similar.js'
 import { normalizeTags } from './tags.js'
 import { isNonQuestionMarkdown } from './cards.js'
+import { currentOwnerId } from './workspace.js'
 
 let client = null
 let db = null
@@ -30,6 +31,55 @@ const state = {
   cards: 0,
   uri: process.env.MONGODB_URI || local.uri || '',
   dbName: process.env.MONGODB_DB || local.db || '',
+}
+
+function scopedFilter(filter, ownerId) {
+  if (!filter || (typeof filter === 'object' && Object.keys(filter).length === 0)) return { ownerId }
+  if (filter && filter.ownerId !== undefined) return filter
+  return { $and: [filter, { ownerId }] }
+}
+
+function scopedUpdate(update, ownerId, options = {}) {
+  if (!options.upsert || Array.isArray(update)) return update
+  const next = { ...update }
+  next.$setOnInsert = { ...(next.$setOnInsert || {}), ownerId }
+  return next
+}
+
+function scopedDoc(doc, ownerId) {
+  return { ...(doc || {}), ownerId }
+}
+
+function workspaceCollection(name) {
+  if (!db) throw new Error('MongoDB 未连接')
+  const ownerId = currentOwnerId()
+  const col = db.collection(name)
+  if (!ownerId) return col
+  const scope = filter => scopedFilter(filter, ownerId)
+  const update = (value, options) => scopedUpdate(value, ownerId, options)
+  return {
+    find: (filter = {}, options = {}) => col.find(scope(filter), options),
+    findOne: (filter = {}, options = {}) => col.findOne(scope(filter), options),
+    countDocuments: (filter = {}, options = {}) => col.countDocuments(scope(filter), options),
+    insertOne: (doc, options = {}) => col.insertOne(scopedDoc(doc, ownerId), options),
+    insertMany: (docs, options = {}) => col.insertMany((docs || []).map(doc => scopedDoc(doc, ownerId)), options),
+    updateOne: (filter, value, options = {}) => col.updateOne(scope(filter), update(value, options), options),
+    updateMany: (filter, value, options = {}) => col.updateMany(scope(filter), update(value, options), options),
+    deleteOne: (filter, options = {}) => col.deleteOne(scope(filter), options),
+    deleteMany: (filter = {}, options = {}) => col.deleteMany(scope(filter), options),
+    replaceOne: (filter, doc, options = {}) => col.replaceOne(scope(filter), scopedDoc(doc, ownerId), { ...options, upsert: options.upsert === true }),
+    bulkWrite: (ops = [], options = {}) => col.bulkWrite((ops || []).map(op => {
+      if (op.insertOne) return { ...op, insertOne: { ...op.insertOne, document: scopedDoc(op.insertOne.document, ownerId) } }
+      if (op.updateOne) return { ...op, updateOne: { ...op.updateOne, filter: scope(op.updateOne.filter || {}), update: update(op.updateOne.update || {}, { upsert: op.updateOne.upsert }) } }
+      if (op.updateMany) return { ...op, updateMany: { ...op.updateMany, filter: scope(op.updateMany.filter || {}), update: update(op.updateMany.update || {}, { upsert: op.updateMany.upsert }) } }
+      if (op.replaceOne) return { ...op, replaceOne: { ...op.replaceOne, filter: scope(op.replaceOne.filter || {}), replacement: scopedDoc(op.replaceOne.replacement, ownerId) } }
+      if (op.deleteOne) return { ...op, deleteOne: { ...op.deleteOne, filter: scope(op.deleteOne.filter || {}) } }
+      if (op.deleteMany) return { ...op, deleteMany: { ...op.deleteMany, filter: scope(op.deleteMany.filter || {}) } }
+      return op
+    }), options),
+    createIndex: (...args) => col.createIndex(...args),
+    estimatedDocumentCount: (...args) => col.estimatedDocumentCount(...args),
+  }
 }
 
 export function mongoEnabled() {
@@ -59,9 +109,28 @@ export async function initMongo() {
     await client.connect()
     db = client.db(state.dbName || undefined)
     await db.command({ ping: 1 })
-    await db.collection('cards').createIndex({ relPath: 1 }, { unique: true, sparse: true })
+    const rawCards = db.collection('cards')
+    try {
+      const indexes = await rawCards.indexes()
+      if (indexes.some(index => index.name === 'relPath_1' && index.unique)) await rawCards.dropIndex('relPath_1')
+    } catch {}
+    await rawCards.createIndex(
+      { ownerId: 1, relPath: 1 },
+      { unique: true, partialFilterExpression: { ownerId: { $type: 'string' }, relPath: { $type: 'string' } } },
+    )
+    await db.collection('students').createIndex(
+      { ownerId: 1, name: 1 },
+      { unique: true, partialFilterExpression: { ownerId: { $type: 'string' }, name: { $type: 'string' } } },
+    )
+    for (const name of ['papers', 'documents', 'snapshots', 'imported_files']) {
+      await db.collection(name).createIndex({ ownerId: 1 })
+    }
+    await db.collection('data_audit_records').createIndex({ archiveId: 1, collection: 1 })
+    await db.collection('data_audits').createIndex({ createdAt: -1 })
+    await db.collection('data_audit_log').createIndex({ at: -1 })
+    await db.collection('data_imports').createIndex({ ownerId: 1, exportId: 1 }, { unique: true })
     state.ready = true
-    state.cards = await db.collection('cards').estimatedDocumentCount()
+    state.cards = await workspaceCollection('cards').estimatedDocumentCount()
     if (state.cards === 0 && process.env.CUOTI_MONGO_AUTOSYNC !== '0') {
       try {
         await syncFromFiles()
@@ -135,25 +204,30 @@ export async function syncFromFiles() {
   }
   const ids = cards.map(card => card._id)
   if (ids.length) {
-    await db.collection('cards').deleteMany({ _id: { $nin: ids }, type: { $ne: 'similar' } })
-    await db.collection('cards').bulkWrite(cards.map(card => ({
+    await workspaceCollection('cards').deleteMany({ _id: { $nin: ids }, type: { $ne: 'similar' } })
+    await workspaceCollection('cards').bulkWrite(cards.map(card => ({
       replaceOne: { filter: { _id: card._id }, replacement: card, upsert: true },
     })), { ordered: false })
   } else {
-    await db.collection('cards').deleteMany({ type: { $ne: 'similar' } })
+    await workspaceCollection('cards').deleteMany({ type: { $ne: 'similar' } })
   }
-  await db.collection('students').deleteMany({})
+  await workspaceCollection('students').deleteMany({})
+  const syncOwner = currentOwnerId()
   if (dashboard.students?.length) {
-    await db.collection('students').insertMany(dashboard.students.map(student => ({ _id: student.name, ...student })))
+    await workspaceCollection('students').insertMany(dashboard.students.map(student => ({
+      _id: syncOwner ? `${syncOwner}:${student.name}` : student.name,
+      ...student,
+    })))
   }
-  await db.collection('snapshots').replaceOne(
-    { _id: 'dashboard' },
-    { _id: 'dashboard', data: dashboard, updatedAt: new Date() },
+  const snapId = syncOwner ? `dashboard:${syncOwner}` : 'dashboard'
+  await workspaceCollection('snapshots').replaceOne(
+    { _id: snapId },
+    { _id: snapId, data: dashboard, updatedAt: new Date() },
     { upsert: true },
   )
   await migrateEmbeddedSimilars()
   await normalizeLegacyCardStatuses()
-  state.cards = await db.collection('cards').estimatedDocumentCount()
+  state.cards = await workspaceCollection('cards').estimatedDocumentCount()
   state.lastSync = new Date().toISOString()
   return { cards: state.cards, students: dashboard.students?.length || 0 }
 }
@@ -187,7 +261,7 @@ function isNonQuestionCardDoc(card) {
  */
 async function quarantineNonQuestionCards() {
   if (!state.ready) return 0
-  const docs = await db.collection('cards').find({}).toArray()
+  const docs = await workspaceCollection('cards').find({}).toArray()
   let moved = 0
   for (const card of docs) {
     if (isSimilarCard(card) || !isNonQuestionCardDoc(card)) continue
@@ -197,7 +271,7 @@ async function quarantineNonQuestionCards() {
     const title = heading.replace(/^#\s+/, '').trim() || relPath.split('/').pop() || relPath
     const isPaper = /(^|\/)重组卷_/i.test(relPath)
     const docId = `source:${relPath}`
-    await db.collection('documents').updateOne(
+    await workspaceCollection('documents').updateOne(
       { _id: docId },
       {
         $setOnInsert: {
@@ -215,10 +289,10 @@ async function quarantineNonQuestionCards() {
       },
       { upsert: true },
     )
-    await db.collection('cards').deleteOne({ _id: card._id, type: { $ne: 'similar' } })
+    await workspaceCollection('cards').deleteOne({ _id: card._id, type: { $ne: 'similar' } })
     moved += 1
   }
-  if (moved) state.cards = await db.collection('cards').estimatedDocumentCount()
+  if (moved) state.cards = await workspaceCollection('cards').estimatedDocumentCount()
   return moved
 }
 
@@ -338,8 +412,8 @@ function startOfWeek() {
 
 export async function buildMongoDashboard() {
   if (!state.ready) return null
-  const students = await db.collection('students').find({}).toArray()
-  const cardDocs = await db.collection('cards').find({}).toArray()
+  const students = await workspaceCollection('students').find({}).toArray()
+  const cardDocs = await workspaceCollection('cards').find({}).toArray()
   const wrongDocs = cardDocs.filter(card => !isSimilarCard(card) && !isNonQuestionCardDoc(card))
   const similarDocs = cardDocs.filter(isSimilarCard)
   const wrongMap = new Map(wrongDocs.map(card => [String(card._id), card]))
@@ -447,8 +521,9 @@ export async function mongoAddStudent(input) {
   const name = String(input.name || '').trim()
   const grade = String(input.grade || '').trim()
   if (!name || !grade) throw new Error('缺少学生姓名或年级')
-  if (await db.collection('students').findOne({ name })) throw new Error(`学生「${name}」已经存在`)
+  if (await workspaceCollection('students').findOne({ name })) throw new Error(`学生「${name}」已经存在`)
   const student = {
+    ...(currentOwnerId() ? { _id: `${currentOwnerId()}:${name}` } : {}),
     name,
     grade,
     class_name: String(input.className || '').trim(),
@@ -462,7 +537,7 @@ export async function mongoAddStudent(input) {
       fs.mkdirSync(dir, { recursive: true })
     } catch {}
   }
-  const result = await db.collection('students').insertOne(student)
+  const result = await workspaceCollection('students').insertOne(student)
   return { ...student, _id: undefined, id: String(result.insertedId) }
 }
 
@@ -471,9 +546,9 @@ export async function mongoUpdateStudent(input) {
   const name = String(input.name || '').trim()
   const grade = String(input.grade || '').trim()
   if (!name || !grade) throw new Error('缺少学生姓名或新年级')
-  const student = await db.collection('students').findOne({ name })
+  const student = await workspaceCollection('students').findOne({ name })
   if (!student) throw new Error('找不到这个学生')
-  await db.collection('students').updateOne(
+  await workspaceCollection('students').updateOne(
     { _id: student._id },
     { $set: { grade, updatedAt: new Date() } },
   )
@@ -487,7 +562,7 @@ export async function mongoSaveCard(payload) {
   const image = typeof payload.image === 'string' && /^data:image\//i.test(payload.image) ? payload.image : ''
   const answerImage = typeof payload.answerImage === 'string' && /^data:image\//i.test(payload.answerImage) ? payload.answerImage : ''
   if (!student || (!question && !image)) throw new Error('缺少学生，以及原题或题图')
-  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在，先新增学生`)
+  if (!await workspaceCollection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在，先新增学生`)
   const id = `mongo_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   const date = new Date().toLocaleDateString('sv-SE')
   const topic = String(payload.topic || payload.customTopic || '未分类').trim() || '未分类'
@@ -547,7 +622,7 @@ export async function mongoSaveCard(payload) {
     notes,
     createdAt: new Date(),
   }
-  await db.collection('cards').insertOne(card)
+  await workspaceCollection('cards').insertOne(card)
   state.cards += 1
   return { path: id, image: '', date }
 }
@@ -556,7 +631,7 @@ export async function mongoUpdateCard(payload) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const path = String(payload.path || '').trim()
   if (!path) throw new Error('缺少题卡 path')
-  const card = await db.collection('cards').findOne({ _id: path })
+  const card = await workspaceCollection('cards').findOne({ _id: path })
   if (!card) throw new Error('找不到这张题卡')
   const fields = {}
   for (const key of ['topic', 'point', 'cause', 'difficulty', 'status']) {
@@ -595,7 +670,7 @@ export async function mongoUpdateCard(payload) {
       : String(payload.relatedWrongIds || '').split(',')
     const ids = [...new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean))]
     const valid = ids.length
-      ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: ids } }), { projection: { _id: 1 } }).toArray()
+      ? await workspaceCollection('cards').find(wrongCardFilter({ _id: { $in: ids } }), { projection: { _id: 1 } }).toArray()
       : []
     fields.relatedWrongIds = valid.map(card => String(card._id))
   }
@@ -606,7 +681,7 @@ export async function mongoUpdateCard(payload) {
     if (['topic', 'point', 'cause', 'difficulty', 'status', 'tags'].includes(key)) metaPatch[key === 'status' ? 'status' : key] = value
   }
   if (payload.body !== undefined || similarCoreChanged) metaPatch.updated_at = new Date().toISOString()
-  await db.collection('cards').updateOne({ _id: path }, {
+  await workspaceCollection('cards').updateOne({ _id: path }, {
     $set: {
       ...fields,
       ...(Object.keys(metaPatch).length ? { meta: { ...(card.meta || {}), ...metaPatch } } : {}),
@@ -616,11 +691,11 @@ export async function mongoUpdateCard(payload) {
 }
 
 async function incrementReviewCounts(filter) {
-  await db.collection('cards').updateMany(filter, { $inc: { reviewCount: 1 } })
-  const rows = await db.collection('cards').find(filter, { _id: 1, reviewCount: 1 }).toArray()
+  await workspaceCollection('cards').updateMany(filter, { $inc: { reviewCount: 1 } })
+  const rows = await workspaceCollection('cards').find(filter, { _id: 1, reviewCount: 1 }).toArray()
   if (!rows.length) return
   const now = new Date()
-  await db.collection('cards').bulkWrite(rows.map(card => ({
+  await workspaceCollection('cards').bulkWrite(rows.map(card => ({
     updateOne: {
       filter: { _id: card._id },
       update: { $set: { 'meta.review_count': String(Math.max(0, Number(card.reviewCount || 0))), updatedAt: now } },
@@ -637,10 +712,10 @@ export async function mongoAdjustReviewCount(path, delta) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const key = String(path || '').trim()
   if (!key) throw new Error('缺少题卡 path')
-  const card = await db.collection('cards').findOne({ $or: [{ _id: key }, { relPath: key }] })
+  const card = await workspaceCollection('cards').findOne({ $or: [{ _id: key }, { relPath: key }] })
   if (!card) throw new Error('找不到这张题卡')
   const next = Math.max(0, Math.max(0, Number(card.reviewCount || 0)) + delta)
-  await db.collection('cards').updateOne({ _id: card._id }, {
+  await workspaceCollection('cards').updateOne({ _id: card._id }, {
     $set: {
       reviewCount: next,
       'meta.review_count': String(next),
@@ -685,8 +760,8 @@ function summarizeCards(cards) {
 
 export async function mongoStudentReport(student, options = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
-  const studentDoc = await db.collection('students').findOne({ name: student })
-  const rows = await db.collection('cards').find(wrongCardFilter({ student })).sort({ date: -1 }).toArray()
+  const studentDoc = await workspaceCollection('students').findOne({ name: student })
+  const rows = await workspaceCollection('cards').find(wrongCardFilter({ student })).sort({ date: -1 }).toArray()
   const { start, end } = weekRange(options.week)
   const summary = cardDoc => ({
     relPath: cardDoc.relPath || cardDoc._id,
@@ -743,19 +818,19 @@ export async function mongoDocuments(options = {}) {
   const query = {}
   if (options.student) query.student = options.student
   if (options.type) query.type = options.type
-  return db.collection('documents').find(query, options.content ? {} : { content: 0 }).sort({ updatedAt: -1 }).toArray()
+  return workspaceCollection('documents').find(query, options.content ? {} : { content: 0 }).sort({ updatedAt: -1 }).toArray()
 }
 
 export async function mongoListReports() {
   if (!state.ready) return []
-  return db.collection('documents').find({ type: '学习报告' }).sort({ updatedAt: -1 }).toArray()
+  return workspaceCollection('documents').find({ type: '学习报告' }).sort({ updatedAt: -1 }).toArray()
 }
 
 export async function mongoDeleteReport(id) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const reportId = String(id || '').trim()
   if (!reportId) throw new Error('缺少报告编号')
-  const result = await db.collection('documents').deleteOne({ _id: reportId, type: '学习报告' })
+  const result = await workspaceCollection('documents').deleteOne({ _id: reportId, type: '学习报告' })
   if (!result.deletedCount) throw new Error('找不到这份报告')
   return { id: reportId }
 }
@@ -764,14 +839,14 @@ export async function mongoSaveReport(payload = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const student = String(payload.student || '').trim()
   if (!student) throw new Error('缺少报告所属学生')
-  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
+  if (!await workspaceCollection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
   if (!payload.result || typeof payload.result !== 'object' || Array.isArray(payload.result)) throw new Error('缺少报告内容')
   const now = new Date().toISOString()
   const requestedId = String(payload.id || '').trim()
   let id = requestedId || `report_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   let createdAt = now
   if (requestedId) {
-    const existing = await db.collection('documents').findOne({ _id: requestedId, type: '学习报告' })
+    const existing = await workspaceCollection('documents').findOne({ _id: requestedId, type: '学习报告' })
     if (!existing) throw new Error('找不到要更新的报告')
     createdAt = existing.createdAt || now
   }
@@ -795,7 +870,7 @@ export async function mongoSaveReport(payload = {}) {
     createdAt,
     updatedAt: now,
   }
-  await db.collection('documents').updateOne({ _id: id }, { $set: doc }, { upsert: true })
+  await workspaceCollection('documents').updateOne({ _id: id }, { $set: doc }, { upsert: true })
   return doc
 }
 
@@ -832,7 +907,7 @@ function previousProfileAnalysisTitle(student, confidence, createdAt) {
 
 async function backfillProfileAnalysisTitles() {
   if (!state.ready || !db) return 0
-  const docs = await db.collection('documents').find({ type: '学生画像分析' }).toArray()
+  const docs = await workspaceCollection('documents').find({ type: '学生画像分析' }).toArray()
   let updated = 0
   for (const doc of docs) {
     if (doc.titleCustomized) continue
@@ -845,7 +920,7 @@ async function backfillProfileAnalysisTitles() {
     const recognizableDefault = !oldTitle || oldTitle === oldDefault || oldTitle === 'AI 画像分析' || oldTitle === previousDefault
     if (!recognizableDefault) continue
     if (!title || title === oldTitle) continue
-    await db.collection('documents').updateOne(
+    await workspaceCollection('documents').updateOne(
       { _id: doc._id, type: '学生画像分析' },
       { $set: { title, titleCustomized: false } },
     )
@@ -858,14 +933,14 @@ export async function mongoListProfileAnalyses(student) {
   if (!state.ready) return []
   const name = String(student || '').trim()
   if (!name) throw new Error('缺少学生姓名')
-  return db.collection('documents').find({ type: '学生画像分析', student: name }).sort({ createdAt: -1 }).toArray()
+  return workspaceCollection('documents').find({ type: '学生画像分析', student: name }).sort({ createdAt: -1 }).toArray()
 }
 
 export async function mongoSaveProfileAnalysis(payload = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const student = String(payload.student || '').trim()
   if (!student) throw new Error('缺少画像所属学生')
-  if (!await db.collection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
+  if (!await workspaceCollection('students').findOne({ name: student })) throw new Error(`学生「${student}」不存在`)
   const result = payload.result
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('缺少画像分析内容')
   const now = new Date().toISOString()
@@ -894,7 +969,7 @@ export async function mongoSaveProfileAnalysis(payload = {}) {
     createdAt: now,
     updatedAt: now,
   }
-  await db.collection('documents').insertOne(doc)
+  await workspaceCollection('documents').insertOne(doc)
   return doc
 }
 
@@ -902,7 +977,7 @@ export async function mongoUpdateProfileAnalysis(payload = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const id = String(payload.id || '').trim()
   if (!id) throw new Error('缺少画像分析编号')
-  const existing = await db.collection('documents').findOne({ _id: id, type: '学生画像分析' })
+  const existing = await workspaceCollection('documents').findOne({ _id: id, type: '学生画像分析' })
   if (!existing) throw new Error('找不到这份画像分析')
   const hasResult = payload.result !== undefined
   const hasTitle = payload.title !== undefined
@@ -926,7 +1001,7 @@ export async function mongoUpdateProfileAnalysis(payload = {}) {
     update.title = title
     update.titleCustomized = true
   }
-  await db.collection('documents').updateOne({ _id: id, type: '学生画像分析' }, { $set: update })
+  await workspaceCollection('documents').updateOne({ _id: id, type: '学生画像分析' }, { $set: update })
   return { ...existing, ...update }
 }
 
@@ -934,7 +1009,7 @@ export async function mongoDeleteProfileAnalysis(id) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const analysisId = String(id || '').trim()
   if (!analysisId) throw new Error('缺少画像分析编号')
-  const result = await db.collection('documents').deleteOne({ _id: analysisId, type: '学生画像分析' })
+  const result = await workspaceCollection('documents').deleteOne({ _id: analysisId, type: '学生画像分析' })
   if (!result.deletedCount) throw new Error('找不到这份画像分析')
   return { id: analysisId }
 }
@@ -973,13 +1048,13 @@ export async function mongoSavePaper(payload) {
     results: [],
     items,
   }
-  await db.collection('papers').insertOne(doc)
+  await workspaceCollection('papers').insertOne(doc)
   return doc
 }
 
 export async function mongoListPapers() {
   if (!state.ready) return []
-  const rows = await db.collection('papers').find({}).sort({ createdAt: -1 }).toArray()
+  const rows = await workspaceCollection('papers').find({}).sort({ createdAt: -1 }).toArray()
   return rows.map(row => ({ ...row, path: row._id }))
 }
 
@@ -987,14 +1062,14 @@ export async function mongoDeletePaper(id) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   const paperId = String(id || '').trim()
   if (!paperId) throw new Error('缺少试卷编号')
-  const result = await db.collection('papers').deleteOne({ _id: paperId })
+  const result = await workspaceCollection('papers').deleteOne({ _id: paperId })
   if (!result.deletedCount) throw new Error('找不到这份试卷')
   return { id: paperId }
 }
 
 export async function mongoRecordPaperResults(paperId, results) {
   if (!state.ready) throw new Error('MongoDB 未连接')
-  const paper = await db.collection('papers').findOne({ _id: paperId })
+  const paper = await workspaceCollection('papers').findOne({ _id: paperId })
   if (!paper) throw new Error('找不到这份试卷记录')
   const byId = new Map((paper.items || []).map(item => [item.id, item]))
   const rows = (Array.isArray(results) ? results : []).map(result => {
@@ -1019,7 +1094,7 @@ export async function mongoRecordPaperResults(paperId, results) {
     })
   }
   const completedAt = new Date().toISOString()
-  await db.collection('papers').updateOne({ _id: paperId }, { $set: { completedAt, results: rows } })
+  await workspaceCollection('papers').updateOne({ _id: paperId }, { $set: { completedAt, results: rows } })
   return {
     path: paperId,
     completedAt,
@@ -1032,21 +1107,21 @@ export async function mongoGetCardDoc(path) {
   if (!state.ready) return null
   const id = String(path || '').trim()
   if (!id) return null
-  return db.collection('cards').findOne({ $or: [{ _id: id }, { relPath: id }] })
+  return workspaceCollection('cards').findOne({ $or: [{ _id: id }, { relPath: id }] })
 }
 
 export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}) {
   if (!state.ready) throw new Error('MongoDB 未连接')
   if (!Array.isArray(items) || !items.length) throw new Error('请先选择要写入题库的同类型题')
   const source = sourcePath
-    ? await db.collection('cards').findOne({ $or: [{ _id: sourcePath }, { relPath: sourcePath }] })
+    ? await workspaceCollection('cards').findOne({ $or: [{ _id: sourcePath }, { relPath: sourcePath }] })
     : null
   if (sourcePath && !source) throw new Error('找不到原错题')
   if (source && isSimilarCard(source)) throw new Error('只能从错题寻找同类型题')
   const studentName = String(options.student || '').trim()
   let studentDoc = null
   if (studentName) {
-    studentDoc = await db.collection('students').findOne({ name: studentName })
+    studentDoc = await workspaceCollection('students').findOne({ name: studentName })
     if (!studentDoc) throw new Error(`学生「${studentName}」不存在，先新增学生`)
   }
   const grade = studentDoc?.grade || String(options.grade || '').trim() || source?.grade || source?.meta?.grade || ''
@@ -1063,7 +1138,7 @@ export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}
   }
   if (source) allIds.add(String(source._id))
   const wrongDocs = allIds.size
-    ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: [...allIds] } })).toArray()
+    ? await workspaceCollection('cards').find(wrongCardFilter({ _id: { $in: [...allIds] } })).toArray()
     : []
   const wrongMap = new Map(wrongDocs.map(doc => [String(doc._id), doc]))
   const validIds = new Set(wrongMap.keys())
@@ -1077,12 +1152,12 @@ export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}
     record.relatedWrongIds = [...new Set(record.relatedWrongIds.map(String).filter(id => validIds.has(id)))]
     record.dedupeKey = similarDedupeKey(record)
 
-    const existing = await db.collection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
+    const existing = await workspaceCollection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
     if (existing) {
       const oldIds = Array.isArray(existing.relatedWrongIds) ? existing.relatedWrongIds.map(String) : []
       const nextIds = [...new Set([...oldIds, ...record.relatedWrongIds])]
       if (nextIds.length !== oldIds.length) {
-        await db.collection('cards').updateOne(
+        await workspaceCollection('cards').updateOne(
           { _id: existing._id },
           { $set: { relatedWrongIds: nextIds, updatedAt: new Date() } },
         )
@@ -1098,7 +1173,7 @@ export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}
       grade,
       ...(options.student !== undefined ? { student: studentName } : {}),
     })
-    await db.collection('cards').insertOne(doc)
+    await workspaceCollection('cards').insertOne(doc)
     state.cards += 1
     saved.push(doc)
     created += 1
@@ -1113,7 +1188,7 @@ export async function mongoSaveSimilarItems(items, sourcePath = '', options = {}
 
 export async function migrateEmbeddedSimilars() {
   if (!state.ready || !db) return { migrated: 0 }
-  const parents = await db.collection('cards').find({ 'similar.0': { $exists: true } }).toArray()
+  const parents = await workspaceCollection('cards').find({ 'similar.0': { $exists: true } }).toArray()
   let migrated = 0
   for (const parent of parents) {
     const parentId = String(parent._id)
@@ -1123,11 +1198,11 @@ export async function migrateEmbeddedSimilars() {
       for (const [index, candidate] of candidates.entries()) {
         const legacyKey = `${parentId}|${embedded.relPath || embedded.name || embeddedIndex}|${index}`
         const id = `similar_legacy_${crypto.createHash('sha1').update(legacyKey).digest('hex').slice(0, 20)}`
-        const existing = await db.collection('cards').findOne({ _id: id })
+        const existing = await workspaceCollection('cards').findOne({ _id: id })
         if (existing) {
           const oldIds = Array.isArray(existing.relatedWrongIds) ? existing.relatedWrongIds.map(String) : []
           if (!oldIds.includes(parentId)) {
-            await db.collection('cards').updateOne(
+            await workspaceCollection('cards').updateOne(
               { _id: id },
               { $set: { relatedWrongIds: [...new Set([...oldIds, parentId])], updatedAt: new Date() } },
             )
@@ -1150,11 +1225,11 @@ export async function migrateEmbeddedSimilars() {
         }, { sourceId: parentId, source: parent })
         if (!record) continue
         record.dedupeKey = similarDedupeKey(record)
-        const duplicate = await db.collection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
+        const duplicate = await workspaceCollection('cards').findOne({ type: 'similar', dedupeKey: record.dedupeKey })
         if (duplicate) {
           const oldIds = Array.isArray(duplicate.relatedWrongIds) ? duplicate.relatedWrongIds.map(String) : []
           if (!oldIds.includes(parentId)) {
-            await db.collection('cards').updateOne(
+            await workspaceCollection('cards').updateOne(
               { _id: duplicate._id },
               { $set: { relatedWrongIds: [...new Set([...oldIds, parentId])], updatedAt: new Date() } },
             )
@@ -1167,32 +1242,47 @@ export async function migrateEmbeddedSimilars() {
           date: embedded?.meta?.date || parent.date,
           extra: { legacyKey },
         })
-        await db.collection('cards').insertOne(doc)
+        await workspaceCollection('cards').insertOne(doc)
         migrated += 1
       }
     }
   }
-  if (migrated) state.cards = await db.collection('cards').estimatedDocumentCount()
+  if (migrated) state.cards = await workspaceCollection('cards').estimatedDocumentCount()
   return { migrated }
 }
 
 async function normalizeLegacyCardStatuses() {
   if (!state.ready || !db) return { normalized: 0 }
-  const docs = await db.collection('cards').find({ status: { $nin: ['待分析', '已分析'] } }).toArray()
+  const docs = await workspaceCollection('cards').find({ status: { $nin: ['待分析', '已分析'] } }).toArray()
   let normalized = 0
   for (const card of docs) {
     const next = card.status === '已分析' || card.status === '拓展' ? '已分析' : '待分析'
     const patch = { status: next, updatedAt: new Date() }
     if (card.meta && typeof card.meta === 'object') patch['meta.status'] = next
-    await db.collection('cards').updateOne({ _id: card._id }, { $set: patch })
+    await workspaceCollection('cards').updateOne({ _id: card._id }, { $set: patch })
     normalized += 1
   }
   return { normalized }
 }
 
+export async function claimUnownedData(ownerId) {
+  if (!state.ready || !db) return 0
+  const oid = String(ownerId || '').trim()
+  if (!oid) return 0
+  let claimed = 0
+  for (const name of ['students', 'cards', 'papers', 'documents', 'snapshots']) {
+    const result = await db.collection(name).updateMany(
+      { $or: [{ ownerId: { $exists: false } }, { ownerId: null }, { ownerId: '' }] },
+      { $set: { ownerId: oid } },
+    )
+    claimed += result.modifiedCount || 0
+  }
+  return claimed
+}
+
 export async function readMongoCard(relPath) {
   if (!state.ready) return null
-  const card = await db.collection('cards').findOne({ $or: [{ _id: relPath }, { relPath }] })
+  const card = await workspaceCollection('cards').findOne({ $or: [{ _id: relPath }, { relPath }] })
   if (!card) return null
   const copy = { ...card }
   delete copy._id
@@ -1200,13 +1290,13 @@ export async function readMongoCard(relPath) {
   if (isSimilarCard(card)) {
     const ids = Array.isArray(card.relatedWrongIds) ? card.relatedWrongIds.map(String) : []
     const wrongs = ids.length
-      ? await db.collection('cards').find(wrongCardFilter({ _id: { $in: ids } })).toArray()
+      ? await workspaceCollection('cards').find(wrongCardFilter({ _id: { $in: ids } })).toArray()
       : []
     copy.relatedWrongIds = wrongs.map(doc => String(doc._id))
     copy.relatedWrongs = wrongs.map(wrongSummary)
     copy.similar = []
   } else {
-    const similarDocs = await db.collection('cards')
+    const similarDocs = await workspaceCollection('cards')
       .find({ type: 'similar', relatedWrongIds: card._id })
       .sort({ date: -1, createdAt: -1 })
       .toArray()

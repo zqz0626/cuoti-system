@@ -69,7 +69,7 @@ DOMAIN=你的域名
 CUOTI_USERNAME=admin
 CUOTI_PASSWORD=一个长密码
 CUOTI_SESSION_SECRET=随机字符串
-# 注册模式：approval（管理员审批，默认）/ open（注册后直接可用）/ disabled（关闭注册）
+# 注册模式：approval（超级管理员审批，默认）/ open（注册后直接可用）/ disabled（关闭注册）
 CUOTI_REGISTRATION_MODE=approval
 ```
 
@@ -85,9 +85,11 @@ chmod 600 .env
 openssl rand -hex 32
 ```
 
-`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**超级管理员**；新建环境的初始管理员获得账号 ID 1，之后登录请使用账号 ID（或已验证邮箱），不再使用 `CUOTI_USERNAME`。已有系统若没有超级管理员，启动时会自动把最早的活跃管理员升级为超级管理员。超级管理员左侧导航栏有「账号管理」，可查看全部注册账号、修改账号信息或注销账号；普通管理员不具备这些权限。账号、数字账号 ID、个人资料、已验证的邮箱、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_counters`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。已有账号升级时会自动按顺序补发账号 ID。之后修改 `.env` 不会覆盖已有账号密码，管理员应在页面的「账号与个人资料」里修改密码。
+`CUOTI_USERNAME` / `CUOTI_PASSWORD` 只用于首次启动时创建**唯一的超级管理员**；新建环境的初始管理员获得账号 ID 1，之后登录请使用账号 ID（或已验证邮箱），不再使用 `CUOTI_USERNAME`。已有系统若没有超级管理员，启动时会自动把最早的活跃管理员升级为超级管理员，并移除普通管理员角色。账号、数字账号 ID、个人资料、已验证的邮箱、验证码记录和操作审计保存在 MongoDB 的 `users`、`account_counters`、`account_verifications`、`account_audit` 集合中；旧版的 `/data/.cuoti-system/users.json` 只会在 `users` 为空时自动导入一次。已有账号升级时会自动按顺序补发账号 ID，既有学生/题库/组卷/报告数据会归入超级管理员的工作区。之后修改 `.env` 不会覆盖已有账号密码，超级管理员应在页面的「账号与个人资料」里修改密码。
 
-默认注册模式 `approval`：登录页可以注册，但新账号要由管理员在「个人信息」页面的「账号管理」里批准后才能登录。注册必须验证邮箱，所以未配置 SMTP 时注册入口不可用；手机号不参与注册、登录或找回密码验证。不要在没有审核的情况下把 `CUOTI_REGISTRATION_MODE` 改成 `open`，否则任何人都能注册并访问全部共享数据。
+每个账号的数据工作区用 `students`、`cards`、`papers`、`documents`、`snapshots` 中的 `ownerId` 隔离；不同账号看不到彼此的数据，超级管理员也无法通过普通业务接口读取其他账号的内容。左侧「账号管理」只对超级管理员开放；左侧「数据导出」对每个账号开放，可选择学生/错题生成结构化 ZIP，组卷和报告只导出只读 PDF；导入后组卷/报告 PDF 存放在 `imported_files`。注销账号前，原账号工作区数据会先归档到 `data_audits` / `data_audit_records`，再删除原数据，超级管理员可在左侧「数据审计」只读查看归档与导出/导入/归档操作记录。备份 MongoDB 时请同时备份这些集合。
+
+默认注册模式 `approval`：登录页可以注册，但新账号要由超级管理员在「个人信息」页面的「注册审批」里批准后才能登录。注册必须验证邮箱，所以未配置 SMTP 时注册入口不可用；手机号不参与注册、登录或找回密码验证。`open` 模式不需要审核，请按实际使用场景谨慎选择。
 
 ### 验证码发送（邮箱）
 
@@ -169,7 +171,7 @@ docker compose up -d
 /opt/cuoti/data/.cuoti-system/users.json
 ```
 
-新版启动时会把该旧文件导入 MongoDB 一次，成功后改名为 `users.json.migrated` 留档；如果 `users` 已有数据则不会导入，也不会覆盖现有账号。复制后执行 `sudo chown -R 1000:1000 /opt/cuoti/data`。如果既没有旧账号文件也没有导入数据，服务器会用 `.env` 的初始管理员配置创建一个只有管理员的新账号库。
+新版启动时会把该旧文件导入 MongoDB 一次，成功后改名为 `users.json.migrated` 留档；如果 `users` 已有数据则不会导入，也不会覆盖现有账号。复制后执行 `sudo chown -R 1000:1000 /opt/cuoti/data`。如果既没有旧账号文件也没有导入数据，服务器会用 `.env` 的初始管理员配置创建一个只有超级管理员的新账号库。
 
 ## 4. 启动
 
@@ -234,4 +236,4 @@ $env:CUOTI_WEB_PORT="8790"
 node server.js
 ```
 
-打开 `http://127.0.0.1:8790` 会跳转到登录页。账号存储依赖 MongoDB，运行前要先启动 MongoDB；如果数据库里已有管理员，上面的 `CUOTI_PASSWORD` 不会覆盖已有账号密码（它是初始管理员种子）。
+打开 `http://127.0.0.1:8790` 会跳转到登录页。账号存储依赖 MongoDB，运行前要先启动 MongoDB；如果数据库里已有超级管理员，上面的 `CUOTI_PASSWORD` 不会覆盖已有账号密码（它是初始超级管理员种子）。

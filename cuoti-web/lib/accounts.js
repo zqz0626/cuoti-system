@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { mongoDatabase } from './mongo-store.js'
+import { mongoDatabase, claimUnownedData } from './mongo-store.js'
+import { archiveAndDeleteWorkspace } from './data-audit.js'
 import { notificationStatus, sendVerificationMessage } from './notify.js'
 
 const USERNAME_RE = /^[\p{L}\p{N}_.-]{2,32}$/u
@@ -14,12 +15,17 @@ const CODE_COOLDOWN_MS = 60_000
 const CODE_MAX_PER_HOUR = 5
 const CODE_MAX_ATTEMPTS = 5
 const DUMMY_SALT = 'cuoti-account-password-dummy'
-const ADMIN_ROLES = new Set(['admin', 'super_admin'])
-const ACCOUNT_ROLES = new Set(['user', 'admin', 'super_admin'])
+const ADMIN_ROLES = new Set(['super_admin'])
+const LEGACY_ELEVATED_ROLES = new Set(['admin', 'super_admin'])
+const ACCOUNT_ROLES = new Set(['user', 'super_admin'])
 const ACCOUNT_STATUSES = new Set(['active', 'disabled', 'pending', 'rejected'])
 
 function isAdminRole(role) {
   return ADMIN_ROLES.has(role)
+}
+
+function isLegacyElevatedRole(role) {
+  return LEGACY_ELEVATED_ROLES.has(role)
 }
 
 let hasUsersCache = false
@@ -84,7 +90,7 @@ async function ensureAccountIds(users) {
   const missing = all
     .filter(user => !Number.isSafeInteger(user.accountId))
     .sort((a, b) => {
-      const roleOrder = (isAdminRole(a.role) ? 0 : 1) - (isAdminRole(b.role) ? 0 : 1)
+      const roleOrder = (isLegacyElevatedRole(a.role) ? 0 : 1) - (isLegacyElevatedRole(b.role) ? 0 : 1)
       if (roleOrder) return roleOrder
       return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
     })
@@ -186,7 +192,7 @@ export function publicUser(user) {
     accountId: Number.isSafeInteger(user.accountId) ? user.accountId : null,
     username: user.username,
     displayName: user.displayName || user.username,
-    role: ACCOUNT_ROLES.has(user.role) ? user.role : 'user',
+    role: user.role === 'super_admin' ? 'super_admin' : 'user',
     status: user.status || 'active',
     profile: profileFromInput(user.profile || {}),
     email: user.email || '',
@@ -250,7 +256,7 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
           doc.sessionVersion = Number(doc.sessionVersion || 0)
           doc.createdAt = doc.createdAt ? new Date(doc.createdAt) : new Date()
           doc.updatedAt = doc.updatedAt ? new Date(doc.updatedAt) : doc.createdAt
-          doc.role = ACCOUNT_ROLES.has(doc.role) ? doc.role : 'user'
+          doc.role = isLegacyElevatedRole(doc.role) ? doc.role : 'user'
           doc.status = ACCOUNT_STATUSES.has(doc.status) ? doc.status : 'active'
           return doc
         })
@@ -283,7 +289,18 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
       superAdminPromoted = true
     }
   }
-  adminExistsCache = Boolean(await users.findOne({ role: { $in: [...ADMIN_ROLES] }, status: 'active' }))
+  const superAdmins = await users.find({ role: 'super_admin' }).sort({ accountId: 1, createdAt: 1 }).toArray()
+  const keptSuperAdmin = superAdmins.find(user => user.status === 'active') || superAdmins[0]
+  let extraSuperAdminsDemoted = 0
+  for (const superAdmin of superAdmins) {
+    if (keptSuperAdmin && superAdmin.id === keptSuperAdmin.id) continue
+    await users.updateOne({ _id: superAdmin._id }, { $set: { role: 'user', updatedAt: new Date() } })
+    extraSuperAdminsDemoted += 1
+  }
+  if (extraSuperAdminsDemoted) await audit('extra_super_admins_demoted', { count: extraSuperAdminsDemoted })
+  const demotedLegacyAdmins = await users.updateMany({ role: 'admin' }, { $set: { role: 'user', updatedAt: new Date() } })
+  if (demotedLegacyAdmins.modifiedCount) await audit('legacy_admin_demoted', { count: demotedLegacyAdmins.modifiedCount })
+  adminExistsCache = Boolean(await users.findOne({ role: 'super_admin', status: 'active' }))
   let adminSeeded = false
   if (!adminExistsCache && password) {
     const name = cleanText(username || 'admin', 32) || 'admin'
@@ -310,7 +327,13 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
     adminExistsCache = true
     hasUsersCache = true
   }
-  return { ready: true, migrated, idsAssigned, adminSeeded, superAdminPromoted }
+  let claimedData = 0
+  const activeSuperAdmin = await users.findOne({ role: 'super_admin', status: 'active' })
+  if (activeSuperAdmin) claimedData = await claimUnownedData(activeSuperAdmin.id)
+  return {
+    ready: true, migrated, idsAssigned, adminSeeded, superAdminPromoted,
+    legacyAdminsDemoted: demotedLegacyAdmins.modifiedCount || 0, extraSuperAdminsDemoted, claimedData,
+  }
 }
 
 export async function authenticate(identifier, password) {
@@ -433,7 +456,7 @@ export async function reviewUser(adminId, targetId, action) {
   if (adminId === targetId) throw httpError(400, '不能处理自己的账号')
   const users = usersCollection()
   const admin = await users.findOne({ id: adminId })
-  if (!admin || !isAdminRole(admin.role) || admin.status !== 'active') throw httpError(403, '只有管理员可以处理注册申请')
+  if (!admin || admin.role !== 'super_admin' || admin.status !== 'active') throw httpError(403, '只有超级管理员可以处理注册申请')
   const user = await users.findOne({ id: targetId })
   if (!user) throw httpError(404, '账号不存在')
   if (user.status !== 'pending') throw httpError(409, '该注册申请已处理')
@@ -469,8 +492,10 @@ export async function updateUserBySuperAdmin(actorId, input = {}) {
   if (target.id === actor.id) throw httpError(400, '不能在账号管理中修改自己的超级管理员账号；请到个人资料页修改')
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
   if (!displayName) throw httpError(400, '显示名不能为空')
-  const role = ACCOUNT_ROLES.has(input.role) ? input.role : target.role
-  if (!ACCOUNT_ROLES.has(role)) throw httpError(400, '无效的角色')
+  if (input.role !== undefined && String(input.role) !== String(target.role)) {
+    throw httpError(400, '系统只保留一个超级管理员，已取消普通管理员角色，不能修改角色')
+  }
+  const role = target.role === 'super_admin' ? 'super_admin' : 'user'
   const status = ACCOUNT_STATUSES.has(input.status) ? input.status : target.status
   if (!ACCOUNT_STATUSES.has(status)) throw httpError(400, '无效的账号状态')
   const emailInput = cleanText(input.email, 254).toLowerCase()
@@ -532,16 +557,17 @@ export async function deleteUserBySuperAdmin(actorId, targetId) {
   const target = await users.findOne({ id: String(targetId || '') })
   if (!target) throw httpError(404, '账号不存在')
   if (target.id === actor.id) throw httpError(400, '不能注销自己的账号')
+  const archive = await archiveAndDeleteWorkspace(target, actor)
   await users.deleteOne({ _id: target._id })
   const now = new Date()
   await verificationsCollection().updateMany(
     { userId: target.id, consumedAt: null },
     { $set: { consumedAt: now } },
   )
-  await audit('superadmin_user_deleted', { actorId, userId: target.id, accountId: target.accountId })
+  await audit('superadmin_user_deleted', { actorId, userId: target.id, accountId: target.accountId, archiveId: archive.archiveId, counts: archive.counts })
   hasUsersCache = (await users.countDocuments()) > 0
   adminExistsCache = Boolean(await users.findOne({ role: { $in: [...ADMIN_ROLES] }, status: 'active' }))
-  return { deleted: true, id: target.id, accountId: target.accountId }
+  return { deleted: true, id: target.id, accountId: target.accountId, archiveId: archive.archiveId, archivedCounts: archive.counts }
 }
 
 async function consumeVerification({ purpose, userId, targetKey, code }) {

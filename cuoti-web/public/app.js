@@ -215,6 +215,24 @@ const state = {
   superEditForm: null,
   superEditMessage: '',
   superEditBusy: false,
+  dataAudits: null,
+  dataAuditLog: [],
+  dataAuditsLoading: false,
+  dataAuditsError: '',
+  dataAuditView: '',
+  dataAuditDetail: null,
+  dataAuditDetailLoading: false,
+  dataAuditDetailError: '',
+  exportCatalog: null,
+  exportCatalogLoading: false,
+  exportCatalogError: '',
+  exportStudents: [],
+  exportCards: [],
+  exportPapers: [],
+  exportReports: [],
+  exportBusy: false,
+  exportImportBusy: false,
+  exportMessage: null,
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -5005,7 +5023,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: '数据导出', dataAudit: '数据审计' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5030,6 +5048,24 @@ function render() {
     }
     if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
     content.innerHTML = adminAccountsPageHtml()
+    return
+  }
+  if (state.view === 'dataExport') {
+    if (!state.account) {
+      content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">请先登录后使用数据导出。</div></section></div>'
+      return
+    }
+    if (state.exportCatalog === null && !state.exportCatalogLoading && !state.exportCatalogError) loadExportCatalog()
+    content.innerHTML = dataExportPageHtml()
+    return
+  }
+  if (state.view === 'dataAudit') {
+    if (!isSuperAdmin()) {
+      content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
+      return
+    }
+    if (state.dataAudits === null && !state.dataAuditsLoading && !state.dataAuditsError) loadDataAudits()
+    content.innerHTML = dataAuditPageHtml()
     return
   }
   if ((state.view === 'report' || state.view === 'reportHistory') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
@@ -5235,10 +5271,7 @@ async function loadSuperUsers(force = false) {
 
 function superEditFormHtml(user) {
   const form = state.superEditForm || {}
-  const role = form.role || user.role || 'user'
   const status = form.status || user.status || 'active'
-  const roleOptions = [['user', '教师'], ['admin', '管理员'], ['super_admin', '超级管理员']]
-    .map(([value, label]) => `<option value="${value}"${value === role ? ' selected' : ''}>${label}</option>`).join('')
   const statusOptions = [['active', '已启用'], ['disabled', '已停用'], ['pending', '待审批'], ['rejected', '已拒绝']]
     .map(([value, label]) => `<option value="${value}"${value === status ? ' selected' : ''}>${label}</option>`).join('')
   const message = state.superEditMessage
@@ -5250,10 +5283,10 @@ function superEditFormHtml(user) {
       <div class="cuoti-super-edit-grid">
         <label class="cuoti-account-field"><span>显示名 / 姓名</span><input data-super-user-field="displayName" value="${esc(form.displayName || '')}" maxlength="40" required></label>
         <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
-        <label class="cuoti-account-field"><span>角色</span><select data-super-user-field="role">${roleOptions}</select></label>
+        <div class="cuoti-account-field"><span>角色</span><div class="cuoti-super-role-value">${esc(accountRoleText(user.role))}</div></div>
         <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
       </div>
-      <p class="cuoti-account-note">设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新角色和状态生效。</p>
+      <p class="cuoti-account-note">系统只保留一位超级管理员，角色不可修改。设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新状态生效。</p>
       <div class="cuoti-account-form-foot">
         <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
         <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
@@ -5308,7 +5341,6 @@ function openSuperUserEdit(userId) {
   state.superEditForm = {
     displayName: user.displayName || '',
     email: user.email || '',
-    role: user.role || 'user',
     status: ['active', 'disabled', 'pending', 'rejected'].includes(user.status) ? user.status : 'active',
   }
   state.superEditMessage = null
@@ -5335,7 +5367,6 @@ async function saveSuperUserEdit() {
     state.superEditForm = {
       displayName: updated.displayName || '',
       email: updated.email || '',
-      role: updated.role || 'user',
       status: updated.status || 'active',
     }
     state.superEditMessage = { text: '账号信息已保存', error: false }
@@ -5356,7 +5387,7 @@ function requestDeleteSuperUser(userId) {
   if (!user) return
   openConfirmDialog({
     title: '注销账号',
-    message: `确定注销「${user.displayName}」（ID ${user.accountId}，${user.email || '未绑定邮箱'}）吗？注销后该账号将无法登录，操作不可恢复。`,
+    message: `确定注销「${user.displayName}」（ID ${user.accountId}，${user.email || '未绑定邮箱'}）吗？注销后该账号将无法登录，其工作区数据会先归档到“数据审计”（仅超级管理员可查看），然后从正常数据区移除；操作不可恢复。`,
     confirmLabel: '确认注销',
     onConfirm: async () => { await deleteSuperUser(userId) },
   })
@@ -5377,6 +5408,345 @@ async function deleteSuperUser(userId) {
   await loadSuperUsers(true)
 }
 
+async function loadDataAudits(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.dataAuditsLoading || (state.dataAudits && !force)) return
+  state.dataAuditsLoading = true
+  state.dataAuditsError = ''
+  if (state.view === 'dataAudit') render()
+  try {
+    const response = await fetch('/api/superadmin/data-audits', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.dataAudits = body.data?.archives || []
+    state.dataAuditLog = body.data?.events || []
+  } catch (error) {
+    state.dataAuditsError = error.message || String(error)
+  } finally {
+    state.dataAuditsLoading = false
+    if (state.view === 'dataAudit') render()
+  }
+}
+
+async function loadDataAuditDetail(archiveId) {
+  if (!isSuperAdmin() || !archiveId) return
+  state.dataAuditDetailLoading = true
+  state.dataAuditDetailError = ''
+  if (state.view === 'dataAudit') render()
+  try {
+    const response = await fetch(`/api/superadmin/data-audits?archiveId=${encodeURIComponent(archiveId)}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.dataAuditDetail = body.data
+  } catch (error) {
+    state.dataAuditDetailError = error.message || String(error)
+  } finally {
+    state.dataAuditDetailLoading = false
+    if (state.view === 'dataAudit') render()
+  }
+}
+
+function openDataAudit(archiveId) {
+  if (!isSuperAdmin() || !archiveId) return
+  state.dataAuditView = archiveId
+  state.dataAuditDetail = null
+  state.dataAuditDetailError = ''
+  render()
+  loadDataAuditDetail(archiveId)
+}
+
+function dataAuditEventText(event) {
+  return ({ data_exported: '导出数据包', data_imported: '导入数据包', account_deleted_archive: '注销账号并归档' }[event] || event || '数据操作')
+}
+
+function dataAuditCountText(counts = {}) {
+  return [
+    counts.students ? `学生 ${counts.students}` : '',
+    counts.cards ? `错题 ${counts.cards}` : '',
+    counts.papers ? `组卷 ${counts.papers}` : '',
+    counts.documents ? `文档 ${counts.documents}` : '',
+    counts.snapshots ? `快照 ${counts.snapshots}` : '',
+  ].filter(Boolean).join(' · ') || '无业务数据'
+}
+
+function dataAuditDetailHtml(detail) {
+  const preview = detail.preview || {}
+  const students = preview.students || []
+  const cards = preview.cards || []
+  const papers = preview.papers || []
+  const documents = preview.documents || []
+  return `<div class="cuoti-account-page cuoti-super-page">
+    <section class="cuoti-account-card">
+      <div class="cuoti-data-audit-head">
+        <div><h2>数据归档 · ${esc(detail.targetDisplayName || '未命名账号')}（ID ${esc(String(detail.targetAccountId ?? ''))}）</h2>
+        <p class="cuoti-account-note">归档时间：${esc(accountDateText(detail.createdAt) || '')} · 操作人：${esc(detail.hostDisplayName || '超级管理员')} · 原账号 ID ${esc(String(detail.targetAccountId ?? ''))}</p></div>
+        <button class="cuoti-btn" type="button" data-data-audit-back>返回列表</button>
+      </div>
+      <p class="cuoti-account-note">这份备份保存在超级管理员名下的数据审计中，只读查看。下面只显示摘要；原始账号已注销，不能再登录。</p>
+      <div class="cuoti-data-audit-counts">
+        <span class="cuoti-account-role">学生 ${students.length}</span>
+        <span class="cuoti-account-role">错题 ${cards.length}</span>
+        <span class="cuoti-account-role">组卷 ${papers.length}</span>
+        <span class="cuoti-account-role">文档 ${documents.length}</span>
+        <span class="cuoti-account-role">快照 ${esc(String(detail.counts?.snapshots ?? 0))}</span>
+      </div>
+    </section>
+    <section class="cuoti-account-card">
+      <h3>归档学生</h3>
+      ${students.length ? `<div class="cuoti-super-list">${students.map(student => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(student.name)}</strong><small>年级：${esc(student.grade || '未填写')}${student.group ? ` · 分组：${esc(student.group)}` : ''}</small></div></div>`).join('')}</div>` : '<div class="cuoti-account-note">没有学生数据。</div>'}
+    </section>
+    <section class="cuoti-account-card">
+      <h3>归档错题</h3>
+      ${cards.length ? `<div class="cuoti-super-list cuoti-data-audit-cards">${cards.map(card => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(card.student || '未填写学生')} · ${esc(card.date || '')} ${card.type === 'similar' ? '同类型题' : '错题'}</strong><small>${esc([card.topic, card.point, card.cause, card.difficulty].filter(Boolean).join(' · '))}</small><small>${esc(card.text || '（图片题）')}${card.imageCount ? ` · 图片 ${card.imageCount} 张` : ''}</small></div></div>`).join('')}</div>` : '<div class="cuoti-account-note">没有错题数据。</div>'}
+    </section>
+    <section class="cuoti-account-card">
+      <h3>归档组卷与文档</h3>
+      ${papers.length ? `<div class="cuoti-super-list">${papers.map(paper => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(paper.title)}</strong><small>${esc([paper.student, paper.date, `${paper.itemCount} 题`].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div>` : '<div class="cuoti-account-note">没有组卷数据。</div>'}
+      ${documents.length ? `<div class="cuoti-super-list" style="margin-top:10px">${documents.map(doc => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(doc.title || '未命名文档')}</strong><small>${esc([doc.type, doc.student, accountDateText(doc.createdAt)].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div>` : ''}
+    </section>
+  </div>`
+}
+
+function dataAuditPageHtml() {
+  if (state.dataAuditView) {
+    if (state.dataAuditDetail && state.dataAuditDetail._id === state.dataAuditView) return dataAuditDetailHtml(state.dataAuditDetail)
+    return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-data-audit-head"><button class="cuoti-btn" type="button" data-data-audit-back>返回列表</button></div>${state.dataAuditDetailError ? `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditDetailError)}</div>` : '<div class="cuoti-account-note">正在读取归档内容…</div>'}</section></div>`
+  }
+  const archives = state.dataAudits || []
+  const events = state.dataAuditLog || []
+  let body = ''
+  if (state.dataAuditsLoading && state.dataAudits === null) body = '<div class="cuoti-account-note">正在读取数据审计记录…</div>'
+  else if (state.dataAuditsError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditsError)}</div>`
+  else if (!archives.length) body = '<div class="cuoti-account-note">还没有已注销账号的数据归档。</div>'
+  else {
+    body = archives.map(archive => `<div class="cuoti-super-user" data-data-audit-row="${esc(archive._id)}">
+      <div class="cuoti-super-user-info">
+        <strong>${esc(archive.targetDisplayName || '未命名账号')} <span class="cuoti-account-handle">ID ${esc(String(archive.targetAccountId ?? ''))}</span></strong>
+        <small>归档于：${esc(accountDateText(archive.createdAt) || '')} · 操作人：${esc(archive.hostDisplayName || '超级管理员')}</small>
+        <small>${esc(dataAuditCountText(archive.counts))}</small>
+        ${archive.targetEmail ? `<small>原邮箱：${esc(archive.targetEmail)}</small>` : ''}
+      </div>
+      <div class="cuoti-super-user-actions"><button class="cuoti-btn" type="button" data-data-audit-view="${esc(archive._id)}">查看备份</button></div>
+    </div>`).join('')
+  }
+  return `<div class="cuoti-account-page cuoti-super-page">
+    <section class="cuoti-account-card">
+      <h2>已注销账号数据归档</h2>
+      <p class="cuoti-account-note">账号注销时，系统会先把它工作区里的学生、错题、组卷、文档和快照备份到这里，再删除原账号；备份只读保存在超级管理员名下，不进入任何人的正常数据区。</p>
+      <div class="cuoti-super-list">${body}</div>
+    </section>
+    <section class="cuoti-account-card">
+      <h2>最近数据操作</h2>
+      ${events.length ? `<div class="cuoti-super-list">${events.map(event => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(dataAuditEventText(event.event))}</strong><small>${esc([event.actorDisplayName ? `账号 ${event.actorDisplayName}` : '', accountDateText(event.at), event.details?.exportId ? `导出编号 ${event.details.exportId}` : '', event.details?.archiveId ? `归档编号 ${event.details.archiveId}` : ''].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div>` : '<div class="cuoti-account-note">还没有导出、导入或归档操作记录。</div>'}
+    </section>
+  </div>`
+}
+
+const EXPORT_SELECTION_KEYS = {
+  students: 'exportStudents', cards: 'exportCards', papers: 'exportPapers', reports: 'exportReports',
+}
+
+function exportSelectionIds(kind) {
+  const key = EXPORT_SELECTION_KEYS[kind]
+  return key && Array.isArray(state[key]) ? state[key] : []
+}
+
+function exportChoiceHtml(kind, id, label, meta = '') {
+  const checked = exportSelectionIds(kind).includes(id)
+  return `<label class="cuoti-export-choice"><input type="checkbox" data-export-choice="${esc(kind)}" value="${esc(id)}"${checked ? ' checked' : ''}><span><b>${esc(label)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</span></label>`
+}
+
+function dataExportPageHtml() {
+  if (state.exportCatalogLoading && state.exportCatalog === null) return '<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note">正在读取可导出的数据…</div></section></div>'
+  if (state.exportCatalogError) return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">${esc(state.exportCatalogError)}</div><button class="cuoti-btn" type="button" data-export-retry>重试</button></section></div>`
+  const catalog = state.exportCatalog || { students: [], cards: [], papers: [], reports: [], importedFiles: [] }
+  const totalSelected = ['students', 'cards', 'papers', 'reports'].reduce((sum, kind) => sum + exportSelectionIds(kind).length, 0)
+  const message = state.exportMessage ? `<div class="cuoti-account-message" data-error="${state.exportMessage.error ? 'true' : 'false'}">${esc(state.exportMessage.text)}</div>` : ''
+  const imported = catalog.importedFiles || []
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
+    <section class="cuoti-account-card">
+      <h2>导出数据</h2>
+      <p class="cuoti-account-note">选择要分享给其他账号的数据，生成一个独立的数据包。选学生时会连同该学生的错题一起导出；只选几道错题时，会自动带上所属学生的基本资料。组卷和报告只生成 PDF，只读查看，不导出可编辑源数据。</p>
+      ${message}
+      <div class="cuoti-export-mandatory">
+        <b>必导信息（固定包含，不能取消）</b>
+        <small>学生姓名、年级、分组/班级（如有）；错题所属学生、题目文字或题图（至少一个）、学生答案、正确答案、解析/步骤、知识点、错因、难度、日期，以及题目/答案/解析图片。空字段也会保留。</small>
+      </div>
+    </section>
+    <section class="cuoti-account-card">
+      <div class="cuoti-export-section-head"><h3>学生</h3><button class="cuoti-btn" type="button" data-export-select-all="students">全选 / 取消全选</button></div>
+      ${catalog.students.length ? `<div class="cuoti-export-choice-list">${catalog.students.map(student => exportChoiceHtml('students', student.id, `${student.name}（ID ${student.id.slice(0, 8)}）`, [student.grade, student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '))).join('')}</div>` : '<div class="cuoti-account-note">当前工作区还没有学生。</div>'}
+    </section>
+    <section class="cuoti-account-card">
+      <div class="cuoti-export-section-head"><h3>错题</h3><button class="cuoti-btn" type="button" data-export-select-all="cards">全选 / 取消全选</button></div>
+      ${catalog.cards.length ? `<div class="cuoti-export-choice-list cuoti-export-card-list">${catalog.cards.map(card => exportChoiceHtml('cards', card.id, `${card.student || '未填写学生'} · ${card.date || '无日期'} · ${card.type === 'similar' ? '同类型题' : '错题'}`, [card.topic, card.point, card.cause, card.preview].filter(Boolean).join(' · '))).join('')}</div>` : '<div class="cuoti-account-note">当前工作区还没有错题。</div>'}
+    </section>
+    <section class="cuoti-account-card">
+      <div class="cuoti-export-section-head"><h3>组卷（仅 PDF）</h3><button class="cuoti-btn" type="button" data-export-select-all="papers">全选 / 取消全选</button></div>
+      ${catalog.papers.length ? `<div class="cuoti-export-choice-list">${catalog.papers.map(paper => exportChoiceHtml('papers', paper.id, paper.title, [paper.student, paper.date, `${paper.itemCount} 题`, '只读 PDF'].filter(Boolean).join(' · '))).join('')}</div>` : '<div class="cuoti-account-note">当前工作区还没有组卷。</div>'}
+    </section>
+    <section class="cuoti-account-card">
+      <div class="cuoti-export-section-head"><h3>报告（仅 PDF）</h3><button class="cuoti-btn" type="button" data-export-select-all="reports">全选 / 取消全选</button></div>
+      ${catalog.reports.length ? `<div class="cuoti-export-choice-list">${catalog.reports.map(report => exportChoiceHtml('reports', report.id, report.title, [report.student, report.period?.start && `${report.period.start} 至 ${report.period.end || ''}`, '只读 PDF'].filter(Boolean).join(' · '))).join('')}</div>` : '<div class="cuoti-account-note">当前工作区还没有学习报告。</div>'}
+    </section>
+    <section class="cuoti-account-card cuoti-export-actions">
+      <div><b data-export-selected-count>已选择 ${totalSelected} 项</b><small>生成的数据包会下载到浏览器；可发给另一个账号导入，或自己留档。</small></div>
+      <div class="cuoti-export-action-buttons">
+        <button class="cuoti-btn" type="button" data-export-clear ${totalSelected ? '' : 'disabled'}>清空选择</button>
+        <button class="cuoti-btn cuoti-primary" type="button" data-export-start ${state.exportBusy || !totalSelected ? 'disabled' : ''}>${state.exportBusy ? '正在生成…' : '生成并下载导出包'}</button>
+      </div>
+    </section>
+    <section class="cuoti-account-card">
+      <h2>导入数据包</h2>
+      <p class="cuoti-account-note">导入后，学生和错题会成为当前账号工作区里的独立副本；组卷和报告 PDF 只能查看，不能重新编辑。如果当前账号已有同名学生会自动加「（导入）」后缀，不会覆盖原数据。</p>
+      <input id="export-import-file" type="file" accept=".zip,application/zip" hidden>
+      <button class="cuoti-btn" type="button" data-export-import-pick ${state.exportImportBusy ? 'disabled' : ''}>${state.exportImportBusy ? '正在导入…' : '选择导出包 .zip 导入'}</button>
+      ${imported.length ? `<h3 style="margin-top:18px">已导入的只读 PDF</h3><div class="cuoti-super-list">${imported.map(file => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(file.title || file.name || '导入的 PDF')}</strong><small>${esc([file.student, file.kind === 'paper_pdf' ? '组卷' : '报告', accountDateText(file.createdAt)].filter(Boolean).join(' · '))}</small></div><div class="cuoti-super-user-actions"><a class="cuoti-btn" href="/api/imported-files/${encodeURIComponent(file.id)}" target="_blank" rel="noopener">查看 PDF</a></div></div>`).join('')}</div>` : ''}
+    </section>
+  </div>`
+}
+
+function pruneExportSelection(list, selected) {
+  const valid = new Set((list || []).map(item => String(item.id)))
+  return (selected || []).filter(id => valid.has(String(id)))
+}
+
+async function loadExportCatalog(force = false) {
+  if (state.exportCatalogLoading || (state.exportCatalog && !force)) return
+  state.exportCatalogLoading = true
+  state.exportCatalogError = ''
+  if (state.view === 'dataExport') render()
+  try {
+    const response = await fetch('/api/data/export/catalog', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const catalog = body.data || {}
+    state.exportCatalog = {
+      students: catalog.students || [], cards: catalog.cards || [], papers: catalog.papers || [],
+      reports: catalog.reports || [], importedFiles: catalog.importedFiles || [],
+    }
+    state.exportStudents = pruneExportSelection(state.exportCatalog.students, state.exportStudents)
+    state.exportCards = pruneExportSelection(state.exportCatalog.cards, state.exportCards)
+    state.exportPapers = pruneExportSelection(state.exportCatalog.papers, state.exportPapers)
+    state.exportReports = pruneExportSelection(state.exportCatalog.reports, state.exportReports)
+  } catch (error) {
+    state.exportCatalogError = error.message || String(error)
+  } finally {
+    state.exportCatalogLoading = false
+    if (state.view === 'dataExport') render()
+  }
+}
+
+function toggleExportChoice(kind, id, checked) {
+  const key = EXPORT_SELECTION_KEYS[kind]
+  if (!key) return
+  const current = new Set(exportSelectionIds(kind))
+  if (checked) current.add(String(id))
+  else current.delete(String(id))
+  state[key] = [...current]
+}
+
+function updateExportSelectionUi() {
+  const total = ['students', 'cards', 'papers', 'reports'].reduce((sum, kind) => sum + exportSelectionIds(kind).length, 0)
+  const count = document.querySelector('[data-export-selected-count]')
+  if (count) count.textContent = `已选择 ${total} 项`
+  const start = document.querySelector('[data-export-start]')
+  if (start) start.disabled = Boolean(state.exportBusy) || total === 0
+  const clear = document.querySelector('[data-export-clear]')
+  if (clear) clear.disabled = total === 0
+}
+
+function toggleAllExportChoices(kind) {
+  const key = EXPORT_SELECTION_KEYS[kind]
+  if (!key) return
+  const catalog = state.exportCatalog || {}
+  const items = kind === 'students' ? catalog.students : kind === 'cards' ? catalog.cards : kind === 'papers' ? catalog.papers : catalog.reports
+  const allIds = (items || []).map(item => String(item.id))
+  const current = exportSelectionIds(kind)
+  state[key] = allIds.length > 0 && allIds.every(id => current.includes(id)) ? [] : allIds
+  render()
+}
+
+async function startExportPackage() {
+  if (state.exportBusy) return
+  const selection = {
+    studentIds: state.exportStudents, cardIds: state.exportCards,
+    paperIds: state.exportPapers, reportIds: state.exportReports,
+  }
+  if (!selection.studentIds.length && !selection.cardIds.length && !selection.paperIds.length && !selection.reportIds.length) {
+    state.exportMessage = { text: '请至少选择一项要导出的数据', error: true }
+    render()
+    return
+  }
+  state.exportBusy = true
+  state.exportMessage = null
+  render()
+  try {
+    const response = await fetch('/api/data/export', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(selection),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}))
+      throw new Error(body.error || `HTTP ${response.status}`)
+    }
+    const blob = await response.blob()
+    const disposition = response.headers.get('content-disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const filename = match ? decodeURIComponent(match[1]) : 'cuoti-export.zip'
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 4000)
+    state.exportMessage = { text: `导出包已生成并开始下载。选择学生 ${selection.studentIds.length} 名（连同其错题一起导出）、单独勾选错题 ${selection.cardIds.length} 道、组卷 ${selection.paperIds.length} 份、报告 ${selection.reportIds.length} 份。`, error: false }
+  } catch (error) {
+    state.exportMessage = { text: error.message || '导出失败', error: true }
+  } finally {
+    state.exportBusy = false
+    if (state.view === 'dataExport') render()
+  }
+}
+
+async function handleExportImportFile(file) {
+  if (!file || state.exportImportBusy) return
+  state.exportImportBusy = true
+  state.exportMessage = { text: '正在读取并导入数据包…', error: false }
+  render()
+  try {
+    const buffer = await file.arrayBuffer()
+    const response = await fetch('/api/data/import', {
+      method: 'POST', headers: { 'content-type': 'application/zip' }, body: buffer,
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const counts = body.data?.counts || {}
+    const renamed = body.data?.renamedStudents || []
+    state.exportMessage = {
+      text: `导入完成：学生 ${counts.students || 0} 名、错题 ${counts.cards || 0} 道、组卷 PDF ${counts.papers || 0} 份、报告 PDF ${counts.reports || 0} 份。${renamed.length ? `同名冲突已自动改名：${renamed.map(item => `${item.from}→${item.to}`).join('、')}。` : ''}`,
+      error: false,
+    }
+    state.exportCatalog = null
+    state.exportStudents = []
+    state.exportCards = []
+    state.exportPapers = []
+    state.exportReports = []
+    await loadExportCatalog(true)
+  } catch (error) {
+    state.exportMessage = { text: error.message || '导入失败', error: true }
+  } finally {
+    state.exportImportBusy = false
+    if (state.view === 'dataExport') render()
+  }
+}
+
 function accountDateText(value) {
   if (!value) return ''
   const date = new Date(value)
@@ -5384,8 +5754,7 @@ function accountDateText(value) {
 }
 
 function accountRoleText(role) {
-  if (role === 'super_admin') return '超级管理员'
-  return role === 'admin' ? '管理员' : '教师'
+  return role === 'super_admin' ? '超级管理员' : '教师'
 }
 
 function accountStatusText(status) {
@@ -5396,7 +5765,7 @@ function accountStatusText(status) {
 }
 
 function isAdminRole(role) {
-  return role === 'admin' || role === 'super_admin'
+  return role === 'super_admin'
 }
 
 function isSuperAdmin() {
@@ -5406,6 +5775,10 @@ function isSuperAdmin() {
 function updateAdminAccountsNav() {
   const nav = document.getElementById('admin-accounts-nav')
   if (nav) nav.hidden = !isSuperAdmin()
+  const exportNav = document.getElementById('data-export-nav')
+  if (exportNav) exportNav.hidden = !state.account
+  const auditNav = document.getElementById('data-audit-nav')
+  if (auditNav) auditNav.hidden = !isSuperAdmin()
 }
 
 function accountProfileSummary(user) {
@@ -5450,7 +5823,7 @@ function adminUsersHtml() {
   }
   return `<section class="cuoti-account-card cuoti-account-admin">
     <h2>注册审批</h2>
-    <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。超级管理员可以在左侧「账号管理」中查看全部资料、修改账号或注销账号。</p>
+    <p class="cuoti-account-note">新注册的账号需要在这里批准后才能登录。超级管理员可以批准或拒绝待审批申请；账号列表包含已启用和已拒绝的账号。超级管理员还可以在左侧「账号管理」中查看全部资料、修改账号或注销账号。</p>
     ${body}
   </section>`
 }
@@ -7028,6 +7401,13 @@ refreshButton.addEventListener('click', async () => {
       await loadAccount()
       if (isSuperAdmin()) await loadSuperUsers(true)
       failed = Boolean(state.accountError) || Boolean(state.superUsersError)
+    } else if (state.view === 'dataExport') {
+      await loadExportCatalog(true)
+      failed = Boolean(state.exportCatalogError)
+    } else if (state.view === 'dataAudit') {
+      await loadDataAudits(true)
+      if (state.dataAuditView) await loadDataAuditDetail(state.dataAuditView)
+      failed = Boolean(state.dataAuditsError) || Boolean(state.dataAuditDetailError)
     } else {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
@@ -7239,6 +7619,16 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.id === 'export-import-file') {
+    const file = event.target.files && event.target.files[0]
+    if (file) handleExportImportFile(file)
+    return
+  }
+  if (event.target.matches('[data-export-choice]')) {
+    toggleExportChoice(event.target.dataset.exportChoice, event.target.value, Boolean(event.target.checked))
+    updateExportSelectionUi()
+    return
+  }
   if (event.target.matches('[data-super-user-field]')) {
     if (!state.superEditForm) state.superEditForm = {}
     state.superEditForm[event.target.dataset.superUserField] = event.target.value
@@ -7402,6 +7792,34 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const dataAuditView = event.target.closest('[data-data-audit-view]')
+  if (dataAuditView) { openDataAudit(dataAuditView.dataset.dataAuditView); return }
+  const dataAuditBack = event.target.closest('[data-data-audit-back]')
+  if (dataAuditBack) {
+    state.dataAuditView = ''
+    state.dataAuditDetail = null
+    state.dataAuditDetailError = ''
+    render()
+    return
+  }
+  const exportSelectAll = event.target.closest('[data-export-select-all]')
+  if (exportSelectAll) { toggleAllExportChoices(exportSelectAll.dataset.exportSelectAll); return }
+  const exportClear = event.target.closest('[data-export-clear]')
+  if (exportClear) {
+    state.exportStudents = []
+    state.exportCards = []
+    state.exportPapers = []
+    state.exportReports = []
+    state.exportMessage = null
+    render()
+    return
+  }
+  const exportStart = event.target.closest('[data-export-start]')
+  if (exportStart) { startExportPackage(); return }
+  const exportImportPick = event.target.closest('[data-export-import-pick]')
+  if (exportImportPick) { document.getElementById('export-import-file')?.click(); return }
+  const exportRetry = event.target.closest('[data-export-retry]')
+  if (exportRetry) { state.exportCatalogError = ''; render(); loadExportCatalog(true); return }
   const accountRetry = event.target.closest('[data-account-retry]')
   if (accountRetry) {
     loadAccount()

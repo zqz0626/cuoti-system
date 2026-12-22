@@ -10,11 +10,14 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePap
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
+import { listDataAudits, getDataAudit, listDataAuditLog } from './lib/data-audit.js'
+import { exportCatalog, buildExportPackage, importExportPackage, getImportedFile, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
+import { enterWorkspace } from './lib/workspace.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -167,6 +170,24 @@ function readBody(req) {
   })
 }
 
+function readRawBody(req, limit = 200 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks = []
+    req.on('data', chunk => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new Error('文件太大'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
 function dashboardRoot() {
   const data = buildDashboard()
   return data && data.configured ? data.root : null
@@ -312,7 +333,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/register/email/send') {
       if (!registrationAvailable()) {
-        json(res, 403, { ok: false, error: '当前未开放注册，请联系管理员' })
+      json(res, 403, { ok: false, error: '当前未开放注册，请联系超级管理员' })
         return
       }
       if (!notificationStatus().emailConfigured) {
@@ -334,7 +355,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/register') {
       if (!registrationAvailable()) {
-        json(res, 403, { ok: false, error: '当前未开放注册，请联系管理员' })
+      json(res, 403, { ok: false, error: '当前未开放注册，请联系超级管理员' })
         return
       }
       if (!notificationStatus().emailConfigured) {
@@ -350,7 +371,7 @@ const server = http.createServer(async (req, res) => {
       const result = await createRegistration(payload)
       json(res, 201, {
         ok: true,
-        data: { pending: result.pending, message: result.pending ? '注册申请已提交，等待管理员审批' : '注册成功，请登录', accountId: result.user.accountId },
+      data: { pending: result.pending, message: result.pending ? '注册申请已提交，等待超级管理员审批' : '注册成功，请登录', accountId: result.user.accountId },
       })
       return
     }
@@ -409,9 +430,9 @@ const server = http.createServer(async (req, res) => {
       const result = await authenticate(payload.username || payload.identifier, payload.password)
       if (!result.ok) {
         if (result.reason === 'pending') {
-          json(res, 403, { ok: false, error: '账号正在等待管理员审批' })
+          json(res, 403, { ok: false, error: '账号正在等待超级管理员审批' })
         } else if (result.reason === 'disabled') {
-          json(res, 401, { ok: false, error: '账号不可用，请联系管理员' })
+          json(res, 401, { ok: false, error: '账号不可用，请联系超级管理员' })
         } else {
           json(res, 401, { ok: false, error: '账号 ID、邮箱或密码不正确' })
         }
@@ -422,13 +443,19 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: { user: result.user } })
       return
     }
-    if (authRequired() && !(await isAuthenticated(req))) {
-      if (url.pathname.startsWith('/api/')) json(res, 401, { ok: false, error: '需要登录' })
-      else {
-        res.writeHead(302, { location: '/login' })
-        res.end()
+    if (authRequired()) {
+      const activeUser = await sessionUser(req)
+      if (!activeUser) {
+        if (url.pathname.startsWith('/api/')) json(res, 401, { ok: false, error: '需要登录' })
+        else {
+          res.writeHead(302, { location: '/login' })
+          res.end()
+        }
+        return
       }
-      return
+      enterWorkspace(activeUser.id)
+    } else {
+      enterWorkspace('local')
     }
     if (!authRequired() && url.pathname === '/login') {
       res.writeHead(302, { location: '/' })
@@ -490,8 +517,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/admin/users') {
       const current = await sessionUser(req)
-      if (!current || !['admin', 'super_admin'].includes(current.role)) {
-        json(res, 403, { ok: false, error: '需要管理员权限' })
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
         return
       }
       json(res, 200, { ok: true, data: { users: await listUsers() } })
@@ -499,8 +526,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/admin/users/review') {
       const current = await sessionUser(req)
-      if (!current || !['admin', 'super_admin'].includes(current.role)) {
-        json(res, 403, { ok: false, error: '需要管理员权限' })
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
         return
       }
       const payload = await readBody(req)
@@ -535,10 +562,89 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: await deleteUserBySuperAdmin(current.id, url.searchParams.get('id')) })
       return
     }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/data-audits') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      const archiveId = String(url.searchParams.get('archiveId') || '').trim()
+      if (archiveId) {
+        const detail = await getDataAudit(archiveId)
+        if (!detail) { json(res, 404, { ok: false, error: '找不到这份数据归档' }); return }
+        json(res, 200, { ok: true, data: detail })
+        return
+      }
+      json(res, 200, { ok: true, data: { archives: await listDataAudits(), events: await listDataAuditLog(80) } })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/data/export/catalog') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: await exportCatalog(current.id) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/export') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      try {
+        const result = await buildExportPackage(current.id, payload, {
+          sourceAccount: current,
+          pdfForPaper: paper => printPdf(paperPdfHtml(paper), `${paper.title || '错题重组卷'}.pdf`),
+          pdfForReport: doc => printPdf(reportPdfHtml(doc), `${doc.title || '学习报告'}.pdf`),
+        })
+        const date = new Date().toLocaleDateString('sv-SE')
+        const filename = `cuoti-export-${current.accountId || current.id}-${date}.zip`
+        res.writeHead(200, {
+          'content-type': 'application/zip',
+          'content-disposition': `attachment; filename="${filename}"`,
+          'content-length': result.buffer.length,
+          'cache-control': 'no-store',
+        })
+        res.end(result.buffer)
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '导出失败' })
+      }
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/import') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      try {
+        const buffer = await readRawBody(req)
+        if (!buffer.length) { json(res, 400, { ok: false, error: '请选择要导入的数据包' }); return }
+        json(res, 200, { ok: true, data: await importExportPackage(current.id, buffer, current) })
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '导入失败' })
+      }
+      return
+    }
+    const importedFileMatch = url.pathname.match(/^\/api\/imported-files\/([^/]+)$/)
+    if (req.method === 'GET' && importedFileMatch) {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 404, { ok: false, error: '文件不存在' }); return }
+      let file = null
+      try { file = await getImportedFile(current.id, decodeURIComponent(importedFileMatch[1])) } catch {}
+      if (!file) { json(res, 404, { ok: false, error: '文件不存在' }); return }
+      const name = String(file.name || 'imported.pdf').replace(/[\\/:*?"<>|\r\n]/g, '_')
+      const data = Buffer.isBuffer(file.data) ? file.data : Buffer.from(file.data?.buffer || file.data)
+      res.writeHead(200, {
+        'content-type': 'application/pdf',
+        'content-disposition': `inline; filename="imported.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        'cache-control': 'no-store',
+      })
+      res.end(data)
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/dashboard') {
       let data = null
       if (mongoEnabled()) {
         try { data = await readMongoDashboard() } catch {}
+      }
+      if (!data && mongoEnabled() && authRequired()) {
+        json(res, 503, { ok: false, error: 'MongoDB 暂不可用，无法读取账号工作区' })
+        return
       }
       json(res, 200, { ok: true, data: data || buildDashboard() })
       return
@@ -846,8 +952,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/mongo/sync') {
       const current = await sessionUser(req)
-      if (authRequired() && (!current || !['admin', 'super_admin'].includes(current.role))) {
-        json(res, 403, { ok: false, error: '需要管理员权限' })
+      if (authRequired() && (!current || current.role !== 'super_admin')) {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
         return
       }
       if (!mongoEnabled()) {
@@ -1070,6 +1176,10 @@ const server = http.createServer(async (req, res) => {
       if (mongoEnabled() && rel) {
         try { detail = await readMongoCard(rel) } catch {}
       }
+      if (!detail && mongoEnabled() && authRequired()) {
+        json(res, 404, { ok: false, error: '找不到这张错题卡' })
+        return
+      }
       detail = detail || (rel ? readCardDetail(root, rel) : null)
       if (!detail) {
         json(res, 404, { ok: false, error: '找不到这张错题卡' })
@@ -1079,6 +1189,11 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/asset') {
+      if (authRequired() && mongoEnabled() && (await sessionUser(req))?.role !== 'super_admin') {
+        res.writeHead(404)
+        res.end('not found')
+        return
+      }
       const root = dashboardRoot()
       const asset = root ? readAsset(root, url.searchParams.get('path') || '') : null
       if (!asset) {
@@ -1149,10 +1264,15 @@ const accountInit = await initAccounts({ username: USERNAME, password: PASSWORD 
     if (accountInit.migrated) console.log(`账号系统：已从 users.json 迁移 ${accountInit.migrated} 个账号到 MongoDB`)
     if (accountInit.idsAssigned) console.log(`账号系统：已为 ${accountInit.idsAssigned} 个既有账号分配数字 ID`)
     if (accountInit.superAdminPromoted) console.log('账号系统：已将一个既有管理员升级为超级管理员')
-    if (accountInit.adminSeeded) console.log(`账号系统：已初始化管理员账号 ${USERNAME}（密码以哈希保存）`)
-} else {
-  console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
-}
+    if (accountInit.legacyAdminsDemoted) console.log(`账号系统：已移除 ${accountInit.legacyAdminsDemoted} 个普通管理员角色`)
+    if (accountInit.claimedData) console.log(`账号系统：已将 ${accountInit.claimedData} 条既有数据归入超级管理员工作区`)
+    if (accountInit.adminSeeded) console.log(`账号系统：已初始化超级管理员账号 ${USERNAME}（密码以哈希保存）`)
+  } else {
+    console.warn('账号系统：MongoDB 未连接，账号登录与验证码功能暂不可用')
+  }
+  if (!authRequired() && mongoEnabled()) {
+    try { await claimUnownedData('local') } catch {}
+  }
 if (mongoEnabled()) {
   const status = mongoStatus()
   if (status.ready) console.log(`MongoDB: ${status.database}, ${status.cards} cards`)

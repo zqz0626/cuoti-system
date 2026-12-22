@@ -135,7 +135,7 @@ content-type: application/json
 
 重置成功后该账号的旧会话立即失效。相关接口每 IP 有限流。
 
-管理员额外接口（`admin` 或 `super_admin`，普通账号返回 403）：
+超级管理员额外接口（仅 `super_admin`，普通账号返回 403）：
 
 ```http
 GET /api/admin/users
@@ -145,11 +145,11 @@ content-type: application/json
 {"id":"账号id","action":"approve"}
 ```
 
-`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱以释放唯一绑定。`POST /api/mongo/sync` 也只允许 `admin` / `super_admin` 调用。账号操作的审计记录保存在 `account_audit` 集合。
+`action` 为 `approve` 或 `reject`，只能处理 `pending` 申请；拒绝时会清空该申请的已验证邮箱以释放唯一绑定。`POST /api/mongo/sync` 也只允许 `super_admin` 调用。账号操作的审计记录保存在 `account_audit` 集合。
 
 ### 超级管理员账号管理
 
-角色 `super_admin` 可以访问以下接口（普通管理员和普通账号均返回 403）：
+系统只保留 `user`（教师）与 `super_admin` 两种角色，不再有普通管理员；只有唯一的超级管理员可以访问以下接口，普通账号返回 403：
 
 ```http
 GET /api/superadmin/users
@@ -161,16 +161,55 @@ GET /api/superadmin/users
 PATCH /api/superadmin/users
 content-type: application/json
 
-{"id":"账号内部id","displayName":"新显示名","email":"new@example.com","role":"admin","status":"active"}
+{"id":"账号内部id","displayName":"新显示名","email":"new@example.com","status":"active"}
 ```
 
-`role` 可选 `user`、`admin`、`super_admin`；`status` 可选 `active`、`disabled`、`pending`、`rejected`。`active` 必须有邮箱；设为 `rejected` 会释放邮箱；修改邮箱会校验唯一并视为已验证。超级管理员不能在账号管理接口中修改或注销自己的账号，这些限制返回 400。
+`status` 可选 `active`、`disabled`、`pending`、`rejected`。`active` 必须有邮箱；设为 `rejected` 会释放邮箱；修改邮箱会校验唯一并视为已验证。角色不可修改，传入与原角色不同的 `role` 会返回 400（系统只保留一个超级管理员）。超级管理员不能在账号管理接口中修改或注销自己的账号，这些限制返回 400。
 
 ```http
 DELETE /api/superadmin/users?id=账号内部id
 ```
 
-永久注销其他账号并使其所有会话立即失效，同时使该账号尚未使用的验证码失效。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员自动升级为 `super_admin`。
+注销其他账号前，会先把该账号工作区里的 `students`、`cards`、`papers`、`documents`、`snapshots` 备份到 `data_audits` / `data_audit_records`（归属超级管理员的数据审计），再删除原数据与账号，并使其所有会话、未使用验证码失效。返回包含 `archiveId` 与 `archivedCounts`。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员升级为 `super_admin`，其余旧普通管理员角色会降为 `user`。
+
+### 账号工作区
+
+每个账号拥有独立数据工作区：`students`、`cards`、`papers`、`documents`、`snapshots` 中的每条记录都带 `ownerId`，所有业务接口按登录账号的 `ownerId` 读取和写入。超级管理员也不能通过普通业务接口看到其他账号的学生或错题。MongoDB 不可用时会返回 503，不会回退到共享的文件数据。
+
+### 数据导出与导入
+
+```http
+GET /api/data/export/catalog
+```
+
+返回当前账号可导出的学生、错题、组卷（仅元数据）、报告（仅元数据）以及已经导入的只读 PDF 列表。
+
+```http
+POST /api/data/export
+content-type: application/json
+
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"]}
+```
+
+返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。必导字段固定在 `manifest.json` 的 `requiredFields` 中。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+
+```http
+POST /api/data/import
+content-type: application/zip
+
+<上一步导出的 ZIP 二进制>
+```
+
+将学生与错题复制到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。组卷/报告 PDF 存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看，不能还原成可编辑数据。同一个导出包对同一账号只能导入一次，重复导入返回 400。
+
+超级管理员的数据审计接口：
+
+```http
+GET /api/superadmin/data-audits
+GET /api/superadmin/data-audits?archiveId=归档编号
+```
+
+第一个返回已注销账号的归档列表和最近导出/导入/归档事件；第二个返回指定归档的摘要（学生、错题、组卷、文档）。归档数据保存在独立审计集合中，只有超级管理员可读。
 
 ## 大纲
 
