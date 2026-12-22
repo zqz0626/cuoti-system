@@ -74,7 +74,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
-  navCollapsed: { intake: true, compose: true, report: true },
+  navCollapsed: { intake: true, compose: true, report: true, export: true },
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -263,6 +263,7 @@ const state = {
   exportImportBusy: false,
   exportMessage: null,
   exportTab: 'wrong',
+  exportStudentSelected: null,
   exportWrongFilter: {
     query: '', student: 'all', grade: 'all', group: 'all', type: 'wrong',
     topic: 'all', point: 'all', cause: 'all', difficulty: 'all', status: 'all',
@@ -5098,8 +5099,11 @@ function render() {
   content.dataset.view = state.view
   const activeNavView = state.view
   const activeIntakeKind = state.intakeKind === 'similar' ? 'similar' : 'wrong'
+  const activeExportTab = ['wrong', 'profiles', 'papers', 'reports'].includes(state.exportTab) ? state.exportTab : 'wrong'
   document.querySelectorAll('[data-view]').forEach(button => {
-    const active = button.dataset.view === activeNavView && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
+    const active = button.dataset.view === activeNavView
+      && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
+      && (!button.dataset.exportTab || button.dataset.exportTab === activeExportTab)
     button.dataset.active = active ? 'true' : 'false'
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
@@ -5113,7 +5117,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: '导入导出', dataAudit: '数据审计' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: ({ wrong: '学生导出', profiles: '学生画像分析', papers: '组卷导出', reports: '报告导出' }[state.exportTab] || '导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5981,11 +5985,25 @@ function normalizeWrongFilter() {
   if (!['all', 'wrong', 'similar'].includes(filter.type)) filter.type = 'wrong'
 }
 
+function selectedExportStudentIds() {
+  const students = state.exportCatalog?.students || []
+  if (state.exportStudentSelected === null || !Array.isArray(state.exportStudentSelected)) return students.map(student => String(student.id))
+  const valid = new Set(students.map(student => String(student.id)))
+  return state.exportStudentSelected.map(String).filter(id => valid.has(id))
+}
+
+function selectedExportStudents() {
+  const selected = new Set(selectedExportStudentIds())
+  return (state.exportCatalog?.students || []).filter(student => selected.has(String(student.id)))
+}
+
 function wrongFilteredCards() {
   const cards = state.exportCatalog?.cards || []
   const filter = state.exportWrongFilter || {}
   const tokens = String(filter.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const selectedNames = new Set(selectedExportStudents().map(student => student.name).filter(Boolean))
   return cards.filter(card => {
+    if (!selectedNames.has(card.student || '')) return false
     const type = card.type === 'similar' ? 'similar' : 'wrong'
     if (filter.type === 'wrong' && type !== 'wrong') return false
     if (filter.type === 'similar' && type !== 'similar') return false
@@ -6034,18 +6052,19 @@ function wrongExportRowHtml(card) {
 function wrongExportResultsHtml(cards) {
   const anonymous = Boolean(state.exportWrongAnonymous)
   const targets = state.transferTargets || []
+  const selectedStudentCount = selectedExportStudentIds().length
   return `<section class="cuoti-account-card cuoti-export-result-card">
     <div class="cuoti-export-section-head">
-      <div><h3>筛选结果</h3><p class="cuoti-export-result-summary">符合条件 <strong>${cards.length}</strong> 道 · 学生、年级、题目必含，其余字段全部导出</p></div>
+      <div><h3>错题与导出范围</h3><p class="cuoti-export-result-summary">已选 <strong>${selectedStudentCount}</strong> 名学生 · 符合条件 <strong>${cards.length}</strong> 道 · 学生、年级、题目必含，其余字段全部导出</p></div>
       <span class="cuoti-export-count-pill">${cards.length} 道</span>
     </div>
     <div class="cuoti-export-result-privacy">
       <label class="cuoti-export-anon-check"><input type="checkbox" data-export-wrong-anonymous${anonymous ? ' checked' : ''}><span><b>隐藏学生姓名</b><small>匿名学生1、匿名学生2…，PDF 中的学生姓名同步替换</small></span></label>
     </div>
-    ${cards.length ? `<div class="cuoti-export-result-list">${cards.map(wrongExportRowHtml).join('')}</div>` : '<div class="cuoti-account-note">没有符合条件的错题，请调整筛选条件。</div>'}
+    ${cards.length ? `<div class="cuoti-export-result-list">${cards.map(wrongExportRowHtml).join('')}</div>` : `<div class="cuoti-account-note">${selectedStudentCount ? '没有符合条件的错题，导出时将只包含所选学生记录。' : '请先在上方勾选要导出的学生。'}</div>`}
     <div class="cuoti-export-result-actions">
-      <small>导出包包含学生、年级、题目以及所有其他字段；${anonymous ? '学生姓名已匿名处理。' : '学生姓名保留原样。'}</small>
-      <button class="cuoti-btn cuoti-primary" type="button" data-export-wrong-start ${state.exportWrongBusy || !cards.length ? 'disabled' : ''}>${state.exportWrongBusy ? '正在生成…' : '生成错题导出包'}</button>
+      <small>导出包包含所选学生的记录和当前筛选出的错题，学生、年级、题目以及所有其他字段都会导出；${anonymous ? '学生姓名已匿名处理。' : '学生姓名保留原样。'}</small>
+      <button class="cuoti-btn cuoti-primary" type="button" data-export-wrong-start ${state.exportWrongBusy || !selectedStudentCount ? 'disabled' : ''}>${state.exportWrongBusy ? '正在生成…' : '导出学生与错题 ZIP'}</button>
     </div>
     ${isSuperAdmin() ? `<div class="cuoti-export-share-row cuoti-export-transfer-row">
       <span class="cuoti-export-inline-label">直接复制给账号</span>
@@ -6054,18 +6073,32 @@ function wrongExportResultsHtml(cards) {
   </section>`
 }
 
+function exportStudentPickCardHtml() {
+  const students = state.exportCatalog?.students || []
+  const selected = new Set(selectedExportStudentIds())
+  const allSelected = students.length > 0 && students.every(student => selected.has(String(student.id)))
+  return `<section class="cuoti-account-card cuoti-export-student-pick-card">
+    <div class="cuoti-export-section-head">
+      <div><h3>学生</h3><p class="cuoti-export-pick-sub">勾选要导出的学生；学生记录会单独写入导出包，下面的错题按所选学生和筛选条件导出。</p></div>
+      ${students.length ? `<button class="cuoti-export-all" type="button" data-export-students-all>${allSelected ? '取消全选' : '全选'}</button>` : ''}
+    </div>
+    ${students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${students.map(student => `<label class="cuoti-export-choice"><input type="checkbox" data-export-student-pick value="${esc(student.id)}"${selected.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade, student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>` : '<div class="cuoti-account-note">当前工作区还没有学生。</div>'}
+    <div class="cuoti-export-pick-actions"><span data-export-student-count>已选 ${selected.size} / ${students.length} 名学生</span></div>
+  </section>`
+}
+
 function wrongExportTabHtml() {
   normalizeWrongFilter()
   const filter = state.exportWrongFilter
   return `<div class="cuoti-export-tab-body">
+    ${exportStudentPickCardHtml()}
     <section class="cuoti-account-card cuoti-export-filter-card">
       <div class="cuoti-export-section-head">
-        <div><h3>筛选错题</h3><p class="cuoti-export-filter-sub">可按关键词、学生、年级、分组、题型、专题、知识点、错因、难度、状态、标签、来源和日期筛选。</p></div>
+        <div><h3>筛选学生错题</h3><p class="cuoti-export-filter-sub">可按关键词、年级、分组、题型、专题、知识点、错因、难度、状态、标签、来源和日期筛选所选学生的错题。</p></div>
         <button class="cuoti-export-all" type="button" data-wrong-reset>重置筛选</button>
       </div>
       <div class="cuoti-export-filter-grid">
         <label class="cuoti-export-filter-field cuoti-export-filter-search"><span>关键词</span><input type="search" data-wrong-filter="query" value="${esc(filter.query || '')}" placeholder="搜索学生、题目、专题、知识点、错因…"></label>
-        ${wrongFilterSelectHtml('student')}
         ${wrongFilterSelectHtml('grade')}
         ${wrongFilterSelectHtml('group')}
         <label class="cuoti-export-filter-field"><span>题型</span><select data-wrong-filter="type"><option value="all"${filter.type === 'all' ? ' selected' : ''}>全部题型</option><option value="wrong"${filter.type === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${filter.type === 'similar' ? ' selected' : ''}>同类型题</option></select></label>
@@ -6152,9 +6185,8 @@ function dataExportPageHtml() {
   return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
     <section class="cuoti-account-card cuoti-export-intro">
       <h2>导入导出</h2>
-      <p class="cuoti-account-note">错题、学生画像分析、组卷和报告分开导出；页面底部可导入已有数据包。</p>
+      <p class="cuoti-account-note">学生（含错题）、学生画像分析、组卷和报告分开导出；页面底部可导入已有数据包。</p>
       ${message}
-      ${exportTabsHtml()}
     </section>
     ${tabBody}
     ${exportImportCardHtml(catalog)}
@@ -6168,6 +6200,24 @@ function defaultWrongFilter() {
 function refreshWrongResults() {
   const host = document.getElementById('wrong-export-results')
   if (host) host.innerHTML = wrongExportResultsHtml(wrongFilteredCards())
+}
+
+function updateExportStudentsUi() {
+  const students = state.exportCatalog?.students || []
+  const selected = new Set(selectedExportStudentIds())
+  const count = document.querySelector('[data-export-student-count]')
+  if (count) count.textContent = `已选 ${selected.size} / ${students.length} 名学生`
+  const allButton = document.querySelector('[data-export-students-all]')
+  if (allButton) allButton.textContent = students.length > 0 && students.every(student => selected.has(String(student.id))) ? '取消全选' : '全选'
+  refreshWrongResults()
+}
+
+function toggleAllExportStudents() {
+  const students = state.exportCatalog?.students || []
+  const allIds = students.map(student => String(student.id))
+  const selected = new Set(selectedExportStudentIds())
+  state.exportStudentSelected = students.length > 0 && students.every(student => selected.has(String(student.id))) ? [] : allIds
+  render()
 }
 
 function exportPickStateKey(kind) {
@@ -6243,8 +6293,9 @@ async function downloadExportZipResponse(response, fallbackFilename) {
 async function startWrongExport() {
   if (state.exportWrongBusy) return
   const cards = wrongFilteredCards()
-  if (!cards.length) {
-    state.exportMessage = { text: '当前筛选没有可导出的错题', error: true }
+  const studentIds = selectedExportStudentIds()
+  if (!studentIds.length) {
+    state.exportMessage = { text: '请至少选择一名要导出的学生', error: true }
     render()
     return
   }
@@ -6256,13 +6307,15 @@ async function startWrongExport() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        studentIds,
         cardIds: cards.map(card => card.id),
+        includeStudentCards: false,
         expandLinkedSimilar: false,
         privacy: { anonymizeName: Boolean(state.exportWrongAnonymous) },
       }),
     })
     await downloadExportZipResponse(response, 'cuoti-export.zip')
-    state.exportMessage = { text: `错题导出包已生成并开始下载：${cards.length} 道。${state.exportWrongAnonymous ? '学生姓名已匿名处理。' : ''}`, error: false }
+    state.exportMessage = { text: `学生导出包已生成并开始下载：学生 ${studentIds.length} 名、错题 ${cards.length} 道。${state.exportWrongAnonymous ? '学生姓名已匿名处理。' : ''}`, error: false }
     invalidateDataAuditCache()
   } catch (error) {
     state.exportMessage = { text: error.message || '导出失败', error: true }
@@ -6276,13 +6329,14 @@ async function startWrongTransfer() {
   if (!isSuperAdmin() || state.transferBusy) return
   const target = (state.transferTargets || []).find(item => item.id === state.transferTargetId)
   const cards = wrongFilteredCards()
+  const studentIds = selectedExportStudentIds()
   if (!target) {
     state.exportMessage = { text: '请先选择接收数据的目标账号', error: true }
     render()
     return
   }
-  if (!cards.length) {
-    state.exportMessage = { text: '当前筛选没有可复制的错题', error: true }
+  if (!studentIds.length) {
+    state.exportMessage = { text: '请至少选择一名要复制的学生', error: true }
     render()
     return
   }
@@ -6294,7 +6348,9 @@ async function startWrongTransfer() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        studentIds,
         cardIds: cards.map(card => card.id),
+        includeStudentCards: false,
         expandLinkedSimilar: false,
         privacy: { anonymizeName: Boolean(state.exportWrongAnonymous) },
         targetUserId: target.id,
@@ -6304,7 +6360,7 @@ async function startWrongTransfer() {
     const body = await response.json().catch(() => ({}))
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     const counts = body.data?.counts || {}
-    state.exportMessage = { text: `已直接复制给账号 ID ${target.accountId}（${target.displayName}）：错题 ${counts.cards || 0} 道。原账号数据保留。`, error: false }
+    state.exportMessage = { text: `已直接复制给账号 ID ${target.accountId}（${target.displayName}）：学生 ${counts.students || 0} 名、错题 ${counts.cards || 0} 道。原账号数据保留。`, error: false }
     invalidateDataAuditCache()
   } catch (error) {
     state.exportMessage = { text: error.message || '复制失败', error: true }
@@ -6374,6 +6430,12 @@ async function loadExportCatalog(force = false) {
     const fieldKeys = optionalExportFieldKeys()
     if (!Array.isArray(state.exportFields)) state.exportFields = fieldKeys
     else state.exportFields = state.exportFields.filter(key => fieldKeys.includes(key))
+    const studentIds = state.exportCatalog.students.map(student => String(student.id))
+    if (!Array.isArray(state.exportStudentSelected)) state.exportStudentSelected = studentIds
+    else {
+      const valid = new Set(studentIds)
+      state.exportStudentSelected = state.exportStudentSelected.map(String).filter(id => valid.has(id))
+    }
     if (isSuperAdmin()) {
       const usersResponse = await fetch('/api/superadmin/users', { cache: 'no-store' })
       if (usersResponse.status === 401) { location.href = '/login'; return }
@@ -8245,6 +8307,7 @@ sidebar.addEventListener('click', event => {
   const button = event.target.closest('[data-view]')
   if (!button) return
   if (button.dataset.view === 'intake' && button.dataset.intakeKind) setIntakeKind(button.dataset.intakeKind)
+  if (button.dataset.view === 'dataExport' && button.dataset.exportTab) state.exportTab = button.dataset.exportTab
   state.view = button.dataset.view
   if (state.view === 'help') showHelp()
   else if (state.view === 'composeHistory') {
@@ -8506,6 +8569,14 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-export-student-pick]')) {
+    const next = new Set(selectedExportStudentIds())
+    if (event.target.checked) next.add(event.target.value)
+    else next.delete(event.target.value)
+    state.exportStudentSelected = [...next]
+    updateExportStudentsUi()
+    return
+  }
   if (event.target.matches('[data-wrong-filter]')) {
     state.exportWrongFilter[event.target.dataset.wrongFilter] = event.target.value
     refreshWrongResults()
@@ -8731,6 +8802,8 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const exportStudentsAll = event.target.closest('[data-export-students-all]')
+  if (exportStudentsAll) { toggleAllExportStudents(); return }
   const exportTab = event.target.closest('[data-export-tab]')
   if (exportTab) { state.exportTab = exportTab.dataset.exportTab; state.exportMessage = null; render(); return }
   const wrongReset = event.target.closest('[data-wrong-reset]')

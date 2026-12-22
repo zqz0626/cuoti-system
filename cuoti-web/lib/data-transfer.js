@@ -325,7 +325,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   ])
   const chosenStudents = students.filter(student => selectedStudentIds.includes(String(student._id)))
   const chosenNames = chosenStudents.map(student => student.name).filter(Boolean)
-  const chosenCards = collectExportCards(cards, selectedCardIds, chosenNames, selection.expandLinkedSimilar !== false)
+  const chosenCards = collectExportCards(cards, selectedCardIds, selection.includeStudentCards === false ? [] : chosenNames, selection.expandLinkedSimilar !== false)
   const chosenPapers = papers.filter(paper => selectedPaperIds.includes(String(paper._id)))
   const chosenReports = documents.filter(doc => selectedReportIds.includes(String(doc._id)))
   if ((selectedStudentIds.length && !chosenStudents.length) || (selectedCardIds.length && !chosenCards.some(card => selectedCardIds.includes(String(card._id)))) || (selectedPaperIds.length && !chosenPapers.length) || (selectedReportIds.length && !chosenReports.length)) {
