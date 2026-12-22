@@ -13,6 +13,20 @@ const themeIcon = document.getElementById('theme-icon')
 const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
 const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/></svg>'
 
+const AI_PROVIDER_LINKS = [
+  { name: 'DeepSeek 开放平台', url: 'https://platform.deepseek.com/' },
+  { name: '阿里云百炼（通义千问）', url: 'https://bailian.console.aliyun.com/' },
+  { name: '智谱开放平台（GLM）', url: 'https://open.bigmodel.cn/' },
+  { name: 'Kimi 开放平台（Moonshot）', url: 'https://platform.moonshot.cn/' },
+  { name: '火山方舟（豆包）', url: 'https://console.volcengine.com/ark' },
+  { name: 'OpenAI Platform', url: 'https://platform.openai.com/' },
+  { name: 'Google AI Studio（Gemini）', url: 'https://aistudio.google.com/' },
+]
+
+function aiProviderLinkAnchors(links = AI_PROVIDER_LINKS) {
+  return (links || []).map(link => `<a class="cuoti-provider-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.name)}</a>`).join('')
+}
+
 function applyTheme(theme, persist = true) {
   const light = theme === 'light'
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
@@ -295,6 +309,7 @@ function openConfirmDialog(options = {}) {
     action: typeof options.action === 'function' ? options.action : (typeof options.onConfirm === 'function' ? options.onConfirm : null),
     onClose: typeof options.onClose === 'function' ? options.onClose : null,
     returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    links: Array.isArray(options.links) ? options.links : [],
   }
   renderConfirmDialog()
 }
@@ -318,6 +333,7 @@ function renderConfirmDialog() {
     <div class="cuoti-modal cuoti-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="cuoti-confirm-title" aria-describedby="cuoti-confirm-message">
       <div class="cuoti-student-create-head"><div><div class="cuoti-modal-kicker">${esc(kicker)}</div><div class="cuoti-modal-title" id="cuoti-confirm-title">${esc(dialog.title)}</div></div><button class="cuoti-close" type="button" data-confirm-cancel aria-label="关闭"${dialog.busy ? ' disabled' : ''}>×</button></div>
       <p class="cuoti-confirm-message" id="cuoti-confirm-message">${esc(dialog.message)}</p>
+      ${dialog.links?.length ? `<div class="cuoti-confirm-links"><span>常用模型官网（可去官网获取 API Key）</span><div class="cuoti-provider-link-list">${aiProviderLinkAnchors(dialog.links)}</div></div>` : ''}
       ${dialog.error ? `<div class="cuoti-error cuoti-confirm-error">${esc(dialog.error)}</div>` : ''}
       <div class="cuoti-confirm-actions">${dialog.single ? '' : `<button class="cuoti-btn" type="button" data-confirm-cancel${dialog.busy ? ' disabled' : ''}>${esc(dialog.cancelLabel)}</button>`}<button class="cuoti-btn ${dialog.danger ? 'cuoti-ai-danger-solid' : 'cuoti-primary'}" type="button" data-confirm-ok${dialog.busy ? ' disabled' : ''}>${esc(dialog.busy ? '处理中…' : dialog.confirmLabel)}</button></div>
     </div>
@@ -4097,9 +4113,47 @@ function nextOutlineName(templates, base) {
   return name
 }
 
+function promptAddAiConfig() {
+  openConfirmDialog({
+    title: '还没有配置 AI 模型',
+    message: '当前账号还没有绑定 AI API，暂时不能使用 AI 分析。要现在去「AI 设置」添加模型地址、模型名和 API Key 吗？AI 设置只对当前账号可见。',
+    confirmLabel: '去添加',
+    cancelLabel: '暂不添加',
+    danger: false,
+    links: AI_PROVIDER_LINKS,
+    onConfirm: async () => { await openAiSettingsForNewConfig() },
+  })
+}
+
+async function openAiSettingsForNewConfig() {
+  state.view = 'settings'
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  if (!state.aiSettings || !state.aiPrompts) await loadAiSettings()
+  resetAiConfigDraft()
+  state.aiConfigCreating = true
+  state.aiConfigEditing = true
+  state.aiSettingsError = ''
+  state.aiSettingsMessage = ''
+  render()
+  const card = document.querySelector('.cuoti-ai-connection-card')
+  if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  const input = document.querySelector('[data-ai-config-name]')
+  if (input) input.focus({ preventScroll: true })
+}
+
 async function openAiRunModal(scenario, context = {}, title = '') {
   if (state.aiRun?.running) return
-  if (!state.aiPrompts) await loadAiSettings()
+  if (!state.aiPrompts || !state.aiSettings) await loadAiSettings()
+  if (!state.aiSettings) {
+    if (state.aiSettingsError) openNoticeDialog({ title: 'AI 设置读取失败', message: `无法读取当前账号的 AI 设置：${state.aiSettingsError}` })
+    else promptAddAiConfig()
+    return
+  }
+  if (!state.aiSettings.enabled) {
+    promptAddAiConfig()
+    return
+  }
   const definition = state.aiPrompts?.scenarios?.[scenario]
   if (!definition) {
     openNoticeDialog({ title: 'AI 设置尚未加载', message: 'AI 设置还没有加载，请先打开左侧“AI 设置”，加载后再试。' })
@@ -4209,6 +4263,10 @@ function aiSettingsPageHtml() {
           <div class="cuoti-ai-config-foot"><span>${item.source === 'env' ? '环境变量' : (item.hasKey ? '密钥已保存' : '密钥未保存')}</span><div>${!item.active ? `<button type="button" data-ai-config-activate="${esc(item.id)}">设为当前</button>` : ''}${item.editable ? `<button type="button" data-ai-config-edit="${esc(item.id)}">编辑</button><button type="button" class="cuoti-ai-danger" data-ai-config-delete="${esc(item.id)}">删除</button>` : ''}</div></div>
         </article>`).join('') : '<div class="cuoti-ai-config-empty">还没有模型配置。点右上角“+ 新增配置”添加第一套。</div>'}
       </div>
+      ${!config.enabled ? `<div class="cuoti-ai-provider-panel">
+        <div class="cuoti-ai-provider-panel-head"><b>常用模型官网</b><span>去官网获取 API Key，再填到下面的配置里；AI 设置只对当前账号可见。</span></div>
+        <div class="cuoti-provider-link-list">${aiProviderLinkAnchors()}</div>
+      </div>` : ''}
       ${showConfigEditor ? `<div class="cuoti-ai-config-editor" data-env="${draftIsEnv ? 'true' : 'false'}">
         <div class="cuoti-ai-config-editor-head"><div><b>${draftIsEnv ? '环境变量配置' : (state.aiConfigId ? '编辑配置' : '新增配置')}</b><span>${draftIsEnv ? '由服务器环境变量提供，不能在这里修改' : '密钥只保存在服务端，不会回传到页面'}</span></div>${state.aiConfigId && !draftIsEnv ? `<span class="cuoti-ai-editing-badge">正在编辑</span>` : ''}</div>
         <div class="cuoti-ai-config-grid">
