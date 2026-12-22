@@ -4562,3 +4562,9 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 @media (max-width: 900px) {
   .cuoti-import-preview-modal { max-height: calc(100vh - 32px); padding: 18px; }
 }
+
+/* Student export sub-tabs (students / student profile analyses) */
+.cuoti-export-subtabs { display: inline-flex; align-self: start; justify-self: start; max-width: 100%; gap: 3px; padding: 4px; border: 1px solid var(--cuoti-border); border-radius: 11px; background: var(--cuoti-surface-2); overflow-x: auto; }
+.cuoti-export-subtab { flex: none; min-height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--cuoti-muted); font: inherit; font-size: 12px; cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
+.cuoti-export-subtab:hover { color: var(--cuoti-text); }
+.cuoti-export-subtab[data-active="true"] { background: var(--cuoti-surface); color: var(--cuoti-text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
