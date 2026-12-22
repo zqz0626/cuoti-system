@@ -466,3 +466,28 @@ export async function getImportedFile(ownerId, id) {
   if (!db) return null
   return db.collection('imported_files').findOne({ _id: String(id || ''), ownerId })
 }
+
+export async function transferExportToAccount(sourceOwnerId, selection, targetUserId, actor, options = {}) {
+  const db = mongoDatabase()
+  if (!db) throw new Error('MongoDB 未连接')
+  const target = await db.collection('users').findOne({ id: String(targetUserId || ''), status: 'active' })
+  if (!target) throw new Error('目标账号不存在或不是已启用状态')
+  if (target.id === String(sourceOwnerId || '')) throw new Error('不能把数据复制给自己')
+  const pkg = await buildExportPackage(sourceOwnerId, selection, {
+    sourceAccount: actor,
+    pdfForPaper: options.pdfForPaper,
+    pdfForReport: options.pdfForReport,
+  })
+  const imported = await importExportPackage(target.id, pkg.buffer, actor)
+  await logDataAuditEvent('data_transferred', actor, {
+    exportId: pkg.manifest.exportId,
+    targetAccountId: target.accountId ?? null,
+    targetDisplayName: target.displayName || '',
+    counts: imported.counts,
+  })
+  return {
+    ...imported,
+    targetAccountId: target.accountId ?? null,
+    targetDisplayName: target.displayName || '',
+  }
+}

@@ -12,7 +12,7 @@ import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiP
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog } from './lib/data-audit.js'
-import { exportCatalog, buildExportPackage, importExportPackage, getImportedFile, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
+import { exportCatalog, buildExportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
@@ -617,6 +617,24 @@ const server = http.createServer(async (req, res) => {
         json(res, 200, { ok: true, data: await importExportPackage(current.id, buffer, current) })
       } catch (error) {
         json(res, 400, { ok: false, error: error.message || '导入失败' })
+      }
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/transfer') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '只有超级管理员可以直接把数据复制给账号' })
+        return
+      }
+      const payload = await readBody(req)
+      try {
+        const result = await transferExportToAccount(current.id, payload, payload.targetUserId, current, {
+          pdfForPaper: paper => printPdf(paperPdfHtml(paper), `${paper.title || '错题重组卷'}.pdf`),
+          pdfForReport: doc => printPdf(reportPdfHtml(doc), `${doc.title || '学习报告'}.pdf`),
+        })
+        json(res, 200, { ok: true, data: result })
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '复制失败' })
       }
       return
     }

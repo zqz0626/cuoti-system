@@ -233,6 +233,9 @@ const state = {
   exportBusy: false,
   exportImportBusy: false,
   exportMessage: null,
+  transferTargets: [],
+  transferTargetId: '',
+  transferBusy: false,
   aiPromptTab: 'intake',
   aiPromptDirty: false,
   aiPromptSaving: false,
@@ -5309,6 +5312,9 @@ function adminAccountsPageHtml() {
       const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
       const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
       const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
+      const pendingActions = !self && user.status === 'pending'
+        ? `<button class="cuoti-btn cuoti-primary" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="approve"${state.adminReviewing ? ' disabled' : ''}>通过</button><button class="cuoti-btn" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="reject"${state.adminReviewing ? ' disabled' : ''}>不通过</button>`
+        : ''
       return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
         <div class="cuoti-super-user-info">
           <strong>ID ${esc(String(user.accountId ?? ''))} · ${esc(user.displayName)}</strong>
@@ -5318,7 +5324,7 @@ function adminAccountsPageHtml() {
           ${contact}${bio}
         </div>
         <div class="cuoti-super-user-actions">
-          ${self ? '<span class="cuoti-account-role">当前登录</span>' : `<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`}
+          ${self ? '<span class="cuoti-account-role">当前登录</span>' : `${pendingActions}<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`}
         </div>
       </div>`
     }).join('')
@@ -5326,7 +5332,7 @@ function adminAccountsPageHtml() {
   return `<div class="cuoti-account-page cuoti-super-page">
     <section class="cuoti-account-card">
       <h2>所有注册账号</h2>
-      <p class="cuoti-account-note">共 ${users.length} 个账号。可查看账号 ID、显示名、邮箱、角色、状态和注册登录时间；可修改除自己以外账号的账号信息，或注销账号。注销后该账号立即失效且无法恢复。</p>
+      <p class="cuoti-account-note">共 ${users.length} 个账号。待审批账号可以直接点「通过」或「不通过」；也可以编辑账号信息，或注销账号。注销后该账号立即失效且无法恢复。</p>
       <div class="cuoti-super-list">${body}</div>
     </section>
     ${editing ? superEditFormHtml(editing) : ''}
@@ -5458,7 +5464,7 @@ function openDataAudit(archiveId) {
 }
 
 function dataAuditEventText(event) {
-  return ({ data_exported: '导出数据包', data_imported: '导入数据包', account_deleted_archive: '注销账号并归档' }[event] || event || '数据操作')
+  return ({ data_exported: '导出数据包', data_imported: '导入数据包', data_transferred: '直接复制数据给账号', account_deleted_archive: '注销账号并归档' }[event] || event || '数据操作')
 }
 
 function dataAuditCountText(counts = {}) {
@@ -5565,6 +5571,7 @@ function dataExportPageHtml() {
   const totalSelected = ['students', 'cards', 'papers', 'reports'].reduce((sum, kind) => sum + exportSelectionIds(kind).length, 0)
   const message = state.exportMessage ? `<div class="cuoti-account-message" data-error="${state.exportMessage.error ? 'true' : 'false'}">${esc(state.exportMessage.text)}</div>` : ''
   const imported = catalog.importedFiles || []
+  const targets = state.transferTargets || []
   return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
     <section class="cuoti-account-card">
       <h2>导出数据</h2>
@@ -5598,6 +5605,17 @@ function dataExportPageHtml() {
         <button class="cuoti-btn cuoti-primary" type="button" data-export-start ${state.exportBusy || !totalSelected ? 'disabled' : ''}>${state.exportBusy ? '正在生成…' : '生成并下载导出包'}</button>
       </div>
     </section>
+    ${isSuperAdmin() ? `<section class="cuoti-account-card">
+      <h2>直接复制给账号</h2>
+      <p class="cuoti-account-note">把上面勾选的数据直接复制到另一个已启用账号的工作区，不需要先下载再导入。原账号保留副本，目标账号得到独立副本，之后各自修改互不影响；组卷和报告在目标账号中仍然只给只读 PDF。</p>
+      ${targets.length ? `<div class="cuoti-export-transfer-row">
+        <select data-transfer-target>
+          <option value="">选择接收账号…</option>
+          ${targets.map(target => `<option value="${esc(target.id)}"${state.transferTargetId === target.id ? ' selected' : ''}>ID ${esc(String(target.accountId ?? ''))} · ${esc(target.displayName || '')}${target.email ? ` · ${esc(target.email)}` : ''}</option>`).join('')}
+        </select>
+        <button class="cuoti-btn cuoti-primary" type="button" data-transfer-start ${state.transferBusy || !totalSelected || !state.transferTargetId ? 'disabled' : ''}>${state.transferBusy ? '正在复制…' : '复制选中数据给该账号'}</button>
+      </div>` : '<div class="cuoti-account-note">暂无其他已启用账号可以作为接收方。</div>'}
+    </section>` : ''}
     <section class="cuoti-account-card">
       <h2>导入数据包</h2>
       <p class="cuoti-account-note">导入后，学生和错题会成为当前账号工作区里的独立副本；组卷和报告 PDF 只能查看，不能重新编辑。如果当前账号已有同名学生会自动加「（导入）」后缀，不会覆盖原数据。</p>
@@ -5628,6 +5646,19 @@ async function loadExportCatalog(force = false) {
       students: catalog.students || [], cards: catalog.cards || [], papers: catalog.papers || [],
       reports: catalog.reports || [], importedFiles: catalog.importedFiles || [],
     }
+    if (isSuperAdmin()) {
+      const usersResponse = await fetch('/api/superadmin/users', { cache: 'no-store' })
+      if (usersResponse.status === 401) { location.href = '/login'; return }
+      const usersBody = await usersResponse.json().catch(() => ({}))
+      if (!usersResponse.ok || !usersBody.ok) throw new Error(usersBody.error || `HTTP ${usersResponse.status}`)
+      state.transferTargets = (usersBody.data?.users || [])
+        .filter(user => user.id !== state.account?.id && user.status === 'active')
+        .map(user => ({ id: user.id, accountId: user.accountId, displayName: user.displayName || '', email: user.email || '' }))
+      if (state.transferTargetId && !state.transferTargets.some(user => user.id === state.transferTargetId)) state.transferTargetId = ''
+    } else {
+      state.transferTargets = []
+      state.transferTargetId = ''
+    }
     state.exportStudents = pruneExportSelection(state.exportCatalog.students, state.exportStudents)
     state.exportCards = pruneExportSelection(state.exportCatalog.cards, state.exportCards)
     state.exportPapers = pruneExportSelection(state.exportCatalog.papers, state.exportPapers)
@@ -5657,6 +5688,8 @@ function updateExportSelectionUi() {
   if (start) start.disabled = Boolean(state.exportBusy) || total === 0
   const clear = document.querySelector('[data-export-clear]')
   if (clear) clear.disabled = total === 0
+  const transfer = document.querySelector('[data-transfer-start]')
+  if (transfer) transfer.disabled = Boolean(state.transferBusy) || total === 0 || !state.transferTargetId
 }
 
 function toggleAllExportChoices(kind) {
@@ -5710,6 +5743,47 @@ async function startExportPackage() {
     state.exportMessage = { text: error.message || '导出失败', error: true }
   } finally {
     state.exportBusy = false
+    if (state.view === 'dataExport') render()
+  }
+}
+
+async function startDirectTransfer() {
+  if (!isSuperAdmin() || state.transferBusy) return
+  const target = (state.transferTargets || []).find(item => item.id === state.transferTargetId)
+  const selection = {
+    studentIds: state.exportStudents, cardIds: state.exportCards,
+    paperIds: state.exportPapers, reportIds: state.exportReports,
+  }
+  if (!target) {
+    state.exportMessage = { text: '请先选择接收数据的目标账号', error: true }
+    render()
+    return
+  }
+  if (!selection.studentIds.length && !selection.cardIds.length && !selection.paperIds.length && !selection.reportIds.length) {
+    state.exportMessage = { text: '请至少选择一项要复制的数据', error: true }
+    render()
+    return
+  }
+  state.transferBusy = true
+  state.exportMessage = null
+  render()
+  try {
+    const response = await fetch('/api/data/transfer', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...selection, targetUserId: target.id }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const counts = body.data?.counts || {}
+    state.exportMessage = {
+      text: `已直接复制给账号 ID ${target.accountId}（${target.displayName}）：学生 ${counts.students || 0} 名、错题 ${counts.cards || 0} 道、组卷 PDF ${counts.papers || 0} 份、报告 PDF ${counts.reports || 0} 份。原账号数据保留。`,
+      error: false,
+    }
+  } catch (error) {
+    state.exportMessage = { text: error.message || '复制失败', error: true }
+  } finally {
+    state.transferBusy = false
     if (state.view === 'dataExport') render()
   }
 }
@@ -5773,6 +5847,8 @@ function isSuperAdmin() {
 }
 
 function updateAdminAccountsNav() {
+  const personalNav = document.getElementById('personal-nav')
+  if (personalNav) personalNav.hidden = !state.account
   const nav = document.getElementById('admin-accounts-nav')
   if (nav) nav.hidden = !isSuperAdmin()
   const exportNav = document.getElementById('data-export-nav')
@@ -6066,10 +6142,16 @@ async function reviewAccount(userId, action) {
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     state.accountNotice = { text: action === 'approve' ? '已批准该账号' : '已拒绝该注册申请', error: false }
-    state.adminUsers = null
-    await loadAdminUsers(true)
+    if (state.view === 'adminAccounts') {
+      state.superUsers = null
+      await loadSuperUsers(true)
+    } else {
+      state.adminUsers = null
+      await loadAdminUsers(true)
+    }
   } catch (error) {
-    state.adminUsersError = error.message || String(error)
+    if (state.view === 'adminAccounts') state.superUsersError = error.message || String(error)
+    else state.adminUsersError = error.message || String(error)
   } finally {
     state.adminReviewing = ''
     if (state.view === 'account') render()
@@ -7629,6 +7711,11 @@ content.addEventListener('change', event => {
     updateExportSelectionUi()
     return
   }
+  if (event.target.matches('[data-transfer-target]')) {
+    state.transferTargetId = event.target.value
+    updateExportSelectionUi()
+    return
+  }
   if (event.target.matches('[data-super-user-field]')) {
     if (!state.superEditForm) state.superEditForm = {}
     state.superEditForm[event.target.dataset.superUserField] = event.target.value
@@ -7816,6 +7903,8 @@ content.addEventListener('click', event => {
   }
   const exportStart = event.target.closest('[data-export-start]')
   if (exportStart) { startExportPackage(); return }
+  const transferStart = event.target.closest('[data-transfer-start]')
+  if (transferStart) { startDirectTransfer(); return }
   const exportImportPick = event.target.closest('[data-export-import-pick]')
   if (exportImportPick) { document.getElementById('export-import-file')?.click(); return }
   const exportRetry = event.target.closest('[data-export-retry]')
@@ -7823,6 +7912,11 @@ content.addEventListener('click', event => {
   const accountRetry = event.target.closest('[data-account-retry]')
   if (accountRetry) {
     loadAccount()
+    return
+  }
+  const superUserReview = event.target.closest('[data-super-user-review]')
+  if (superUserReview) {
+    reviewAccount(superUserReview.dataset.superUserReview, superUserReview.dataset.superReviewAction)
     return
   }
   const superUserEdit = event.target.closest('[data-super-user-edit]')

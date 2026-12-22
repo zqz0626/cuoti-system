@@ -202,6 +202,15 @@ content-type: application/zip
 
 将学生与错题复制到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。组卷/报告 PDF 存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看，不能还原成可编辑数据。同一个导出包对同一账号只能导入一次，重复导入返回 400。
 
+```http
+POST /api/data/transfer
+content-type: application/json
+
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"targetUserId":"接收账号内部id"}
+```
+
+仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
+
 超级管理员的数据审计接口：
 
 ```http
