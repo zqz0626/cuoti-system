@@ -5804,10 +5804,9 @@ function exportFieldsHtml() {
     <div class="cuoti-export-field-groups">
       ${groups.map(group => `<div class="cuoti-export-field-group">
         <b>${esc(group.label)}</b>
-        <div class="cuoti-export-field-options">${(group.fields || []).map(field => `<label class="cuoti-export-field-option">
+        <div class="cuoti-export-field-options">${(group.fields || []).map(field => `<label class="cuoti-export-field-option"${field.hint ? ` title="${esc(field.hint)}"` : ''}>
           <input type="checkbox" data-export-field="${esc(field.key)}"${selected.has(field.key) ? ' checked' : ''}>
           <span>${esc(field.label)}</span>
-          ${field.hint ? `<small>${esc(field.hint)}</small>` : ''}
         </label>`).join('')}</div>
       </div>`).join('')}
     </div>
