@@ -230,13 +230,13 @@ function imageDataUrl(image) {
   return { mime, ext, data: Buffer.from(match[2], 'base64') }
 }
 
-function collectExportCards(cards, selectedCards, selectedStudentNames) {
+function collectExportCards(cards, selectedCards, selectedStudentNames, expandLinkedSimilar = true) {
   const selectedIds = new Set(selectedCards.map(String))
   const selectedNames = new Set(selectedStudentNames)
   const seed = cards.filter(card => selectedIds.has(String(card._id)) || selectedNames.has(card.student))
   const seedWrongIds = new Set(seed.filter(card => card.type !== 'similar').map(card => String(card._id)))
-  const linkedSimilar = cards.filter(card => card.type === 'similar'
-    && (card.relatedWrongIds || []).some(id => seedWrongIds.has(String(id))))
+  const linkedSimilar = expandLinkedSimilar ? cards.filter(card => card.type === 'similar'
+    && (card.relatedWrongIds || []).some(id => seedWrongIds.has(String(id)))) : []
   const map = new Map()
   for (const card of [...seed, ...linkedSimilar]) map.set(String(card._id), card)
   return [...map.values()]
@@ -244,13 +244,14 @@ function collectExportCards(cards, selectedCards, selectedStudentNames) {
 
 export async function exportCatalog(ownerId) {
   const db = mongoDatabase()
-  if (!db) return { students: [], cards: [], papers: [], reports: [], importedFiles: [], fields: EXPORT_FIELD_GROUPS }
-  const [students, cards, papers, reports, importedFiles] = await Promise.all([
+  if (!db) return { students: [], cards: [], papers: [], reports: [], importedFiles: [], profiles: [], fields: EXPORT_FIELD_GROUPS }
+  const [students, cards, papers, reports, importedFiles, profiles] = await Promise.all([
     db.collection('students').find({ ownerId }).sort({ name: 1 }).toArray(),
     db.collection('cards').find({ ownerId }).sort({ date: -1, createdAt: -1 }).toArray(),
     db.collection('papers').find({ ownerId }).sort({ createdAt: -1 }).toArray(),
     db.collection('documents').find({ ownerId, type: '学习报告' }).sort({ updatedAt: -1 }).toArray(),
     db.collection('imported_files').find({ ownerId }, { projection: { data: 0 } }).sort({ createdAt: -1 }).toArray(),
+    db.collection('documents').find({ ownerId, type: '学生画像分析' }).sort({ createdAt: -1 }).toArray(),
   ])
   const studentByName = new Map(students.map(student => [student.name, student]))
   const gradeOf = (name, fallback = '') => String(fallback || studentByName.get(name)?.grade || '')
@@ -265,6 +266,7 @@ export async function exportCatalog(ownerId) {
       id: String(card._id), student: card.student || '', date: card.date || '', type: card.type === 'similar' ? 'similar' : 'wrong',
       grade: gradeOf(card.student, card.grade || ''), group: groupOf(card.student),
       topic: card.topic || '', point: card.point || '', cause: card.cause || '', difficulty: card.difficulty || '', status: card.status || '',
+      tags: Array.isArray(card.tags) ? card.tags : [], source: card.source || card.meta?.source || '',
       preview: String(card.question || card.body || '').replace(/[#>*_`\[\]()!-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90),
       imageCount: Array.isArray(card.images) ? card.images.length : 0,
     })),
@@ -281,6 +283,12 @@ export async function exportCatalog(ownerId) {
     importedFiles: importedFiles.map(file => ({
       id: String(file._id), kind: file.kind || '', name: file.name || '', title: file.title || '', student: file.student || '',
       createdAt: file.createdAt || '',
+    })),
+    profiles: profiles.map(profile => ({
+      id: String(profile._id), title: profile.title || '学生画像分析', student: profile.student || '',
+      grade: profile.grade || '', confidence: profile.confidence || profile.result?.confidence || '',
+      summary: String(profile.summary || profile.result?.summary || '').slice(0, 160),
+      createdAt: profile.createdAt || '', updatedAt: profile.updatedAt || '',
     })),
   }
 }
@@ -317,7 +325,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   ])
   const chosenStudents = students.filter(student => selectedStudentIds.includes(String(student._id)))
   const chosenNames = chosenStudents.map(student => student.name).filter(Boolean)
-  const chosenCards = collectExportCards(cards, selectedCardIds, chosenNames)
+  const chosenCards = collectExportCards(cards, selectedCardIds, chosenNames, selection.expandLinkedSimilar !== false)
   const chosenPapers = papers.filter(paper => selectedPaperIds.includes(String(paper._id)))
   const chosenReports = documents.filter(doc => selectedReportIds.includes(String(doc._id)))
   if ((selectedStudentIds.length && !chosenStudents.length) || (selectedCardIds.length && !chosenCards.some(card => selectedCardIds.includes(String(card._id)))) || (selectedPaperIds.length && !chosenPapers.length) || (selectedReportIds.length && !chosenReports.length)) {
@@ -511,9 +519,11 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const exportedAt = new Date().toISOString()
   const exportId = `export_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   const selectedFieldList = EXPORT_FIELD_LIST.filter(field => effectiveFields.has(field.key))
+  const hasStructured = exportStudents.length > 0 || exportCards.length > 0
   const manifest = {
     format: 'cuoti-export',
     version: 1,
+    pdfOnly: !hasStructured,
     exportId,
     exportedAt,
     sourceAccount: {
@@ -573,12 +583,15 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     ...privacyNotes,
     '本包不包含账号密码、邮箱验证码、模型 API Key、审计日志或未选中的数据。',
   ].filter(Boolean).join('\n')
-  entries.unshift(
-    { name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') },
-    { name: 'README.txt', data: Buffer.from(readme, 'utf8') },
-    { name: 'students.json', data: Buffer.from(JSON.stringify(exportStudents, null, 2), 'utf8') },
-    { name: 'cards.json', data: Buffer.from(JSON.stringify(exportCards, null, 2), 'utf8') },
-  )
+  const prefixEntries = [{ name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') }]
+  if (hasStructured) {
+    prefixEntries.push(
+      { name: 'README.txt', data: Buffer.from(readme, 'utf8') },
+      { name: 'students.json', data: Buffer.from(JSON.stringify(exportStudents, null, 2), 'utf8') },
+      { name: 'cards.json', data: Buffer.from(JSON.stringify(exportCards, null, 2), 'utf8') },
+    )
+  }
+  entries.unshift(...prefixEntries)
   entries.push(...imageEntries)
   const buffer = createZip(entries)
   await logDataAuditEvent('data_exported', options.sourceAccount || {}, {
@@ -740,6 +753,50 @@ export async function getImportedFile(ownerId, id) {
   const db = mongoDatabase()
   if (!db) return null
   return db.collection('imported_files').findOne({ _id: String(id || ''), ownerId })
+}
+
+export async function buildProfileExportPackage(ownerId, profileIds, options = {}) {
+  const db = mongoDatabase()
+  if (!db) throw new Error('MongoDB 未连接')
+  const selected = stringArray(profileIds)
+  if (!selected.length) throw new Error('请至少选择一份学生画像分析')
+  const docs = await db.collection('documents').find({
+    ownerId, type: '学生画像分析', _id: { $in: selected },
+  }).sort({ createdAt: -1 }).toArray()
+  if (!docs.length) throw new Error('所选学生画像分析不存在或不属于当前账号，请刷新页面后重试')
+  const exported = docs.map(doc => {
+    const { ownerId: _ownerId, ...rest } = doc
+    return rest
+  })
+  const exportedAt = new Date().toISOString()
+  const exportId = `profile_export_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
+  const manifest = {
+    format: 'cuoti-profile-export',
+    version: 1,
+    exportId,
+    exportedAt,
+    counts: { profiles: exported.length },
+    profiles: exported.map(doc => ({
+      title: doc.title || '学生画像分析', student: doc.student || '', grade: doc.grade || '', createdAt: doc.createdAt || '',
+    })),
+    note: 'ZIP 内的 profile-analyses.json 为学生画像分析的结构化数据，只包含当前账号所选记录。',
+  }
+  const readme = [
+    'cuoti-web 学生画像分析导出',
+    `导出时间：${exportedAt}`,
+    `共 ${exported.length} 份学生画像分析，数据在 profile-analyses.json 中。`,
+    '本包不包含账号密码、邮箱验证码、模型 API Key 或未选中的画像分析。',
+  ].join('\n')
+  const buffer = createZip([
+    { name: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') },
+    { name: 'README.txt', data: Buffer.from(readme, 'utf8') },
+    { name: 'profile-analyses.json', data: Buffer.from(JSON.stringify(exported, null, 2), 'utf8') },
+  ])
+  await logDataAuditEvent('data_exported', options.sourceAccount || {}, {
+    exportId, kind: 'student_profile_analyses', counts: manifest.counts,
+    studentNames: [...new Set(exported.map(doc => doc.student).filter(Boolean))],
+  })
+  return { buffer, manifest }
 }
 
 export async function transferExportToAccount(sourceOwnerId, selection, targetUserId, actor, options = {}) {

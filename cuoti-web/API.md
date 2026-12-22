@@ -176,13 +176,13 @@ DELETE /api/superadmin/users?id=账号内部id
 
 每个账号拥有独立数据工作区：`students`、`cards`、`papers`、`documents`、`snapshots` 中的每条记录都带 `ownerId`，所有业务接口按登录账号的 `ownerId` 读取和写入。超级管理员也不能通过普通业务接口看到其他账号的学生或错题。MongoDB 不可用时会返回 503，不会回退到共享的文件数据。
 
-### 数据导出与导入
+### 导入导出
 
 ```http
 GET /api/data/export/catalog
 ```
 
-返回当前账号可导出的学生、错题、组卷（仅元数据）、报告（仅元数据）、已经导入的只读 PDF 列表，以及可选的导出字段配置 `fields`（每个字段包含 `key` 和中文 `label`）。
+返回当前账号可导出的学生、错题、组卷（仅元数据）、学习报告（仅元数据）、学生画像分析（仅元数据）、已经导入的只读 PDF 列表，以及可选的导出字段配置 `fields`。
 
 ```http
 POST /api/data/export
@@ -191,7 +191,18 @@ content-type: application/json
 {"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic","card.tags"],"privacy":{"anonymizeName":false,"hideGrade":false,"hideGroup":false,"hideQuestion":false,"hideMyAnswer":false,"hideCorrectAnswer":false,"hideAnalysis":false,"hideImages":false,"hidePoint":false,"hideCause":false,"hideDifficulty":false,"hideDate":false}}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的所有错题和关联同类型题一起导出；只选错题时会带上所属学生的基本资料。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文和 PDF）；`hideGrade`、`hideGroup` 隐藏年级/分组；`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应题目内容/属性（作用于 JSON 与题卡正文）。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生会连同该学生的所有错题和关联同类型题一起导出；只选错题时会带上所属学生的基本资料。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文和 PDF）；`hideGrade`、`hideGroup`、`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应内容/属性（作用于 JSON 与题卡正文）。新建错题导出传入 `"expandLinkedSimilar": false` 时只导出 `cardIds` 指定的题目，不再自动追加关联同类型题。只选组卷或报告时，ZIP 只包含 `manifest.json` 和对应 PDF（`manifest.pdfOnly: true`），不生成空的 `students.json` / `cards.json`。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+
+学生画像分析导出：
+
+```http
+POST /api/data/export/profiles
+content-type: application/json
+
+{"profileIds":["画像分析 _id"]}
+```
+
+返回一个 ZIP，内含 `manifest.json`、`README.txt` 和 `profile-analyses.json`（所选学生画像分析的结构化数据），只包含当前账号自己的画像分析；学生画像分析导出不会混入学生错题或组卷/报告 PDF。
 
 ```http
 POST /api/data/import

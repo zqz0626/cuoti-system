@@ -12,7 +12,7 @@ import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiP
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
-import { exportCatalog, buildExportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
+import { exportCatalog, buildExportPackage, buildProfileExportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
@@ -589,6 +589,26 @@ const server = http.createServer(async (req, res) => {
       const current = await sessionUser(req)
       if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
       json(res, 200, { ok: true, data: await exportCatalog(current.id) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/data/export/profiles') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      try {
+        const result = await buildProfileExportPackage(current.id, payload.profileIds || [], { sourceAccount: current })
+        const date = new Date().toLocaleDateString('sv-SE')
+        const filename = `cuoti-profiles-${current.accountId || current.id}-${date}.zip`
+        res.writeHead(200, {
+          'content-type': 'application/zip',
+          'content-disposition': `attachment; filename="${filename}"`,
+          'content-length': result.buffer.length,
+          'cache-control': 'no-store',
+        })
+        res.end(result.buffer)
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '导出失败' })
+      }
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/data/export') {
