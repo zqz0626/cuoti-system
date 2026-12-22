@@ -34,7 +34,7 @@ function emailSettings() {
 
 export function emailConfigured() {
   const settings = emailSettings()
-  return Boolean(settings.host && settings.port && settings.from.address && settings.from.address.includes('@'))
+  return Boolean(settings.host && settings.port && settings.from.address && settings.from.address.includes('@') && (!settings.user || settings.pass))
 }
 
 function smsProvider() {
