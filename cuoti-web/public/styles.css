@@ -4362,3 +4362,6 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-confirm-links { display: grid; gap: 8px; margin: -2px 0 16px; }
 .cuoti-confirm-links > span { color: var(--cuoti-muted); font-size: 12px; }
 .cuoti-confirm-links .cuoti-provider-link { min-height: 26px; padding: 2px 9px; font-size: 11px; }
+
+/* Account/data pages fill the content column instead of leaving a right-side gap on wide screens */
+.cuoti-account-page, .cuoti-super-page { max-width: none; }
