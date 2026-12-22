@@ -5247,7 +5247,12 @@ async function loadDashboard() {
   }
 }
 
+function collapseNavGroups() {
+  state.navCollapsed = { intake: true, compose: true, report: true, export: true }
+}
+
 function showHelp() {
+  collapseNavGroups()
   state.view = 'help'
   if (state.help) render()
   else loadHelp()
@@ -5315,6 +5320,7 @@ async function loadAccount() {
 }
 
 function openAccountView() {
+  collapseNavGroups()
   state.view = 'account'
   state.accountNotice = null
   if (!state.account && !state.accountLoading) loadAccount()
@@ -8500,12 +8506,17 @@ sidebar.addEventListener('click', event => {
   const navToggle = event.target.closest('[data-nav-toggle]')
   if (navToggle) {
     const group = navToggle.dataset.navToggle
-    state.navCollapsed = { ...(state.navCollapsed || {}), [group]: !state.navCollapsed?.[group] }
+    const opening = state.navCollapsed?.[group] === false
+    collapseNavGroups()
+    if (!opening) state.navCollapsed[group] = false
     render()
     return
   }
   const button = event.target.closest('[data-view]')
   if (!button) return
+  const parentGroup = button.closest('[data-nav-group]')?.dataset.navGroup
+  collapseNavGroups()
+  if (parentGroup) state.navCollapsed[parentGroup] = false
   if (button.dataset.view === 'intake' && button.dataset.intakeKind) setIntakeKind(button.dataset.intakeKind)
   if (button.dataset.view === 'dataExport' && button.dataset.exportTab) state.exportTab = button.dataset.exportTab
   state.view = button.dataset.view
