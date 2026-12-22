@@ -8,28 +8,28 @@ export const EXPORT_FIELD_GROUPS = [
     id: 'student',
     label: '学生',
     fields: [
-      { key: 'student.name', label: '学生姓名', hint: '不勾选时用“匿名学生1、匿名学生2…”代替' },
-      { key: 'student.grade', label: '年级' },
-      { key: 'student.group', label: '分组 / 班级' },
+      { key: 'student.name', label: '学生姓名', required: true },
+      { key: 'student.grade', label: '年级', required: true },
+      { key: 'student.group', label: '分组 / 班级', required: true },
     ],
   },
   {
     id: 'card',
     label: '题库',
     fields: [
-      { key: 'card.question', label: '题目' },
-      { key: 'card.myAnswer', label: '学生答案' },
-      { key: 'card.correctAnswer', label: '正确答案' },
-      { key: 'card.analysis', label: '解析 / 过程' },
+      { key: 'card.question', label: '题目', required: true },
+      { key: 'card.myAnswer', label: '学生答案', required: true },
+      { key: 'card.correctAnswer', label: '正确答案', required: true },
+      { key: 'card.analysis', label: '解析 / 过程', required: true },
       { key: 'card.topic', label: '专题' },
-      { key: 'card.point', label: '知识点' },
-      { key: 'card.cause', label: '错因' },
-      { key: 'card.difficulty', label: '难度' },
-      { key: 'card.date', label: '日期' },
+      { key: 'card.point', label: '知识点', required: true },
+      { key: 'card.cause', label: '错因', required: true },
+      { key: 'card.difficulty', label: '难度', required: true },
+      { key: 'card.date', label: '日期', required: true },
       { key: 'card.tags', label: '标签' },
       { key: 'card.source', label: '来源' },
       { key: 'card.status', label: '状态' },
-      { key: 'card.images', label: '图片' },
+      { key: 'card.images', label: '图片', required: true },
     ],
   },
 ]
@@ -41,7 +41,8 @@ function selectedExportFields(value) {
   if (!Array.isArray(value)) return new Set(EXPORT_FIELD_KEYS)
   const keys = value.map(key => String(key || '').trim())
   if (keys.includes('card.content')) keys.push('card.question', 'card.myAnswer', 'card.correctAnswer', 'card.analysis')
-  return new Set(keys.filter(key => EXPORT_FIELD_KEYS.has(key)))
+  const required = EXPORT_FIELD_LIST.filter(field => field.required).map(field => field.key)
+  return new Set([...required, ...keys.filter(key => EXPORT_FIELD_KEYS.has(key))])
 }
 
 function replaceNamesDeep(value, aliases) {
@@ -292,9 +293,11 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const selectedPaperIds = stringArray(selection.paperIds)
   const selectedReportIds = stringArray(selection.reportIds)
   const fields = selectedExportFields(selection.fields)
-  if (!fields.size) throw new Error('请至少保留一个导出字段')
   const includeField = key => fields.has(key)
-  const showStudentName = includeField('student.name')
+  const privacy = selection.privacy && typeof selection.privacy === 'object' ? selection.privacy : null
+  const showStudentName = privacy ? privacy.anonymizeName !== true : includeField('student.name')
+  const includeGrade = privacy ? privacy.hideGrade !== true : includeField('student.grade')
+  const includeGroup = privacy ? privacy.hideGroup !== true : includeField('student.group')
   if (!selectedStudentIds.length && !selectedCardIds.length && !selectedPaperIds.length && !selectedReportIds.length) {
     throw new Error('请至少选择一名学生、一道错题、一份组卷或一份报告')
   }
@@ -333,10 +336,10 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       exportId,
       ...(showStudentName ? { sourceId: student._id !== undefined ? String(student._id) : '' } : {}),
       name,
-      ...(includeField('student.grade') ? { grade: student.grade || '' } : {}),
-      ...(includeField('student.group') ? { group: student.group || '' } : {}),
+      ...(includeGrade ? { grade: student.grade || '' } : {}),
+      ...(includeGroup ? { group: student.group || '' } : {}),
       ...(!synthetic ? {
-        ...(includeField('student.group') ? { class_name: student.class_name || '' } : {}),
+        ...(includeGroup ? { class_name: student.class_name || '' } : {}),
         created_at: student.created_at || '',
       } : {}),
     }
@@ -380,7 +383,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       delete copy.images
     }
     const meta = copy.meta && typeof copy.meta === 'object' ? { ...copy.meta } : copy.meta
-    if (!includeField('student.grade')) {
+    if (!includeGrade) {
       delete copy.grade
       if (meta) delete meta.grade
     }
@@ -519,18 +522,23 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     },
     selectedFields: selectedFieldList.map(field => ({ key: field.key, label: field.label })),
     anonymous: !showStudentName,
+    privacy: { anonymizeName: !showStudentName, hideGrade: !includeGrade, hideGroup: !includeGroup },
     warnings,
     papers: papersManifest,
     reports: reportsManifest,
-    note: 'students.json 和 cards.json 可按所选字段重新导入；未勾选的字段不会导出，匿名导出时学生姓名会替换为匿名编号。papers/ 与 reports/ 只有 PDF，只读查看，不包含可编辑源数据。',
+    note: 'students.json 和 cards.json 可按可选字段重新导入；固定导出字段始终包含，学生身份可按隐私设置匿名或隐藏。papers/ 与 reports/ 只有 PDF，只读查看，不包含可编辑源数据。',
   }
+  const privacyNotes = []
+  if (!showStudentName) privacyNotes.push('学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。')
+  if (!includeGrade) privacyNotes.push('年级：已隐藏，导入后显示为未填写。')
+  if (!includeGroup) privacyNotes.push('分组/班级：已隐藏。')
   const readme = [
     'cuoti-web 数据导出包',
     `导出时间：${exportedAt}`,
     '学生与错题：students.json、cards.json（含图片文件 images/），可导入到另一个账号的工作区，导入后是独立副本。',
     '组卷与报告：只包含 PDF，可查看或下载，不能在导入后重新编辑。',
     '导出字段：' + selectedFieldList.map(field => field.label).join('、'),
-    showStudentName ? '' : '学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。',
+    ...privacyNotes,
     '本包不包含账号密码、邮箱验证码、模型 API Key、审计日志或未选中的数据。',
   ].filter(Boolean).join('\n')
   entries.unshift(

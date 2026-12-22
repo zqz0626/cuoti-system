@@ -4412,3 +4412,41 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-export-field-group > b { padding-top: 0; }
   .cuoti-export-filterbar { padding: 7px; }
 }
+
+/* Export fields: fixed, optional, privacy, and summary */
+.cuoti-export-fields-card .cuoti-export-section-head { align-items: flex-start; margin-bottom: 14px; }
+.cuoti-export-fields-sub { margin: 4px 0 0; color: var(--cuoti-muted); font-size: 11px; line-height: 1.55; }
+.cuoti-export-block-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; margin-bottom: 8px; }
+.cuoti-export-block-head b { color: var(--cuoti-text); font-size: 12px; font-weight: 600; }
+.cuoti-export-block-head span { color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+.cuoti-export-fixed-block, .cuoti-export-optional-block { padding: 12px 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-surface-2) 46%, transparent); }
+.cuoti-export-optional-block { margin-top: 10px; }
+.cuoti-export-fixed-groups { display: grid; gap: 8px; }
+.cuoti-export-fixed-row { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cuoti-export-row-label { padding-top: 5px; color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-export-fixed-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.cuoti-export-fixed-field { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 8px; border: 1px dashed color-mix(in srgb, var(--cuoti-border) 80%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--cuoti-surface-2) 55%, transparent); color: var(--cuoti-muted); font-size: 11px; line-height: 1.3; cursor: default; }
+.cuoti-export-page .cuoti-export-fixed-field input[type="checkbox"] { width: 12px; height: 12px; margin: 0; opacity: .6; }
+.cuoti-export-privacy-block { margin-top: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border)); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-accent) 4%, var(--cuoti-surface)); }
+.cuoti-export-privacy-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cuoti-export-privacy-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.cuoti-export-privacy-option:hover { background: color-mix(in srgb, var(--cuoti-accent) 4%, transparent); }
+.cuoti-export-privacy-option:has(input:checked) { border-color: color-mix(in srgb, var(--cuoti-accent) 28%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 7%, transparent); }
+.cuoti-export-privacy-option input { flex: none; margin: 2px 0 0; }
+.cuoti-export-privacy-option > span { display: grid; gap: 2px; min-width: 0; }
+.cuoti-export-privacy-option b { color: var(--cuoti-text); font-size: 12px; font-weight: 600; }
+.cuoti-export-privacy-option small { color: var(--cuoti-muted); font-size: 10.5px; line-height: 1.45; }
+.cuoti-export-summary { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--cuoti-accent); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--cuoti-accent) 6%, var(--cuoti-surface-2)); }
+.cuoti-export-summary > span { flex: none; padding-top: 1px; color: var(--cuoti-accent); font-size: 11px; font-weight: 600; }
+.cuoti-export-summary p { margin: 0; color: var(--cuoti-text); font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .cuoti-export-privacy-options { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .cuoti-export-fixed-row { grid-template-columns: 1fr; gap: 4px; }
+  .cuoti-export-row-label { padding-top: 0; }
+}
+
+/* Keep fixed fields readable while still visually locked */
+.cuoti-export-fixed-field { color: color-mix(in srgb, var(--cuoti-text) 76%, var(--cuoti-muted)); border-color: var(--cuoti-border); }
+.cuoti-export-page .cuoti-export-fixed-field input[type="checkbox"] { accent-color: var(--cuoti-accent); opacity: .8; }

@@ -188,10 +188,10 @@ GET /api/data/export/catalog
 POST /api/data/export
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","student.grade","student.group","card.question","card.myAnswer","card.correctAnswer","card.analysis","card.topic","card.point","card.cause","card.difficulty","card.date","card.tags","card.source","card.status","card.images"]}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic","card.tags"],"privacy":{"anonymizeName":false,"hideGrade":false,"hideGroup":false}}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。`fields` 省略时默认导出全部字段，传空数组会返回 400；未勾选的字段会从 `students.json`、`cards.json` 和相关 PDF 中移除，历史字段 `card.content` 仍兼容为同时选择题目、学生答案、正确答案和解析。关闭 `student.name` 时，学生姓名会替换为“匿名学生1、匿名学生2…”（包括卡片关联学生、正文中的姓名和 PDF），`manifest.json` 中的 `selectedFields` 记录本次导出字段，`anonymous` 标记是否匿名。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生会连同该学生的错题一起导出；只选错题时会带上所属学生的基本资料。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独处理学生身份：`anonymizeName` 把学生姓名替换为“匿名学生1、匿名学生2…”（包括卡片关联学生、正文和 PDF），`hideGrade`/`hideGroup` 隐藏年级/分组；`manifest.json` 的 `selectedFields` 记录导出字段，`anonymous`、`privacy` 记录隐私处理。ZIP 包含 `students.json`、`cards.json`、`images/`，以及选中的 `papers/*.pdf`、`reports/*.pdf`；组卷和报告不包含可编辑 JSON，PDF 标记为 `viewOnly: true`。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
 
 ```http
 POST /api/data/import
@@ -206,10 +206,10 @@ content-type: application/zip
 POST /api/data/transfer
 content-type: application/json
 
-{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["student.name","card.question","card.correctAnswer"],"targetUserId":"接收账号内部id"}
+{"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic"],"privacy":{"anonymizeName":true,"hideGrade":false,"hideGroup":false},"targetUserId":"接收账号内部id"}
 ```
 
-仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与导出包使用同一套字段和匿名规则。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
+仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与 `privacy` 与导出包使用同一套可选字段和隐私规则。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
 
 超级管理员的数据审计接口：
 

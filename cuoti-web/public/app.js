@@ -250,6 +250,7 @@ const state = {
   exportPapers: [],
   exportReports: [],
   exportFields: null,
+  exportPrivacy: { anonymizeName: false, hideGrade: false, hideGroup: false },
   exportQuery: '',
   exportCardType: 'all',
   exportGradeFilter: 'all',
@@ -5765,13 +5766,20 @@ function exportSelectionIds(kind) {
   return key && Array.isArray(state[key]) ? state[key] : []
 }
 
+function exportFieldList() {
+  return (state.exportCatalog?.fields || []).flatMap(group => group.fields || [])
+}
+
 function exportFieldKeys() {
-  return (state.exportCatalog?.fields || []).flatMap(group => (group.fields || []).map(field => field.key))
+  return exportFieldList().map(field => field.key)
+}
+
+function optionalExportFieldKeys() {
+  return exportFieldList().filter(field => !field.required).map(field => field.key)
 }
 
 function selectedExportFields() {
-  const all = exportFieldKeys()
-  return all.filter(key => (state.exportFields || []).includes(key))
+  return exportFieldList().filter(field => field.required || (state.exportFields || []).includes(field.key)).map(field => field.key)
 }
 
 function exportFilterOptions(field) {
@@ -5789,28 +5797,59 @@ function exportFilterOptions(field) {
   return options
 }
 
+function exportSummaryText() {
+  const fields = exportFieldList()
+  const privacy = state.exportPrivacy || {}
+  const required = fields.filter(field => field.required).map(field => {
+    if (field.key === 'student.name' && privacy.anonymizeName) return `${field.label}（匿名）`
+    if (field.key === 'student.grade' && privacy.hideGrade) return ''
+    if (field.key === 'student.group' && privacy.hideGroup) return ''
+    return field.label
+  }).filter(Boolean)
+  const optional = fields.filter(field => !field.required && (state.exportFields || []).includes(field.key)).map(field => field.label)
+  const privacyParts = []
+  privacyParts.push(privacy.anonymizeName ? '学生姓名匿名（匿名学生1、匿名学生2…）' : '学生姓名保留原样')
+  if (privacy.hideGrade) privacyParts.push('不导出年级')
+  if (privacy.hideGroup) privacyParts.push('不导出分组/班级')
+  return `固定导出：${required.join('、')}。可选：${optional.length ? optional.join('、') : '未选'}。隐私：${privacyParts.join('；')}。`
+}
+
 function exportFieldsHtml() {
-  const groups = state.exportCatalog?.fields || []
-  if (!groups.length) return ''
-  const selected = new Set(selectedExportFields())
-  const allSelected = selected.size === exportFieldKeys().length
-  const anonymous = !selected.has('student.name')
+  const fields = exportFieldList()
+  if (!fields.length) return ''
+  const selectedOptional = new Set((state.exportFields || []).filter(key => optionalExportFieldKeys().includes(key)))
+  const optionalFields = fields.filter(field => !field.required)
+  const allOptionalSelected = optionalFields.length > 0 && selectedOptional.size === optionalFields.length
+  const fixedChip = field => `<label class="cuoti-export-fixed-field" title="固定导出，不可取消"><input type="checkbox" data-export-field="${esc(field.key)}" checked disabled><span>${esc(field.label)}</span></label>`
+  const optionalChip = field => `<label class="cuoti-export-field-option"><input type="checkbox" data-export-field="${esc(field.key)}"${selectedOptional.has(field.key) ? ' checked' : ''}><span>${esc(field.label)}</span></label>`
+  const studentFixed = fields.filter(field => field.required && field.key.startsWith('student.'))
+  const cardFixed = fields.filter(field => field.required && field.key.startsWith('card.'))
+  const privacy = state.exportPrivacy || {}
   return `<section class="cuoti-account-card cuoti-export-fields-card">
     <div class="cuoti-export-section-head">
-      <h3>导出字段</h3>
-      <button class="cuoti-export-all" type="button" data-export-fields-all>${allSelected ? '取消全选' : '全选'}</button>
+      <div><h3>导出字段</h3><p class="cuoti-export-fields-sub">固定字段始终包含且不可取消；可选字段按需勾选。</p></div>
+      <button class="cuoti-export-all" type="button" data-export-fields-all>${allOptionalSelected ? '清空可选' : '全选可选'}</button>
     </div>
-    <p class="cuoti-account-note">勾选要写入导出包的内容；未勾选的字段不会导出。关闭「学生姓名」会用“匿名学生1、匿名学生2…”代替，并同步替换错题内容和 PDF 中的学生姓名。</p>
-    <div class="cuoti-export-field-groups">
-      ${groups.map(group => `<div class="cuoti-export-field-group">
-        <b>${esc(group.label)}</b>
-        <div class="cuoti-export-field-options">${(group.fields || []).map(field => `<label class="cuoti-export-field-option"${field.hint ? ` title="${esc(field.hint)}"` : ''}>
-          <input type="checkbox" data-export-field="${esc(field.key)}"${selected.has(field.key) ? ' checked' : ''}>
-          <span>${esc(field.label)}</span>
-        </label>`).join('')}</div>
-      </div>`).join('')}
+    <div class="cuoti-export-fixed-block">
+      <div class="cuoti-export-block-head"><b>固定导出</b><span>不可取消</span></div>
+      <div class="cuoti-export-fixed-groups">
+        <div class="cuoti-export-fixed-row"><span class="cuoti-export-row-label">学生</span><div class="cuoti-export-fixed-fields">${studentFixed.map(fixedChip).join('')}</div></div>
+        <div class="cuoti-export-fixed-row"><span class="cuoti-export-row-label">题库</span><div class="cuoti-export-fixed-fields">${cardFixed.map(fixedChip).join('')}</div></div>
+      </div>
     </div>
-    <div class="cuoti-export-anon-note" data-export-anon-note style="${anonymous ? '' : 'display:none'}">当前按匿名处理：学生姓名会替换为匿名编号，导出说明和 PDF 中也不会出现真实学生姓名。</div>
+    <div class="cuoti-export-optional-block">
+      <div class="cuoti-export-block-head"><b>可选字段</b><span>不勾选不会导出</span></div>
+      <div class="cuoti-export-field-options">${optionalFields.map(optionalChip).join('')}</div>
+    </div>
+    <div class="cuoti-export-privacy-block">
+      <div class="cuoti-export-block-head"><b>隐私处理</b><span>单独处理固定字段里的学生身份信息，导出结构不变</span></div>
+      <div class="cuoti-export-privacy-options">
+        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="anonymizeName"${privacy.anonymizeName ? ' checked' : ''}><span><b>匿名学生姓名</b><small>用“匿名学生1、匿名学生2…”代替，PDF 同步替换</small></span></label>
+        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="hideGrade"${privacy.hideGrade ? ' checked' : ''}><span><b>不导出年级</b><small>导入后显示为未填写</small></span></label>
+        <label class="cuoti-export-privacy-option"><input type="checkbox" data-export-privacy="hideGroup"${privacy.hideGroup ? ' checked' : ''}><span><b>不导出分组 / 班级</b><small>仅移除身份信息</small></span></label>
+      </div>
+    </div>
+    <div class="cuoti-export-summary"><span>将导出</span><p data-export-summary>${esc(exportSummaryText())}</p></div>
   </section>`
 }
 
@@ -5933,7 +5972,7 @@ async function loadExportCatalog(force = false) {
       reports: catalog.reports || [], importedFiles: catalog.importedFiles || [],
       fields: catalog.fields || [],
     }
-    const fieldKeys = exportFieldKeys()
+    const fieldKeys = optionalExportFieldKeys()
     if (!Array.isArray(state.exportFields)) state.exportFields = fieldKeys
     else state.exportFields = state.exportFields.filter(key => fieldKeys.includes(key))
     if (isSuperAdmin()) {
@@ -5988,18 +6027,19 @@ function updateExportSelectionUi() {
 }
 
 function updateExportFieldUi() {
-  const all = exportFieldKeys()
-  const selected = selectedExportFields()
-  const allSelected = all.length > 0 && selected.length === all.length
+  const optional = optionalExportFieldKeys()
+  const selected = optional.filter(key => (state.exportFields || []).includes(key))
+  const allSelected = optional.length > 0 && selected.length === optional.length
   const allButton = document.querySelector('[data-export-fields-all]')
-  if (allButton) allButton.textContent = allSelected ? '取消全选' : '全选'
-  const note = document.querySelector('[data-export-anon-note]')
-  if (note) note.style.display = selected.includes('student.name') ? 'none' : ''
+  if (allButton) allButton.textContent = allSelected ? '清空可选' : '全选可选'
+  const summary = document.querySelector('[data-export-summary]')
+  if (summary) summary.textContent = exportSummaryText()
 }
 
 function toggleAllExportFields() {
-  const all = exportFieldKeys()
-  state.exportFields = all.length > 0 && selectedExportFields().length === all.length ? [] : all
+  const optional = optionalExportFieldKeys()
+  const selected = optional.filter(key => (state.exportFields || []).includes(key))
+  state.exportFields = optional.length > 0 && selected.length === optional.length ? [] : optional
   render()
 }
 
@@ -6051,6 +6091,7 @@ function exportSelectionPayload() {
     studentIds: state.exportStudents, cardIds: state.exportCards,
     paperIds: state.exportPapers, reportIds: state.exportReports,
     fields: selectedExportFields(),
+    privacy: { ...(state.exportPrivacy || {}) },
   }
 }
 
@@ -8069,10 +8110,17 @@ content.addEventListener('change', event => {
     return
   }
   if (event.target.matches('[data-export-field]')) {
-    const next = new Set(selectedExportFields())
+    const next = new Set((state.exportFields || []).filter(key => optionalExportFieldKeys().includes(key)))
     if (event.target.checked) next.add(event.target.dataset.exportField)
     else next.delete(event.target.dataset.exportField)
     state.exportFields = [...next]
+    updateExportFieldUi()
+    updateExportSelectionUi()
+    return
+  }
+  if (event.target.matches('[data-export-privacy]')) {
+    state.exportPrivacy = { anonymizeName: false, hideGrade: false, hideGroup: false, ...(state.exportPrivacy || {}) }
+    state.exportPrivacy[event.target.dataset.exportPrivacy] = Boolean(event.target.checked)
     updateExportFieldUi()
     updateExportSelectionUi()
     return
