@@ -4671,3 +4671,25 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-profile-facts { grid-template-columns: minmax(0, 1fr); }
   .cuoti-profile-fact.full { grid-column: auto; }
 }
+
+/* Account security action cards and modal */
+.cuoti-security-actions { gap: 14px; }
+.cuoti-security-action-card { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 18px; border: 1px solid var(--cuoti-border); border-radius: 14px; background: color-mix(in srgb, var(--cuoti-surface-2) 62%, transparent); }
+.cuoti-security-action-icon { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent); color: var(--cuoti-accent); font-size: 20px; font-weight: 700; letter-spacing: -2px; }
+.cuoti-security-action-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.cuoti-security-action-info h3 { margin: 0; font-size: 14px; }
+.cuoti-security-action-info p { margin: 0; color: var(--cuoti-text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.cuoti-security-action-info small { color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+.cuoti-security-action-card > .cuoti-btn { flex: none; min-height: 34px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
+.cuoti-account-security-modal { width: min(580px, calc(100vw - 32px)); max-height: calc(100vh - 72px); overflow: auto; padding: 22px 24px; }
+.cuoti-account-security-modal h2 { margin: 4px 0 0; font-size: 20px; letter-spacing: -.02em; }
+.cuoti-account-security-lead { margin: 10px 0 16px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.65; }
+.cuoti-account-security-modal-body .cuoti-identity-block { margin: 0; }
+.cuoti-account-security-modal-body .cuoti-account-field:last-of-type { margin-bottom: 0; }
+@media (max-width: 920px) {
+  .cuoti-account-security-grid.cuoti-security-actions { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .cuoti-security-action-card { flex-wrap: wrap; align-items: flex-start; }
+  .cuoti-security-action-card > .cuoti-btn { width: 100%; }
+}

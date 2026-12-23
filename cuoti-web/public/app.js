@@ -210,6 +210,7 @@ const state = {
   accountLoading: false,
   accountError: '',
   accountEditing: false,
+  accountSecurityModal: null,
   accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '', birthday: '', avatar: '' },
   accountSaving: false,
   accountNotice: null,
@@ -7380,6 +7381,50 @@ function identityBlockHtml(channel, label, current, verifiedAt, placeholder) {
   </div>`
 }
 
+function renderAccountSecurityModal() {
+  const type = state.accountSecurityModal
+  const user = state.account
+  if (!type || !user) return
+  const email = type === 'email'
+  const body = email
+    ? identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')
+    : `<form data-account-password-form>
+        <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+        <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <div class="cuoti-account-form-foot">
+          <button class="cuoti-btn cuoti-primary" type="submit">确认修改</button>
+          <span class="cuoti-account-message" data-account-password-message></span>
+        </div>
+      </form>`
+  modalRoot.innerHTML = `<div class="cuoti-backdrop">
+    <section class="cuoti-modal cuoti-account-security-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-account-security-title">
+      <div class="cuoti-modal-viewer-head">
+        <div><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">${email ? '修改邮箱' : '修改密码'}</h2></div>
+        <button class="cuoti-close" type="button" data-account-security-close aria-label="关闭">×</button>
+      </div>
+      <p class="cuoti-account-security-lead">${email ? '填写新邮箱并获取验证码，验证成功后新邮箱立即生效，可用于登录和找回密码。' : '修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。'}</p>
+      <div class="cuoti-account-security-modal-body">${body}</div>
+    </section>
+  </div>`
+}
+
+function openAccountSecurityModal(type) {
+  if (!state.account) return
+  state.accountSecurityModal = type === 'password' ? 'password' : 'email'
+  if (state.accountSecurityModal === 'email') {
+    state.identityInputs = { ...(state.identityInputs || {}), email: '' }
+    state.identityCodes = { ...(state.identityCodes || {}), email: '' }
+    state.identityNotice = { ...(state.identityNotice || {}), email: { text: '', error: false } }
+  }
+  renderAccountSecurityModal()
+}
+
+function closeAccountSecurityModal() {
+  state.accountSecurityModal = null
+  if (modalRoot.querySelector('.cuoti-account-security-modal')) modalRoot.innerHTML = ''
+}
+
 function accountPageHtml() {
   if (!state.account) {
     const loading = state.accountLoading
@@ -7401,6 +7446,7 @@ function accountPageHtml() {
   const fact = (label, value, options = {}) => `<div class="cuoti-profile-fact${options.full ? ' full' : ''}"><span>${esc(label)}</span>${value ? `<strong>${esc(value)}</strong>` : '<strong class="cuoti-profile-empty">未填写</strong>'}</div>`
   const profileFacts = `<div class="cuoti-profile-facts">
     ${fact('用户名', form.displayName || user.displayName)}
+    ${fact('邮箱', user.email ? `${user.email}${user.emailVerifiedAt ? ' · 已验证' : ''}` : '未绑定')}
     ${fact('生日', form.birthday)}
     ${fact('年龄', ageText)}
     ${fact('学校', form.school)}
@@ -7443,6 +7489,7 @@ function accountPageHtml() {
           ${field('school', '学校', 80, '可选')}
           ${field('subject', '任教学科', 60, '可选')}
           ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
+          <label class="cuoti-account-field"><span>邮箱 <small>在账户安全中修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
           <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
         </div>
         <div class="cuoti-account-form-foot">
@@ -7457,20 +7504,16 @@ function accountPageHtml() {
         <p>登录邮箱和密码等安全设置集中在这里，无需进入资料编辑模式即可修改。</p>
       </div>
       ${user.email ? '' : '<div class="cuoti-account-note cuoti-security-warning">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快绑定。</div>'}
-      <div class="cuoti-account-security-grid">
-        ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
-        <div class="cuoti-identity-block cuoti-password-block">
-          <div class="cuoti-identity-head"><h3>修改密码</h3><span class="cuoti-account-role">登录安全</span></div>
-          <p class="cuoti-account-note">修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。</p>
-          <form data-account-password-form>
-            <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-            <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-            <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-            <div class="cuoti-account-form-foot">
-              <button class="cuoti-btn cuoti-primary" type="submit">修改密码</button>
-              <span class="cuoti-account-message" data-account-password-message></span>
-            </div>
-          </form>
+      <div class="cuoti-account-security-grid cuoti-security-actions">
+        <div class="cuoti-security-action-card">
+          <span class="cuoti-security-action-icon" aria-hidden="true">@</span>
+          <div class="cuoti-security-action-info"><h3>修改邮箱</h3><p>${user.email ? `当前邮箱：${esc(user.email)}${user.emailVerifiedAt ? ' · 已验证' : ''}` : '尚未绑定邮箱'}</p><small>更换邮箱需要通过新邮箱验证码验证</small></div>
+          <button class="cuoti-btn" type="button" data-account-security-email>修改邮箱</button>
+        </div>
+        <div class="cuoti-security-action-card">
+          <span class="cuoti-security-action-icon" aria-hidden="true">•••</span>
+          <div class="cuoti-security-action-info"><h3>修改密码</h3><p>登录密码</p><small>建议定期更新密码，修改后其他设备需要重新登录</small></div>
+          <button class="cuoti-btn" type="button" data-account-security-password>修改密码</button>
         </div>
       </div>
     </section>
@@ -7576,18 +7619,23 @@ async function changeAccountPassword(form) {
   }
 }
 
+function refreshAccountAfterIdentityChange() {
+  if (state.view === 'account') render()
+  if (state.accountSecurityModal === 'email') renderAccountSecurityModal()
+}
+
 async function sendIdentityCode(channel) {
   if (!state.account || state.identityBusy[channel]) return
   const label = '邮箱'
   const value = String(state.identityInputs[channel] || '').trim()
   if (!value) {
     state.identityNotice[channel] = { text: `请先输入${label}`, error: true }
-    render()
+    refreshAccountAfterIdentityChange()
     return
   }
   state.identityBusy[channel] = 'send'
   state.identityNotice[channel] = { text: '', error: false }
-  render()
+  refreshAccountAfterIdentityChange()
   try {
     const response = await fetch('/api/account/identities/send-code', {
       method: 'POST',
@@ -7606,7 +7654,7 @@ async function sendIdentityCode(channel) {
     state.identityNotice[channel] = { text: error.message || String(error), error: true }
   } finally {
     state.identityBusy[channel] = ''
-    if (state.view === 'account') render()
+    refreshAccountAfterIdentityChange()
   }
 }
 
@@ -7617,17 +7665,17 @@ async function verifyIdentityCode(channel) {
   const code = String(state.identityCodes[channel] || '').trim()
   if (!value) {
     state.identityNotice[channel] = { text: `请先输入要绑定的${label}`, error: true }
-    render()
+    refreshAccountAfterIdentityChange()
     return
   }
   if (!/^\d{6}$/.test(code)) {
     state.identityNotice[channel] = { text: '请输入 6 位验证码', error: true }
-    render()
+    refreshAccountAfterIdentityChange()
     return
   }
   state.identityBusy[channel] = 'verify'
   state.identityNotice[channel] = { text: '', error: false }
-  render()
+  refreshAccountAfterIdentityChange()
   try {
     const response = await fetch('/api/account/identities/verify', {
       method: 'POST',
@@ -7645,7 +7693,7 @@ async function verifyIdentityCode(channel) {
     state.identityNotice[channel] = { text: error.message || String(error), error: true }
   } finally {
     state.identityBusy[channel] = ''
-    if (state.view === 'account') render()
+    refreshAccountAfterIdentityChange()
   }
 }
 
@@ -9523,6 +9571,10 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const accountSecurityEmail = event.target.closest('[data-account-security-email]')
+  if (accountSecurityEmail) { openAccountSecurityModal('email'); return }
+  const accountSecurityPassword = event.target.closest('[data-account-security-password]')
+  if (accountSecurityPassword) { openAccountSecurityModal('password'); return }
   const accountEdit = event.target.closest('[data-account-edit]')
   if (accountEdit) {
     state.accountEditing = true
@@ -10142,6 +10194,11 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-account-security-close]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-account-security-modal'))) { closeAccountSecurityModal(); return }
+  const securityIdentitySend = event.target.closest('[data-identity-send]')
+  if (securityIdentitySend) { sendIdentityCode(securityIdentitySend.dataset.identitySend); return }
+  const securityIdentityVerify = event.target.closest('[data-identity-verify]')
+  if (securityIdentityVerify) { verifyIdentityCode(securityIdentityVerify.dataset.identityVerify); return }
   if (event.target.closest('[data-import-preview-close]') || event.target.closest('[data-import-preview-cancel]')) { closeImportPreview(); return }
   if (event.target.closest('[data-import-preview-confirm]')) { confirmImportPreview(); return }
   const importSectionAll = event.target.closest('[data-import-section-all]')
@@ -10475,6 +10532,11 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-account-password-form]')) {
+    event.preventDefault()
+    changeAccountPassword(event.target)
+    return
+  }
   if (event.target.matches('[data-intake-ai-preview-form]')) {
     event.preventDefault()
     saveIntakeAiPreviewEdit(event.target)
@@ -10530,6 +10592,14 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-identity-input]')) {
+    state.identityInputs[event.target.dataset.identityInput] = event.target.value
+    return
+  }
+  if (event.target.matches('[data-identity-code]')) {
+    state.identityCodes[event.target.dataset.identityCode] = event.target.value
+    return
+  }
   if (event.target.matches('[data-similar-analysis-field]')) {
     const preview = state.similarAnalysisPreview
     const field = event.target.dataset.similarAnalysisField
@@ -10647,6 +10717,7 @@ confirmRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (state.confirmDialog) closeConfirmDialog()
+    else if (state.accountSecurityModal) closeAccountSecurityModal()
     else if (state.importPreview) closeImportPreview()
     else if (lightboxRoot.childElementCount) closeLightbox()
     else if (state.intakeAiPreview) closeIntakeAiPreview()
