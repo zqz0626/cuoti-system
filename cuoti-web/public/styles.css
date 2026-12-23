@@ -4652,3 +4652,22 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-profile-avatar-wrap { width: 100%; }
   .cuoti-profile-hero-info h2 { font-size: 22px; }
 }
+
+/* Profile view mode */
+.cuoti-profile-edit-btn { flex: none; margin-left: auto; align-self: flex-start; min-height: 34px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
+.cuoti-profile-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cuoti-profile-fact { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-surface-2) 52%, transparent); }
+.cuoti-profile-fact > span { color: var(--cuoti-muted); font-size: 11px; line-height: 1.4; }
+.cuoti-profile-fact > strong { color: var(--cuoti-text); font-size: 13px; font-weight: 600; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cuoti-profile-fact.full { grid-column: 1 / -1; }
+.cuoti-profile-fact.full > strong { min-height: 54px; }
+.cuoti-profile-empty { color: var(--cuoti-muted) !important; font-weight: 400 !important; }
+.cuoti-profile-view-notice { margin-top: 12px; }
+@media (max-width: 920px) {
+  .cuoti-profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-profile-edit-btn { margin-left: 0; }
+}
+@media (max-width: 560px) {
+  .cuoti-profile-facts { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-profile-fact.full { grid-column: auto; }
+}

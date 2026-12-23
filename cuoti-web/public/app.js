@@ -209,7 +209,8 @@ const state = {
   account: null,
   accountLoading: false,
   accountError: '',
-  accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '' },
+  accountEditing: false,
+  accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '', birthday: '', avatar: '' },
   accountSaving: false,
   accountNotice: null,
   accountPasswordBusy: false,
@@ -5364,6 +5365,7 @@ async function loadAccount() {
 
 function openAccountView() {
   collapseNavGroups()
+  state.accountEditing = false
   state.view = 'account'
   state.accountNotice = null
   if (!state.account && !state.accountLoading) loadAccount()
@@ -7388,23 +7390,34 @@ function accountPageHtml() {
     </section></div>`
   }
   const user = state.account
+  const editing = Boolean(state.accountEditing)
   const form = state.accountForm || accountFormFromUser(user)
   const notice = state.accountNotice
     ? `<span class="cuoti-account-message" data-error="${state.accountNotice.error ? 'true' : 'false'}">${esc(state.accountNotice.text)}</span>`
-    : '<span class="cuoti-account-message"></span>'
+    : ''
   const field = (name, label, maxlength, placeholder = '', options = {}) => `<label class="cuoti-account-field${options.full ? ' full' : ''}"><span>${esc(label)}</span><input${options.type ? ` type="${options.type}"` : ''} data-account-field="${name}" value="${esc(form[name] || '')}" maxlength="${maxlength}" placeholder="${esc(placeholder)}"></label>`
   const age = accountAgeFromBirthday(form.birthday)
   const ageText = age === null ? '' : `${age} 岁`
+  const fact = (label, value, options = {}) => `<div class="cuoti-profile-fact${options.full ? ' full' : ''}"><span>${esc(label)}</span>${value ? `<strong>${esc(value)}</strong>` : '<strong class="cuoti-profile-empty">未填写</strong>'}</div>`
+  const profileFacts = `<div class="cuoti-profile-facts">
+    ${fact('用户名', form.displayName || user.displayName)}
+    ${fact('生日', form.birthday)}
+    ${fact('年龄', ageText)}
+    ${fact('学校', form.school)}
+    ${fact('任教学科', form.subject)}
+    ${fact('联系方式', form.contact)}
+    ${fact('个人简介', form.bio, { full: true })}
+  </div>`
   return `<div class="cuoti-account-page cuoti-profile-page">
     <section class="cuoti-profile-hero">
       <div class="cuoti-profile-avatar-wrap">
         <div class="cuoti-profile-avatar">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img')}</div>
-        <div class="cuoti-profile-avatar-actions">
+        ${editing ? `<div class="cuoti-profile-avatar-actions">
           <button class="cuoti-btn" type="button" data-account-avatar-pick>更换头像</button>
           ${form.avatar ? '<button class="cuoti-btn cuoti-avatar-remove" type="button" data-account-avatar-remove>移除</button>' : ''}
           <input id="account-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" hidden>
         </div>
-        <small>支持 PNG / JPG / WebP / GIF，GIF 动图可保留动画，最大 4MB</small>
+        <small>支持 PNG / JPG / WebP / GIF，GIF 动图可保留动画，最大 4MB</small>` : ''}
       </div>
       <div class="cuoti-profile-hero-info">
         <span class="cuoti-profile-kicker">个人资料</span>
@@ -7413,15 +7426,16 @@ function accountPageHtml() {
           <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
           <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
         </div>
-        <p>头像选择后点击「保存资料」生效；年龄会根据生日自动计算。</p>
+        <p>${editing ? '选择头像后点击「保存资料」生效；年龄会根据生日自动计算。' : '点击右上角「编辑资料」可以修改头像和基本信息；年龄会自动根据生日计算。'}</p>
       </div>
+      <button class="cuoti-btn cuoti-profile-edit-btn" type="button" ${editing ? 'data-account-edit-cancel' : 'data-account-edit'}>${editing ? '取消编辑' : '编辑资料'}</button>
     </section>
     <section class="cuoti-account-card cuoti-profile-info-card">
       <div class="cuoti-profile-section-head">
         <div><span class="cuoti-profile-kicker">PROFILE</span><h2>基本信息</h2></div>
-        <p>这些信息会显示在账号与个人资料中。</p>
+        <p>${editing ? '修改完成后点击「保存资料」' : '查看模式 · 点击右上角「编辑资料」开始修改'}</p>
       </div>
-      <form data-account-profile-form>
+      ${editing ? `<form data-account-profile-form>
         <div class="cuoti-profile-form-grid">
           ${field('displayName', '用户名', 40, '例如：张老师')}
           ${field('birthday', '生日', 10, '', { type: 'date' })}
@@ -7435,12 +7449,12 @@ function accountPageHtml() {
           <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
           ${notice}
         </div>
-      </form>
+      </form>` : `${profileFacts}${notice ? `<div class="cuoti-profile-view-notice">${notice}</div>` : ''}`}
     </section>
     <section class="cuoti-account-card cuoti-profile-security">
       <div class="cuoti-profile-section-head">
         <div><span class="cuoti-profile-kicker">SECURITY</span><h2>账户安全</h2></div>
-        <p>登录邮箱和密码等安全设置集中在这里管理。</p>
+        <p>登录邮箱和密码等安全设置集中在这里，无需进入资料编辑模式即可修改。</p>
       </div>
       ${user.email ? '' : '<div class="cuoti-account-note cuoti-security-warning">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快绑定。</div>'}
       <div class="cuoti-account-security-grid">
@@ -7478,6 +7492,7 @@ async function saveAccountProfile() {
     const body = await response.json()
     if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
     applyAccount(body.data)
+    state.accountEditing = false
     state.accountNotice = { text: '个人资料已保存', error: false }
   } catch (error) {
     state.accountNotice = { text: error.message || String(error), error: true }
@@ -8967,6 +8982,7 @@ sidebar.addEventListener('click', event => {
     state.exportMessage = null
   }
   state.view = button.dataset.view
+  if (state.view === 'account') state.accountEditing = false
   if (state.view === 'help') showHelp()
   else if (state.view === 'composeHistory') {
     if (state.paperHistoryLoading) render()
@@ -9507,6 +9523,22 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const accountEdit = event.target.closest('[data-account-edit]')
+  if (accountEdit) {
+    state.accountEditing = true
+    state.accountForm = accountFormFromUser(state.account)
+    state.accountNotice = null
+    render()
+    return
+  }
+  const accountEditCancel = event.target.closest('[data-account-edit-cancel]')
+  if (accountEditCancel) {
+    state.accountEditing = false
+    state.accountForm = accountFormFromUser(state.account)
+    state.accountNotice = null
+    render()
+    return
+  }
   const accountAvatarPick = event.target.closest('[data-account-avatar-pick]')
   if (accountAvatarPick) { document.getElementById('account-avatar-file')?.click(); return }
   const accountAvatarRemove = event.target.closest('[data-account-avatar-remove]')
