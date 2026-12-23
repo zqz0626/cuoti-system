@@ -4693,3 +4693,25 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-security-action-card { flex-wrap: wrap; align-items: flex-start; }
   .cuoti-security-action-card > .cuoti-btn { width: 100%; }
 }
+
+/* Avatar crop modal */
+.cuoti-avatar-crop-modal { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 72px); overflow: auto; padding: 22px 24px; }
+.cuoti-avatar-crop-modal h2 { margin: 4px 0 0; font-size: 20px; letter-spacing: -.02em; }
+.cuoti-avatar-crop-lead { margin: 10px 0 16px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.65; }
+.cuoti-avatar-crop-body { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 20px; align-items: center; }
+.cuoti-avatar-crop-stage { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; justify-self: center; border-radius: 22px; background: #0f161c; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); touch-action: none; cursor: grab; user-select: none; }
+.cuoti-avatar-crop-stage:active { cursor: grabbing; }
+.cuoti-avatar-crop-stage img { display: block; width: 100%; height: 100%; max-width: none; object-fit: fill; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.cuoti-avatar-crop-mask { position: absolute; inset: 0; border: 2px solid rgba(255,255,255,.92); border-radius: 50%; box-shadow: 0 0 0 999px rgba(8,12,18,.55); pointer-events: none; }
+.cuoti-avatar-crop-side { display: grid; justify-items: center; gap: 16px; }
+.cuoti-avatar-crop-preview { display: grid; justify-items: center; gap: 7px; color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-avatar-crop-preview-circle { width: 92px; height: 92px; overflow: hidden; border: 3px solid var(--cuoti-surface); border-radius: 50%; background: var(--cuoti-surface-2); box-shadow: 0 8px 20px rgba(0,0,0,.16); }
+.cuoti-avatar-crop-preview-circle img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.cuoti-avatar-crop-zoom { display: grid; gap: 6px; width: 100%; color: var(--cuoti-muted); font-size: 11px; }
+.cuoti-avatar-crop-zoom input { width: 100%; accent-color: var(--cuoti-accent); }
+.cuoti-avatar-crop-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--cuoti-border); }
+@media (max-width: 640px) {
+  .cuoti-avatar-crop-body { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-avatar-crop-side { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .cuoti-avatar-crop-zoom { min-width: 120px; }
+}

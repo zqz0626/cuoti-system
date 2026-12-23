@@ -1,4 +1,4 @@
-﻿const content = document.getElementById('content')
+const content = document.getElementById('content')
 const modalRoot = document.getElementById('modal-root')
 const confirmRoot = document.getElementById('confirm-root')
 const lightboxRoot = document.getElementById('lightbox-root')
@@ -211,7 +211,8 @@ const state = {
   accountError: '',
   accountEditing: false,
   accountSecurityModal: null,
-  accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '', birthday: '', avatar: '' },
+  accountAvatarDraft: null,
+  accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '', birthday: '', avatar: '', avatarCrop: null },
   accountSaving: false,
   accountNotice: null,
   accountPasswordBusy: false,
@@ -5294,6 +5295,7 @@ function accountFormFromUser(user) {
     bio: profile.bio || '',
     birthday: profile.birthday || '',
     avatar: profile.avatar || '',
+    avatarCrop: profile.avatarCrop || null,
   }
 }
 
@@ -5322,8 +5324,22 @@ function accountAvatarInitial(name) {
   return text ? Array.from(text)[0] : '我'
 }
 
-function accountAvatarHtml(avatar, name, className = '') {
-  if (avatar) return `<img class="${className}" src="${esc(avatar)}" alt="头像">`
+function accountAvatarCropCss(crop) {
+  if (!crop || typeof crop !== 'object') return ''
+  const left = Number(crop.left), top = Number(crop.top), width = Number(crop.width), height = Number(crop.height)
+  if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return ''
+  const right = Math.max(0, 1 - left - width)
+  const bottom = Math.max(0, 1 - top - height)
+  return `object-fit:fill;object-view-box:inset(${(top * 100).toFixed(4)}% ${(right * 100).toFixed(4)}% ${(bottom * 100).toFixed(4)}% ${(left * 100).toFixed(4)}%)`
+}
+
+function accountAvatarCropStyle(crop) {
+  const css = accountAvatarCropCss(crop)
+  return css ? ` style="${css}"` : ''
+}
+
+function accountAvatarHtml(avatar, name, className = '', crop = null) {
+  if (avatar) return `<img class="${className}" src="${esc(avatar)}" alt="头像"${accountAvatarCropStyle(crop)}>`
   return `<span class="${className} cuoti-avatar-fallback">${esc(accountAvatarInitial(name))}</span>`
 }
 
@@ -5336,8 +5352,9 @@ function applyAccount(user) {
 function renderAccountButton() {
   const label = state.account?.displayName || (state.account?.accountId ? `ID ${state.account.accountId}` : '账号')
   const avatar = state.account?.profile?.avatar || ''
+  const crop = state.account?.profile?.avatarCrop || null
   if (avatar) {
-    accountButton.innerHTML = `<img class="cuoti-account-button-avatar" src="${esc(avatar)}" alt=""><span>${esc(label)}</span>`
+    accountButton.innerHTML = `<img class="cuoti-account-button-avatar" src="${esc(avatar)}" alt=""${accountAvatarCropStyle(crop)}><span>${esc(label)}</span>`
   } else {
     accountButton.textContent = label
   }
@@ -7456,7 +7473,7 @@ function accountPageHtml() {
   return `<div class="cuoti-account-page cuoti-profile-page">
     <section class="cuoti-profile-hero">
       <div class="cuoti-profile-avatar-wrap">
-        <div class="cuoti-profile-avatar">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img')}</div>
+        <div class="cuoti-profile-avatar">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img', form.avatarCrop)}</div>
         ${editing ? `<div class="cuoti-profile-avatar-actions">
           <button class="cuoti-btn" type="button" data-account-avatar-pick>更换头像</button>
           ${form.avatar ? '<button class="cuoti-btn cuoti-avatar-remove" type="button" data-account-avatar-remove>移除</button>' : ''}
@@ -7542,33 +7559,169 @@ async function saveAccountProfile() {
 
 const ACCOUNT_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const ACCOUNT_AVATAR_MAX_BYTES = 4 * 1024 * 1024
+const ACCOUNT_GIF_AVATAR_MAX_BYTES = 20 * 1024 * 1024
+
+function accountAvatarMimeFromFile(file) {
+  const name = String(file.name || '').toLowerCase()
+  if (ACCOUNT_AVATAR_TYPES.has(file.type)) return file.type
+  if (/\.png$/.test(name)) return 'image/png'
+  if (/\.jpe?g$/.test(name)) return 'image/jpeg'
+  if (/\.webp$/.test(name)) return 'image/webp'
+  if (/\.gif$/.test(name)) return 'image/gif'
+  return ''
+}
+
+function accountAvatarBaseCrop(width, height) {
+  const w = Math.max(1, Number(width) || 1)
+  const h = Math.max(1, Number(height) || 1)
+  if (w >= h) {
+    const cropWidth = h / w
+    return { left: (1 - cropWidth) / 2, top: 0, width: cropWidth, height: 1 }
+  }
+  const cropHeight = w / h
+  return { left: 0, top: (1 - cropHeight) / 2, width: 1, height: cropHeight }
+}
+
+function clampAccountAvatarCrop(crop) {
+  const width = Math.min(1, Math.max(0.01, Number(crop.width) || 1))
+  const height = Math.min(1, Math.max(0.01, Number(crop.height) || 1))
+  const left = Math.min(Math.max(0, Number(crop.left) || 0), Math.max(0, 1 - width))
+  const top = Math.min(Math.max(0, Number(crop.top) || 0), Math.max(0, 1 - height))
+  return { left, top, width, height }
+}
+
+function renderAccountAvatarCropModal() {
+  const draft = state.accountAvatarDraft
+  if (!draft) return
+  const maxZoom = 4
+  modalRoot.innerHTML = `<div class="cuoti-backdrop">
+    <section class="cuoti-modal cuoti-avatar-crop-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-avatar-crop-title">
+      <div class="cuoti-modal-viewer-head">
+        <div><div class="cuoti-modal-kicker">个人资料</div><h2 id="cuoti-avatar-crop-title">裁切头像</h2></div>
+        <button class="cuoti-close" type="button" data-avatar-crop-close aria-label="关闭">×</button>
+      </div>
+      <p class="cuoti-avatar-crop-lead">拖动图片调整位置，使用滑块缩放。GIF 动图会保留动画，裁切范围会按圆形头像显示。</p>
+      <div class="cuoti-avatar-crop-body">
+        <div class="cuoti-avatar-crop-stage" data-avatar-crop-stage>
+          <img src="${esc(draft.dataUrl)}" alt="头像裁切预览" draggable="false"${accountAvatarCropStyle(draft.crop)}>
+          <span class="cuoti-avatar-crop-mask" aria-hidden="true"></span>
+        </div>
+        <div class="cuoti-avatar-crop-side">
+          <div class="cuoti-avatar-crop-preview"><div class="cuoti-avatar-crop-preview-circle"><img src="${esc(draft.dataUrl)}" alt="头像预览" draggable="false"${accountAvatarCropStyle(draft.crop)}></div><small>头像预览</small></div>
+          <label class="cuoti-avatar-crop-zoom"><span>缩放</span><input type="range" data-avatar-crop-zoom min="1" max="${maxZoom}" step="0.01" value="${Number(draft.zoom || 1)}"></label>
+        </div>
+      </div>
+      <div class="cuoti-avatar-crop-footer">
+        <button class="cuoti-btn" type="button" data-avatar-crop-cancel>取消</button>
+        <button class="cuoti-btn cuoti-primary" type="button" data-avatar-crop-confirm>使用这张头像</button>
+      </div>
+    </section>
+  </div>`
+}
+
+function syncAccountAvatarCropStage() {
+  const draft = state.accountAvatarDraft
+  if (!draft) return
+  const images = modalRoot.querySelectorAll('.cuoti-avatar-crop-stage img, .cuoti-avatar-crop-preview-circle img')
+  for (const img of images) img.setAttribute('style', accountAvatarCropCss(draft.crop))
+}
+
+function closeAccountAvatarCropModal() {
+  state.accountAvatarDraft = null
+  state.accountAvatarCropDrag = null
+  if (modalRoot.querySelector('.cuoti-avatar-crop-modal')) modalRoot.innerHTML = ''
+}
+
+function finishAccountAvatarCropSelection(dataUrl, crop) {
+  if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
+  state.accountForm.avatar = dataUrl
+  state.accountForm.avatarCrop = crop || null
+  state.accountNotice = { text: '头像已选择，点击「保存资料」后生效', error: false }
+  state.accountAvatarDraft = null
+  state.accountAvatarCropDrag = null
+  modalRoot.innerHTML = ''
+  render()
+}
+
+function confirmAccountAvatarCrop() {
+  const draft = state.accountAvatarDraft
+  if (!draft) return
+  if (draft.isGif) {
+    finishAccountAvatarCropSelection(draft.dataUrl, { ...draft.crop })
+    return
+  }
+  const image = new Image()
+  image.onload = () => {
+    const crop = clampAccountAvatarCrop(draft.crop)
+    const sourceWidth = Math.max(1, crop.width * draft.width)
+    const sourceHeight = Math.max(1, crop.height * draft.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 512
+    const context = canvas.getContext('2d')
+    if (!context) {
+      state.accountNotice = { text: '头像裁切失败，请重新选择', error: true }
+      closeAccountAvatarCropModal()
+      render()
+      return
+    }
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(image, crop.left * draft.width, crop.top * draft.height, sourceWidth, sourceHeight, 0, 0, 512, 512)
+    finishAccountAvatarCropSelection(canvas.toDataURL('image/png'), null)
+  }
+  image.onerror = () => {
+    state.accountNotice = { text: '头像裁切失败，请重新选择', error: true }
+    closeAccountAvatarCropModal()
+    render()
+  }
+  image.src = draft.dataUrl
+}
 
 function handleAccountAvatarFile(file) {
   if (!file) return
-  const name = String(file.name || '').toLowerCase()
-  const allowedByName = /\.(png|jpe?g|webp|gif)$/.test(name)
-  if (!ACCOUNT_AVATAR_TYPES.has(file.type) && !(!file.type && allowedByName)) {
+  const mime = accountAvatarMimeFromFile(file)
+  if (!mime) {
     state.accountNotice = { text: '头像仅支持 PNG、JPG、WebP 或 GIF 图片', error: true }
     render()
     return
   }
-  if (Number(file.size || 0) > ACCOUNT_AVATAR_MAX_BYTES) {
-    state.accountNotice = { text: '头像图片不能超过 4MB', error: true }
+  const limit = mime === 'image/gif' ? ACCOUNT_GIF_AVATAR_MAX_BYTES : ACCOUNT_AVATAR_MAX_BYTES
+  if (Number(file.size || 0) > limit) {
+    state.accountNotice = { text: mime === 'image/gif' ? 'GIF 头像不能超过 20MB' : '头像图片不能超过 4MB', error: true }
     render()
     return
   }
   const reader = new FileReader()
   reader.onload = () => {
-    if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
-    state.accountForm.avatar = String(reader.result || '')
-    state.accountNotice = { text: '头像已选择，点击「保存资料」后生效', error: false }
-    render()
+    const dataUrl = String(reader.result || '')
+    const image = new Image()
+    image.onload = () => {
+      const width = image.naturalWidth || 1
+      const height = image.naturalHeight || 1
+      state.accountAvatarDraft = {
+        fileName: file.name || '',
+        isGif: mime === 'image/gif',
+        dataUrl, width, height,
+        zoom: 1,
+        baseCrop: accountAvatarBaseCrop(width, height),
+        crop: accountAvatarBaseCrop(width, height),
+      }
+      const input = document.getElementById('account-avatar-file')
+      if (input) input.value = ''
+      renderAccountAvatarCropModal()
+    }
+    image.onerror = () => {
+      state.accountNotice = { text: '读取头像图片失败，请重新选择', error: true }
+      render()
+    }
+    image.src = dataUrl
   }
   reader.onerror = () => {
     state.accountNotice = { text: '读取头像图片失败，请重新选择', error: true }
     render()
   }
-  reader.readAsDataURL(file)
+  reader.readAsDataURL(file.type ? file : new Blob([file], { type: mime }))
 }
 
 async function changeAccountPassword(form) {
@@ -9592,6 +9745,7 @@ content.addEventListener('click', event => {
   if (accountAvatarRemove) {
     if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
     state.accountForm.avatar = ''
+    state.accountForm.avatarCrop = null
     state.accountNotice = { text: '头像已移除，点击「保存资料」后生效', error: false }
     render()
     return
@@ -10189,6 +10343,8 @@ content.addEventListener('click', event => {
 })
 
 modalRoot.addEventListener('click', event => {
+  if (event.target.closest('[data-avatar-crop-close]') || event.target.closest('[data-avatar-crop-cancel]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-avatar-crop-modal'))) { closeAccountAvatarCropModal(); return }
+  if (event.target.closest('[data-avatar-crop-confirm]')) { confirmAccountAvatarCrop(); return }
   if (event.target.closest('[data-account-security-close]') || (event.target.classList.contains('cuoti-backdrop') && event.target.querySelector('.cuoti-account-security-modal'))) { closeAccountSecurityModal(); return }
   const securityIdentitySend = event.target.closest('[data-identity-send]')
   if (securityIdentitySend) { sendIdentityCode(securityIdentitySend.dataset.identitySend); return }
@@ -10587,6 +10743,19 @@ modalRoot.addEventListener('submit', event => {
   saveCardEdit(event.target)
 })
 modalRoot.addEventListener('input', event => {
+  if (event.target.matches('[data-avatar-crop-zoom]')) {
+    const draft = state.accountAvatarDraft
+    if (!draft) return
+    const zoom = Math.min(4, Math.max(1, Number(event.target.value) || 1))
+    const centerX = draft.crop.left + draft.crop.width / 2
+    const centerY = draft.crop.top + draft.crop.height / 2
+    const width = draft.baseCrop.width / zoom
+    const height = draft.baseCrop.height / zoom
+    draft.zoom = zoom
+    draft.crop = clampAccountAvatarCrop({ left: centerX - width / 2, top: centerY - height / 2, width, height })
+    syncAccountAvatarCropStage()
+    return
+  }
   if (event.target.matches('[data-identity-input]')) {
     state.identityInputs[event.target.dataset.identityInput] = event.target.value
     return
@@ -10701,6 +10870,35 @@ modalRoot.addEventListener('change', event => {
     if (label) label.textContent = String(count)
   }
 })
+modalRoot.addEventListener('pointerdown', event => {
+  if (!state.accountAvatarDraft || !event.target.closest('[data-avatar-crop-stage]')) return
+  const stage = event.target.closest('.cuoti-avatar-crop-stage')
+  const rect = stage.getBoundingClientRect()
+  if (!rect.width) return
+  state.accountAvatarCropDrag = {
+    startX: event.clientX, startY: event.clientY,
+    left: state.accountAvatarDraft.crop.left,
+    top: state.accountAvatarDraft.crop.top,
+    stageSize: rect.width,
+  }
+  event.preventDefault()
+})
+
+window.addEventListener('pointermove', event => {
+  const drag = state.accountAvatarCropDrag
+  const draft = state.accountAvatarDraft
+  if (!drag || !draft) return
+  const dx = event.clientX - drag.startX
+  const dy = event.clientY - drag.startY
+  const crop = draft.crop
+  crop.left = Math.min(Math.max(0, drag.left - dx / drag.stageSize * crop.width), 1 - crop.width)
+  crop.top = Math.min(Math.max(0, drag.top - dy / drag.stageSize * crop.height), 1 - crop.height)
+  syncAccountAvatarCropStage()
+})
+
+window.addEventListener('pointerup', () => { state.accountAvatarCropDrag = null })
+window.addEventListener('pointercancel', () => { state.accountAvatarCropDrag = null })
+
 lightboxRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-lightbox]')) closeLightbox()
 })
@@ -10712,6 +10910,7 @@ confirmRoot.addEventListener('click', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     if (state.confirmDialog) closeConfirmDialog()
+    else if (state.accountAvatarDraft) closeAccountAvatarCropModal()
     else if (state.accountSecurityModal) closeAccountSecurityModal()
     else if (state.importPreview) closeImportPreview()
     else if (lightboxRoot.childElementCount) closeLightbox()

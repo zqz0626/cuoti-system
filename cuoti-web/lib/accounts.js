@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { GridFSBucket, ObjectId } from 'mongodb'
 import { mongoDatabase, claimUnownedData } from './mongo-store.js'
 import { archiveAndDeleteWorkspace } from './data-audit.js'
 import { notificationStatus, sendVerificationMessage } from './notify.js'
@@ -10,6 +11,7 @@ import { bindLegacyAiSettings, deleteAccountAiSettings } from './ai-config.js'
 const USERNAME_RE = /^[\p{L}\p{N}_.-]{2,32}$/u
 const FIELD_LIMITS = { displayName: 40, school: 80, subject: 60, contact: 80, bio: 400 }
 const MAX_AVATAR_BYTES = 4 * 1024 * 1024
+const MAX_GIF_AVATAR_BYTES = 20 * 1024 * 1024
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 128
 const CODE_TTL_MS = 10 * 60_000
@@ -181,6 +183,7 @@ function normalizeBirthday(value) {
 function normalizeAvatar(value) {
   const text = String(value || '').trim()
   if (!text) return ''
+  if (/^\/api\/account\/avatar\/[a-f0-9]{24}$/i.test(text)) return text
   const match = text.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\r\n]+)$/i)
   if (!match) throw httpError(400, '头像仅支持 PNG、JPG、WebP 或 GIF 图片')
   const extension = match[1].toLowerCase()
@@ -188,8 +191,70 @@ function normalizeAvatar(value) {
   const base64 = match[2].replace(/\s+/g, '')
   const bytes = Buffer.from(base64, 'base64')
   if (!bytes.length) throw httpError(400, '头像图片内容为空')
-  if (bytes.length > MAX_AVATAR_BYTES) throw httpError(400, '头像图片不能超过 4MB')
+  const limit = mime === 'gif' ? MAX_GIF_AVATAR_BYTES : MAX_AVATAR_BYTES
+  if (bytes.length > limit) throw httpError(400, mime === 'gif' ? 'GIF 头像不能超过 20MB' : '头像图片不能超过 4MB')
   return `data:image/${mime};base64,${base64}`
+}
+
+function normalizeAvatarCrop(value) {
+  if (!value || typeof value !== 'object') return null
+  const left = Number(value.left), top = Number(value.top), width = Number(value.width), height = Number(value.height)
+  if (![left, top, width, height].every(Number.isFinite)) return null
+  if (left < 0 || top < 0 || width <= 0 || height <= 0) return null
+  if (left + width > 1.0001 || top + height > 1.0001) return null
+  return {
+    left: Math.round(Math.max(0, left) * 1e6) / 1e6,
+    top: Math.round(Math.max(0, top) * 1e6) / 1e6,
+    width: Math.round(width * 1e6) / 1e6,
+    height: Math.round(height * 1e6) / 1e6,
+  }
+}
+
+function avatarFileIdFromUrl(value) {
+  const text = String(value || '').trim()
+  const match = text.match(/^\/api\/account\/avatar\/([a-f0-9]{24})$/i)
+  return match ? match[1] : ''
+}
+
+function avatarBucket() {
+  const db = mongoDatabase()
+  if (!db) throw httpError(503, '账号数据库未连接，请检查 MongoDB')
+  return new GridFSBucket(db, { bucketName: 'account_avatars' })
+}
+
+async function saveAvatarFile(userId, dataUrl) {
+  const match = String(dataUrl || '').match(/^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=\r\n]+)$/i)
+  if (!match) throw httpError(400, '头像图片格式无效')
+  const contentType = `image/${match[1].toLowerCase()}`
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64')
+  if (!buffer.length) throw httpError(400, '头像图片内容为空')
+  const bucket = avatarBucket()
+  return await new Promise((resolve, reject) => {
+    const upload = bucket.openUploadStream(`avatar-${String(userId)}-${Date.now()}`, {
+      metadata: { userId: String(userId), contentType },
+    })
+    upload.on('error', reject)
+    upload.on('finish', () => resolve(`/api/account/avatar/${upload.id}`))
+    upload.end(buffer)
+  })
+}
+
+async function deleteAvatarFile(fileId) {
+  if (!fileId || !ObjectId.isValid(String(fileId))) return
+  try {
+    await avatarBucket().delete(new ObjectId(String(fileId)))
+  } catch {}
+}
+
+export async function getAccountAvatar(userId, fileId) {
+  if (!ObjectId.isValid(String(fileId || ''))) return null
+  const bucket = avatarBucket()
+  const file = await bucket.find({ _id: new ObjectId(String(fileId)), 'metadata.userId': String(userId) }).next()
+  if (!file) return null
+  return {
+    contentType: file.metadata?.contentType || 'application/octet-stream',
+    stream: bucket.openDownloadStream(file._id),
+  }
 }
 
 function profileFromInput(input = {}) {
@@ -200,6 +265,7 @@ function profileFromInput(input = {}) {
     bio: cleanText(input.bio, FIELD_LIMITS.bio),
     birthday: normalizeBirthday(input.birthday),
     avatar: normalizeAvatar(input.avatar),
+    avatarCrop: normalizeAvatarCrop(input.avatarCrop),
   }
 }
 
@@ -458,14 +524,28 @@ export async function createRegistration(input = {}) {
 
 export async function updateProfile(id, input = {}) {
   const users = usersCollection()
+  const existing = await users.findOne({ id, status: 'active' })
+  if (!existing) throw httpError(401, '账号不可用，请重新登录')
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
   if (!displayName) throw httpError(400, '用户名不能为空')
+  const profile = profileFromInput(input)
+  const previousAvatarFileId = avatarFileIdFromUrl(existing.profile?.avatar)
+  let uploadedAvatarFileId = ''
+  if (String(profile.avatar || '').startsWith('data:image/')) {
+    profile.avatar = await saveAvatarFile(id, profile.avatar)
+    uploadedAvatarFileId = avatarFileIdFromUrl(profile.avatar)
+  }
   const updated = await users.findOneAndUpdate(
     { id, status: 'active' },
-    { $set: { displayName, profile: profileFromInput(input), updatedAt: new Date() } },
+    { $set: { displayName, profile, updatedAt: new Date() } },
     { returnDocument: 'after' },
   )
-  if (!updated) throw httpError(401, '账号不可用，请重新登录')
+  if (!updated) {
+    if (uploadedAvatarFileId) await deleteAvatarFile(uploadedAvatarFileId)
+    throw httpError(401, '账号不可用，请重新登录')
+  }
+  const currentAvatarFileId = avatarFileIdFromUrl(profile.avatar)
+  if (previousAvatarFileId && previousAvatarFileId !== currentAvatarFileId) await deleteAvatarFile(previousAvatarFileId)
   await audit('profile_updated', { userId: id })
   return publicUser(updated)
 }

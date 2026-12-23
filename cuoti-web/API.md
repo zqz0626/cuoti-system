@@ -84,7 +84,9 @@ content-type: application/json
 {"displayName":"张老师","birthday":"1990-01-01","avatar":"data:image/png;base64,...","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `accountId/username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`；`accountId` 是登录 ID，`username` 只是内部兼容字段，不再用于登录），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。`profile` 现在包含 `birthday`（`YYYY-MM-DD`，可为空）和 `avatar`（PNG / JPG / WebP / GIF 的 base64 Data URL，最大 4MB，GIF 保留动画）；年龄由前端根据生日计算，不单独存储。`subject` 字段可在个人资料页填写；`school` 字段后端仍兼容保存，但个人资料页不再显示；手机号不参与验证或登录。
+`GET` 返回当前账号（含 `accountId/username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`；`accountId` 是登录 ID，`username` 只是内部兼容字段，不再用于登录），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。`profile` 现在包含 `birthday`（`YYYY-MM-DD`，可为空）、`avatar`（头像地址或 Data URL；PNG / JPG / WebP 最大 4MB，GIF 最大 20MB 并保留动画）和 `avatarCrop`（可空的 `{left,top,width,height}` 归一化裁切范围）。数据 URL 头像保存后会转存到账号头像存储并返回 `/api/account/avatar/<id>` 地址；年龄由前端根据生日计算，不单独存储。`subject` 字段可在个人资料页填写；`school` 字段后端仍兼容保存，但个人资料页不再显示；手机号不参与验证或登录。
+
+头像图片通过 `GET /api/account/avatar/<id>` 返回，需要当前账号已登录，且只能读取自己账号的头像文件；GIF 头像以原始字节返回，保留动画。
 
 ```http
 POST /api/account/password

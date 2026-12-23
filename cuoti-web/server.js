@@ -15,7 +15,7 @@ import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummari
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 
@@ -169,13 +169,13 @@ function passwordResetAllowed(ip) {
   return item.count <= 10
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = 12 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks = []
     req.on('data', chunk => {
       size += chunk.length
-      if (size > 12 * 1024 * 1024) {
+    if (size > maxBytes) {
         reject(new Error('请求内容太大'))
         req.destroy()
         return
@@ -490,6 +490,20 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true })
       return
     }
+    const accountAvatarMatch = url.pathname.match(/^\/api\/account\/avatar\/([a-f0-9]{24})$/i)
+    if (req.method === 'GET' && accountAvatarMatch) {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const avatar = await getAccountAvatar(current.id, accountAvatarMatch[1])
+      if (!avatar) { json(res, 404, { ok: false, error: '头像不存在' }); return }
+      res.writeHead(200, {
+        'content-type': avatar.contentType,
+        'cache-control': 'private, max-age=31536000, immutable',
+      })
+      avatar.stream.on('error', () => { try { res.end() } catch {} })
+      avatar.stream.pipe(res)
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/account') {
       json(res, 200, { ok: true, data: await sessionUser(req), authRequired: authRequired(), notification: notificationStatus() })
       return
@@ -500,7 +514,7 @@ const server = http.createServer(async (req, res) => {
         json(res, 401, { ok: false, error: '需要登录' })
         return
       }
-      const payload = await readBody(req)
+      const payload = await readBody(req, 32 * 1024 * 1024)
       json(res, 200, { ok: true, data: await updateProfile(current.id, payload) })
       return
     }

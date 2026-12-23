@@ -1,4 +1,4 @@
-const CACHE = 'cuoti-shell-v158'
+const CACHE = 'cuoti-shell-v159'
 const SHELL = [
   '/',
   '/app.js',
