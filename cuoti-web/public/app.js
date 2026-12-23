@@ -1,4 +1,4 @@
-const content = document.getElementById('content')
+﻿const content = document.getElementById('content')
 const modalRoot = document.getElementById('modal-root')
 const confirmRoot = document.getElementById('confirm-root')
 const lightboxRoot = document.getElementById('lightbox-root')
@@ -4632,7 +4632,7 @@ function intakePageHtml() {
       <section class="cuoti-intake-panel">
         <div class="cuoti-intake-section-title"><span>01</span><b>题目</b><small>${isSimilarKind ? '学生可选 · 原题或题图' : '学生 · 原题或题图'}</small></div>
         <div class="cuoti-intake-field cuoti-intake-student">
-          <span>学生 ${isSimilarKind ? '<em>可选，不选就是通用</em>' : '<em>先按年级筛选，再输入搜索</em>'}</span>
+          <span>学生 ${isSimilarKind ? '<em>选填，不选就是通用</em>' : '<em>先按年级筛选，再输入搜索</em>'}</span>
           <div class="cuoti-student-picker">
             <div class="cuoti-student-picker-top">
               <div class="cuoti-student-grade-tabs">${intakeGradeTabs().map(item => `<button type="button" class="cuoti-student-grade-tab" data-intake-grade="${esc(item.id)}" data-active="${(state.intakeGradeFilter || 'all') === item.id ? 'true' : 'false'}">${esc(item.label)} <b>${item.count}</b></button>`).join('')}</div>
@@ -4664,13 +4664,13 @@ function intakePageHtml() {
         ${state.intakeError ? `<div class="cuoti-error cuoti-intake-error">${esc(state.intakeError)}</div>` : ''}
 
         <details class="cuoti-intake-more">
-          <summary>更多信息（可选）<small>${isSimilarKind ? '答案、分类、解析' : '答案、分类、错因、解析'}</small></summary>
+          <summary>更多信息（选填）<small>${isSimilarKind ? '答案、分类、解析' : '答案、分类、错因、解析'}</small></summary>
           <div class="cuoti-intake-grid two">
             <label class="cuoti-intake-field"><span>来源</span><input data-intake-source value="${esc(state.intakeSource)}" placeholder="作业 / 单元测 / 拍照"></label>
             ${isSimilarKind ? '' : `<label class="cuoti-intake-field"><span>我的答案</span><textarea data-intake-my-answer rows="2" placeholder="学生写错的答案">${esc(state.intakeMyAnswer)}</textarea></label>`}
             <label class="cuoti-intake-field"><span>${isSimilarKind ? '答案' : '正确答案 / 解析'}</span><textarea data-intake-correct-answer rows="2" placeholder="${isSimilarKind ? '可以先留空，保存后再补' : '可以先留空'}">${esc(state.intakeCorrectAnswer)}</textarea></label>
           </div>
-          <div class="cuoti-intake-section-title"><span>02</span><b>分类</b><small>全部可选 · ${intakeAnalysisBadge()}</small></div>
+          <div class="cuoti-intake-section-title"><span>02</span><b>分类</b><small>全部选填 · ${intakeAnalysisBadge()}</small></div>
           <div class="cuoti-intake-grid two">
             <label class="cuoti-intake-field"><span>专题</span><select data-intake-topic><option value="">不分类也可以</option>${topics.map(item => `<option value="${esc(item.id)}"${item.id === state.intakeTopicId ? ' selected' : ''}>${esc(item.id)} · ${esc(item.name)}</option>`).join('')}</select></label>
             <label class="cuoti-intake-field"><span>自定义专题</span><input data-intake-custom-topic value="${esc(state.intakeCustomTopic)}" placeholder="不在大纲里就自己写"></label>
@@ -4685,7 +4685,7 @@ function intakePageHtml() {
             <div class="cuoti-intake-field cuoti-intake-readonly"><span>日期</span><b>${esc(date)}</b></div>
           </div>
           <label class="cuoti-intake-field"><span>解题思路</span><textarea data-intake-analysis rows="2" placeholder="分析后可以改，不写也能保存">${esc(state.intakeAnalysis)}</textarea></label>
-          <label class="cuoti-intake-field"><span>补充备注</span><textarea data-intake-notes rows="2" placeholder="${isSimilarKind ? '需要记的备注（可选）' : '课堂表现、订正情况'}">${esc(state.intakeNotes)}</textarea></label>
+          <label class="cuoti-intake-field"><span>补充备注</span><textarea data-intake-notes rows="2" placeholder="${isSimilarKind ? '需要记的备注（选填）' : '课堂表现、订正情况'}">${esc(state.intakeNotes)}</textarea></label>
         </details>
       </section>
       <aside class="cuoti-intake-preview">
@@ -7482,10 +7482,10 @@ function accountPageHtml() {
           ${field('displayName', '用户名', 40, '例如：张老师')}
           ${field('birthday', '生日', 10, '', { type: 'date' })}
           <label class="cuoti-account-field"><span>年龄 <small>自动根据生日计算</small></span><input data-account-age value="${esc(ageText)}" placeholder="填写生日后自动计算" readonly></label>
-          ${field('subject', '任教学科', 60, '可选')}
-          ${field('contact', '联系方式（电话 / QQ）', 80, '可选，手机号或 QQ 号')}
+          ${field('subject', '任教学科', 60, '选填')}
+          ${field('contact', '联系方式（电话 / QQ）', 80, '选填，手机号或 QQ 号')}
           <label class="cuoti-account-field"><span>邮箱 <small>在账户安全中修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
-          <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
+          <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="选填，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
         </div>
         <div class="cuoti-account-form-foot">
           <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
@@ -8820,8 +8820,8 @@ function openNewStudentModal() {
     <div class="cuoti-student-create-grid">
       <label class="cuoti-student-create-field cuoti-student-create-full"><span>姓名 <em>必填</em></span><input data-new-student-name value="${esc(state.newStudentName)}" placeholder="例如 王小明" autofocus></label>
       <label class="cuoti-student-create-field"><span>当前年级 <em>必填</em></span><select data-new-student-grade>${grades.map(item => `<option value="${esc(item)}"${item === state.newStudentGrade ? ' selected' : ''}>${esc(item)}</option>`).join('')}</select></label>
-      <label class="cuoti-student-create-field"><span>班级 <small>可选</small></span><input data-new-student-class value="${esc(state.newStudentClass)}" placeholder="例如 2 班"></label>
-      <label class="cuoti-student-create-field cuoti-student-create-full"><span>分组 <small>可选</small></span><input data-new-student-group value="${esc(state.newStudentGroup)}" placeholder="例如 A 组"></label>
+      <label class="cuoti-student-create-field"><span>班级 <small>选填</small></span><input data-new-student-class value="${esc(state.newStudentClass)}" placeholder="例如 2 班"></label>
+      <label class="cuoti-student-create-field cuoti-student-create-full"><span>分组 <small>选填</small></span><input data-new-student-group value="${esc(state.newStudentGroup)}" placeholder="例如 A 组"></label>
     </div>
     <p class="cuoti-student-create-note">这里只创建学生档案。学生升学后可以在学生详情里改“当前年级”，历史错题的年级不会变。</p>
     <div class="cuoti-student-grade-error" data-new-student-error hidden></div>
