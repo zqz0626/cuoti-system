@@ -7469,9 +7469,7 @@ function accountPageHtml() {
         <h2>${esc(form.displayName || user.displayName || '未设置用户名')}</h2>
         <div class="cuoti-account-identity">
           <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
-          <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
         </div>
-        <p>${editing ? '选择头像后点击「保存资料」生效；年龄会根据生日自动计算。' : '点击右上角「编辑资料」可以修改头像和基本信息；年龄会自动根据生日计算。'}</p>
       </div>
       <button class="cuoti-btn cuoti-profile-edit-btn" type="button" ${editing ? 'data-account-edit-cancel' : 'data-account-edit'}>${editing ? '取消编辑' : '编辑资料'}</button>
     </section>
