@@ -5105,11 +5105,11 @@ function render() {
   content.dataset.view = state.view
   const activeNavView = state.view
   const activeIntakeKind = state.intakeKind === 'similar' ? 'similar' : 'wrong'
-  const activeExportTab = ['students', 'profiles', 'wrong', 'papers', 'reports'].includes(state.exportTab) ? state.exportTab : 'students'
+  const activeExportTab = ['students', 'wrong', 'papers', 'reports'].includes(state.exportTab) ? state.exportTab : 'students'
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === activeNavView
       && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
-      && (!button.dataset.exportTab || button.dataset.exportTab === activeExportTab || (button.dataset.exportTab === 'students' && activeExportTab === 'profiles'))
+      && (!button.dataset.exportTab || button.dataset.exportTab === activeExportTab)
     button.dataset.active = active ? 'true' : 'false'
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
@@ -5123,7 +5123,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: ({ students: '学生导出', profiles: '学生画像分析', wrong: '题目导出', papers: '组卷导出', reports: '报告导出' }[state.exportTab] || '导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: ({ students: '学生导出', wrong: '题目导出', papers: '组卷导出', reports: '报告导出' }[state.exportTab] || '学生导出'), dataAudit: '数据审计' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -6146,25 +6146,18 @@ function wrongExportResultsHtml(cards) {
   </section>`
 }
 
-function exportStudentSubnavHtml() {
-  const profileActive = state.exportTab === 'profiles'
-  return `<div class="cuoti-export-subtabs" role="tablist" aria-label="学生导出内容">
-    <button class="cuoti-export-subtab" type="button" role="tab" data-export-student-view="students" aria-selected="${!profileActive}" data-active="${!profileActive}">学生</button>
-    <button class="cuoti-export-subtab" type="button" role="tab" data-export-student-view="profiles" aria-selected="${profileActive}" data-active="${profileActive}">学生画像分析</button>
-  </div>`
-}
-
 function studentExportResultsHtml(students) {
   const totalStudents = (state.exportCatalog?.students || []).length
+  const profiles = state.exportCatalog?.profiles || []
   const allSelected = new Set(selectedExportStudentIds())
   const selected = new Set(selectedVisibleExportStudentIds())
   const allVisibleSelected = students.length > 0 && students.every(student => selected.has(String(student.id)))
   return `<section class="cuoti-account-card cuoti-export-pick-card">
     <div class="cuoti-export-section-head">
-      <div><h3>选择要导出的学生</h3><p class="cuoti-export-pick-sub">学生记录单独导出；学生画像分析在顶部“学生画像分析”子项里导出。</p></div>
+      <div><h3>选择要导出的学生</h3><p class="cuoti-export-pick-sub">学生记录单独导出；学生画像分析也放在本页下方，直接筛选和导出。</p></div>
       ${students.length ? `<button class="cuoti-export-all" type="button" data-export-students-all>${allVisibleSelected ? '取消全选' : '全选'}</button>` : ''}
     </div>
-    ${students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${students.map(student => `<label class="cuoti-export-choice"><input type="checkbox" data-export-student-pick value="${esc(student.id)}"${allSelected.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group || '未分组', `${student.cardCount} 道错题`].join(' · '))}</small></span></label>`).join('')}</div>` : `<div class="cuoti-account-note">${totalStudents ? '没有符合筛选条件的学生。' : '当前工作区还没有学生。'}</div>`}
+    ${students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${students.map(student => `<label class="cuoti-export-choice"><input type="checkbox" data-export-student-pick value="${esc(student.id)}"${allSelected.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group || '未分组', `${student.cardCount} 道错题`, `${profiles.filter(profile => profile.student === student.name).length} 份画像`].join(' · '))}</small></span></label>`).join('')}</div>` : `<div class="cuoti-account-note">${totalStudents ? '没有符合筛选条件的学生。' : '当前工作区还没有学生。'}</div>`}
     <div class="cuoti-export-pick-actions"><span data-export-student-count>已选 ${selected.size} 名 · 筛选后 ${students.length} 名</span><button class="cuoti-btn cuoti-primary" type="button" data-export-students-start ${!selected.size || state.exportStudentBusy ? 'disabled' : ''}>${state.exportStudentBusy ? '正在生成…' : '导出学生 ZIP'}</button></div>
   </section>`
 }
@@ -6175,7 +6168,6 @@ function studentExportTabHtml() {
   const gradeOptions = exportUniqueOptions(students, student => student.grade, '未填写年级')
   const groupOptions = exportUniqueOptions(students, student => student.group || student.class_name, '未分组')
   return `<div class="cuoti-export-tab-body">
-    ${exportStudentSubnavHtml()}
     <section class="cuoti-account-card cuoti-export-filter-card">
       <div class="cuoti-export-section-head">
         <div><h3>筛选学生</h3><p class="cuoti-export-filter-sub">可以搜索姓名、年级和分组；导出只包含当前筛选结果中勾选的学生。</p></div>
@@ -6187,6 +6179,7 @@ function studentExportTabHtml() {
       </div>
     </section>
     <div id="student-export-results">${studentExportResultsHtml(filteredExportStudents())}</div>
+    ${exportProfilesTabHtml(state.exportCatalog || { profiles: [] })}
   </div>`
 }
 
@@ -6263,9 +6256,7 @@ function exportProfilesTabHtml(catalog) {
   const studentOptions = exportUniqueOptions(profiles, profile => profile.student, '未填写学生')
   const gradeOptions = exportUniqueOptions(profiles, profile => profile.grade, '未填写年级')
   const confidenceOptions = exportUniqueOptions(profiles, profile => profile.confidence, '未填写置信度')
-  return `<div class="cuoti-export-tab-body">
-    ${exportStudentSubnavHtml()}
-    <section class="cuoti-account-card cuoti-export-filter-card">
+  return `<section class="cuoti-account-card cuoti-export-filter-card">
       <div class="cuoti-export-section-head">
         <div><h3>筛选学生画像分析</h3><p class="cuoti-export-filter-sub">可以搜索标题、学生、摘要，并按学生、年级、置信度和生成日期筛选。</p></div>
       </div>
@@ -6278,8 +6269,7 @@ function exportProfilesTabHtml(catalog) {
         <label class="cuoti-export-filter-field"><span>结束日期</span><input type="date" data-export-profile-filter="dateTo" value="${esc(filter.dateTo || '')}"></label>
       </div>
     </section>
-    <div id="profile-export-results">${profileExportResultsHtml(filteredExportProfiles())}</div>
-  </div>`
+    <div id="profile-export-results">${profileExportResultsHtml(filteredExportProfiles())}</div>`
 }
 
 function exportPdfFilter(kind) {
@@ -6375,13 +6365,12 @@ function dataExportPageHtml() {
   if (state.exportCatalogLoading && state.exportCatalog === null) return '<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note">正在读取可导出的数据…</div></section></div>'
   if (state.exportCatalogError) return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">${esc(state.exportCatalogError)}</div><button class="cuoti-btn" type="button" data-export-retry>重试</button></section></div>`
   const catalog = state.exportCatalog || { students: [], cards: [], papers: [], reports: [], profiles: [], importedFiles: [] }
-  const active = ['students', 'profiles', 'wrong', 'papers', 'reports'].includes(state.exportTab) ? state.exportTab : 'students'
+  const active = ['students', 'wrong', 'papers', 'reports'].includes(state.exportTab) ? state.exportTab : 'students'
   const message = state.exportMessage ? `<div class="cuoti-account-message" data-error="${state.exportMessage.error ? 'true' : 'false'}">${esc(state.exportMessage.text)}</div>` : ''
   const tabBody = active === 'students' ? studentExportTabHtml()
-    : active === 'profiles' ? exportProfilesTabHtml(catalog)
-      : active === 'wrong' ? wrongExportTabHtml()
-        : active === 'papers' ? exportPdfPickTabHtml(catalog, 'papers')
-          : exportPdfPickTabHtml(catalog, 'reports')
+    : active === 'wrong' ? wrongExportTabHtml()
+      : active === 'papers' ? exportPdfPickTabHtml(catalog, 'papers')
+        : exportPdfPickTabHtml(catalog, 'reports')
   return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
     <section class="cuoti-account-card cuoti-export-intro">
       <h2>导入导出</h2>
@@ -9303,8 +9292,6 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
-  const exportStudentView = event.target.closest('[data-export-student-view]')
-  if (exportStudentView) { state.exportTab = exportStudentView.dataset.exportStudentView || 'students'; state.exportMessage = null; render(); return }
   const exportStudentsStart = event.target.closest('[data-export-students-start]')
   if (exportStudentsStart) { startStudentRecordsExport(); return }
   const exportStudentsAll = event.target.closest('[data-export-students-all]')
