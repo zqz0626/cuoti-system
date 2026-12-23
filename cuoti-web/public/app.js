@@ -7403,8 +7403,33 @@ function renderAccountSecurityModal() {
   const user = state.account
   if (!type || !user) return
   const email = type === 'email'
+  const configured = state.notification ? state.notification.emailConfigured : true
+  const emailValue = state.identityInputs?.email || ''
+  const emailCode = state.identityCodes?.email || ''
+  const emailNotice = state.identityNotice?.email || { text: '', error: false }
+  const emailBusy = state.identityBusy?.email || ''
+  const emailVerified = Boolean(user.email && user.emailVerifiedAt)
   const body = email
-    ? identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')
+    ? `<div class="cuoti-email-change">
+        <div class="cuoti-email-current">
+          <span class="cuoti-email-current-icon" aria-hidden="true">@</span>
+          <div class="cuoti-email-current-info"><small>当前邮箱</small><strong>${esc(user.email || '尚未绑定邮箱')}</strong></div>
+          <span class="cuoti-email-verified${emailVerified ? ' is-verified' : ''}">${user.email ? (emailVerified ? '已验证' : '未验证') : '未绑定'}</span>
+        </div>
+        ${configured ? '' : '<div class="cuoti-security-inline-warning">服务器尚未配置邮件发送服务，暂时无法发送验证码。</div>'}
+        <div class="cuoti-email-change-form">
+          <div class="cuoti-email-field-row">
+            <label class="cuoti-security-field"><span>新邮箱</span><input data-identity-input="email" type="email" autocomplete="email" value="${esc(emailValue)}" maxlength="254" placeholder="name@example.com" aria-label="新邮箱"></label>
+            <button class="cuoti-btn" type="button" data-identity-send="email"${emailBusy || !configured ? ' disabled' : ''}>${emailBusy === 'send' ? '发送中…' : '发送验证码'}</button>
+          </div>
+          <div class="cuoti-email-field-row">
+            <label class="cuoti-security-field"><span>验证码</span><input data-identity-code="email" type="text" inputmode="numeric" autocomplete="one-time-code" value="${esc(emailCode)}" maxlength="6" placeholder="6 位验证码" aria-label="邮箱验证码"></label>
+            <button class="cuoti-btn cuoti-primary" type="button" data-identity-verify="email"${emailBusy || !configured ? ' disabled' : ''}>${emailBusy === 'verify' ? '验证中…' : '确认更换'}</button>
+          </div>
+          <div class="cuoti-security-field-hint">验证码 10 分钟内有效，验证成功后新邮箱立即生效。</div>
+          <div class="cuoti-account-message cuoti-email-change-message" data-identity-message="email" data-error="${emailNotice.error ? 'true' : 'false'}">${esc(emailNotice.text || '')}</div>
+        </div>
+      </div>`
     : `<form data-account-password-form>
         <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
         <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
@@ -7416,11 +7441,12 @@ function renderAccountSecurityModal() {
       </form>`
   modalRoot.innerHTML = `<div class="cuoti-backdrop">
     <section class="cuoti-modal cuoti-account-security-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-account-security-title">
-      <div class="cuoti-modal-viewer-head">
-        <div><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">${email ? '修改邮箱' : '修改密码'}</h2></div>
+      <div class="cuoti-security-dialog-head">
+        <span class="cuoti-security-dialog-icon" aria-hidden="true">${email ? '@' : '•••'}</span>
+        <div class="cuoti-security-dialog-title"><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">${email ? '修改邮箱' : '修改密码'}</h2></div>
         <button class="cuoti-close" type="button" data-account-security-close aria-label="关闭">×</button>
       </div>
-      <p class="cuoti-account-security-lead">${email ? '填写新邮箱并获取验证码，验证成功后新邮箱立即生效，可用于登录和找回密码。' : '修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。'}</p>
+      <p class="cuoti-account-security-lead">${email ? '填写新邮箱并通过验证码确认，之后可以使用新邮箱登录和找回密码。' : '修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。'}</p>
       <div class="cuoti-account-security-modal-body">${body}</div>
     </section>
   </div>`
