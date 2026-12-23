@@ -7449,7 +7449,6 @@ function accountPageHtml() {
     ${fact('邮箱', user.email ? `${user.email}${user.emailVerifiedAt ? ' · 已验证' : ''}` : '未绑定')}
     ${fact('生日', form.birthday)}
     ${fact('年龄', ageText)}
-    ${fact('学校', form.school)}
     ${fact('任教学科', form.subject)}
     ${fact('联系方式', form.contact)}
     ${fact('个人简介', form.bio, { full: true })}
@@ -7486,7 +7485,6 @@ function accountPageHtml() {
           ${field('displayName', '用户名', 40, '例如：张老师')}
           ${field('birthday', '生日', 10, '', { type: 'date' })}
           <label class="cuoti-account-field"><span>年龄 <small>自动根据生日计算</small></span><input data-account-age value="${esc(ageText)}" placeholder="填写生日后自动计算" readonly></label>
-          ${field('school', '学校', 80, '可选')}
           ${field('subject', '任教学科', 60, '可选')}
           ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
           <label class="cuoti-account-field"><span>邮箱 <small>在账户安全中修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
