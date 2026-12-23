@@ -7483,7 +7483,7 @@ function accountPageHtml() {
           ${field('birthday', '生日', 10, '', { type: 'date' })}
           <label class="cuoti-account-field"><span>年龄 <small>自动根据生日计算</small></span><input data-account-age value="${esc(ageText)}" placeholder="填写生日后自动计算" readonly></label>
           ${field('subject', '任教学科', 60, '可选')}
-          ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
+          ${field('contact', '联系方式（电话 / QQ）', 80, '可选，手机号或 QQ 号')}
           <label class="cuoti-account-field"><span>邮箱 <small>在账户安全中修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
           <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
         </div>
