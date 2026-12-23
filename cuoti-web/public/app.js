@@ -7476,7 +7476,6 @@ function accountPageHtml() {
     <section class="cuoti-account-card cuoti-profile-info-card">
       <div class="cuoti-profile-section-head">
         <div><span class="cuoti-profile-kicker">PROFILE</span><h2>基本信息</h2></div>
-        <p>${editing ? '修改完成后点击「保存资料」' : '查看模式 · 点击右上角「编辑资料」开始修改'}</p>
       </div>
       ${editing ? `<form data-account-profile-form>
         <div class="cuoti-profile-form-grid">
