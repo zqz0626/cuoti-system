@@ -7607,18 +7607,25 @@ function renderAccountSecurityModal() {
         <div class="cuoti-account-security-modal-body">
           ${warning ? `<div class="cuoti-security-inline-warning">${esc(warning)}</div>` : ''}
           <form data-account-password-form class="cuoti-password-change-form">
-            <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-            <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-            <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-            <div class="cuoti-password-email-block">
-              <label class="cuoti-account-field"><span>邮箱验证码</span><input name="emailCode" data-account-password-email-code type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" required></label>
-              <button class="cuoti-btn" type="button" data-account-password-send-code${!emailReady || busy ? ' disabled' : ''}>${busy ? '发送中…' : '发送验证码'}</button>
+            <label class="cuoti-security-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" placeholder="请输入当前密码" required></label>
+            <div class="cuoti-password-pair">
+              <label class="cuoti-security-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="设置新密码" required></label>
+              <label class="cuoti-security-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="再次输入新密码" required></label>
             </div>
-            <div class="cuoti-security-field-hint">${hasVerifiedEmail ? `验证码会发送到当前已验证邮箱：${esc(user.email)}` : '需要先绑定并验证邮箱后才能修改密码'}</div>
-            <div class="cuoti-account-message cuoti-password-email-message" data-account-password-email-message data-error="${notice.error ? 'true' : 'false'}">${esc(notice.text || '')}</div>
-            <div class="cuoti-account-form-foot">
-              <button class="cuoti-btn cuoti-primary" type="submit">确认修改</button>
+            <div class="cuoti-password-email-panel">
+              <div class="cuoti-password-email-head">
+                <span class="cuoti-password-email-icon" aria-hidden="true">@</span>
+                <div><strong>邮箱验证</strong><small>${hasVerifiedEmail ? `验证码会发送到 ${esc(user.email)}` : '需要先绑定并验证邮箱后才能修改密码'}</small></div>
+              </div>
+              <div class="cuoti-password-email-block">
+                <label class="cuoti-security-field"><span>邮箱验证码</span><input name="emailCode" data-account-password-email-code type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" required></label>
+                <button class="cuoti-btn" type="button" data-account-password-send-code${!emailReady || busy ? ' disabled' : ''}>${busy ? '发送中…' : '发送验证码'}</button>
+              </div>
+              <div class="cuoti-account-message cuoti-password-email-message" data-account-password-email-message data-error="${notice.error ? 'true' : 'false'}">${esc(notice.text || '')}</div>
+            </div>
+            <div class="cuoti-password-foot">
               <span class="cuoti-account-message" data-account-password-message></span>
+              <button class="cuoti-btn cuoti-primary" type="submit">确认修改</button>
             </div>
           </form>
         </div>

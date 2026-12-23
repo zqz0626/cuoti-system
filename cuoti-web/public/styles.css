@@ -4822,3 +4822,23 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-account-security-grid.cuoti-security-actions { grid-template-columns: minmax(0, 1fr); }
   .cuoti-security-actions .cuoti-security-action-card { height: auto; min-height: 0; }
 }
+
+/* Compact password-change dialog */
+.cuoti-password-change-form { display: grid; gap: 14px; }
+.cuoti-password-change-form .cuoti-security-field { display: grid; gap: 6px; margin: 0; min-width: 0; }
+.cuoti-password-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cuoti-password-email-panel { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--cuoti-border); border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--cuoti-accent) 6%, var(--cuoti-surface-2)), var(--cuoti-surface-2) 72%); }
+.cuoti-password-email-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cuoti-password-email-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--cuoti-surface); color: var(--cuoti-accent); font-size: 16px; font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.05); }
+.cuoti-password-email-head > div { display: grid; gap: 2px; min-width: 0; }
+.cuoti-password-email-head strong { color: var(--cuoti-text); font-size: 13px; line-height: 1.4; }
+.cuoti-password-email-head small { color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.cuoti-password-email-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.cuoti-password-email-block > .cuoti-btn { height: 42px; min-width: 104px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
+.cuoti-password-email-message { min-height: 18px; margin-top: 0; }
+.cuoti-password-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 40px; }
+.cuoti-password-foot .cuoti-account-message { flex: 1; min-width: 0; }
+.cuoti-password-foot > .cuoti-btn { flex: none; min-width: 120px; height: 40px; border-radius: 10px; }
+@media (max-width: 620px) {
+  .cuoti-password-pair { grid-template-columns: minmax(0, 1fr); }
+}
