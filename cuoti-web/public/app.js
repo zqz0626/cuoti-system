@@ -277,6 +277,7 @@ const state = {
   },
   exportWrongAnonymous: false,
   exportWrongBusy: false,
+  exportQuestionSelected: [],
   exportProfileSelected: [],
   exportProfileBusy: false,
   exportPaperSelected: [],
@@ -5289,7 +5290,39 @@ function accountFormFromUser(user) {
     subject: profile.subject || '',
     contact: profile.contact || '',
     bio: profile.bio || '',
+    birthday: profile.birthday || '',
+    avatar: profile.avatar || '',
   }
+}
+
+function accountAgeFromBirthday(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3])
+  const birth = new Date(year, month - 1, day)
+  if (birth.getFullYear() !== year || birth.getMonth() !== month - 1 || birth.getDate() !== day) return null
+  const now = new Date()
+  let age = now.getFullYear() - year
+  const hasHadBirthday = now.getMonth() > month - 1 || (now.getMonth() === month - 1 && now.getDate() >= day)
+  if (!hasHadBirthday) age -= 1
+  return age >= 0 && age < 150 ? age : null
+}
+
+function updateAccountAgeDisplay() {
+  const input = document.querySelector('[data-account-age]')
+  if (!input) return
+  const age = accountAgeFromBirthday(state.accountForm?.birthday)
+  input.value = age === null ? '' : `${age} 岁`
+}
+
+function accountAvatarInitial(name) {
+  const text = String(name || '').trim()
+  return text ? Array.from(text)[0] : '我'
+}
+
+function accountAvatarHtml(avatar, name, className = '') {
+  if (avatar) return `<img class="${className}" src="${esc(avatar)}" alt="头像">`
+  return `<span class="${className} cuoti-avatar-fallback">${esc(accountAvatarInitial(name))}</span>`
 }
 
 function applyAccount(user) {
@@ -5300,7 +5333,12 @@ function applyAccount(user) {
 
 function renderAccountButton() {
   const label = state.account?.displayName || (state.account?.accountId ? `ID ${state.account.accountId}` : '账号')
-  accountButton.textContent = label
+  const avatar = state.account?.profile?.avatar || ''
+  if (avatar) {
+    accountButton.innerHTML = `<img class="cuoti-account-button-avatar" src="${esc(avatar)}" alt=""><span>${esc(label)}</span>`
+  } else {
+    accountButton.textContent = label
+  }
   accountButton.title = state.account ? `账号与个人资料：${label}` : '账号与个人资料'
 }
 
@@ -6041,14 +6079,9 @@ function exportSelectFieldHtml(label, current, allLabel, options, attr) {
 
 function selectedExportStudentIds() {
   const students = state.exportCatalog?.students || []
-  if (state.exportStudentSelected === null || !Array.isArray(state.exportStudentSelected)) return students.map(student => String(student.id))
+  if (state.exportStudentSelected === null || !Array.isArray(state.exportStudentSelected)) return []
   const valid = new Set(students.map(student => String(student.id)))
   return state.exportStudentSelected.map(String).filter(id => valid.has(id))
-}
-
-function selectedVisibleExportStudentIds() {
-  const selected = new Set(selectedExportStudentIds())
-  return filteredExportStudents().map(student => String(student.id)).filter(id => selected.has(id))
 }
 
 function selectedExportStudents() {
@@ -6103,6 +6136,11 @@ function wrongFilteredCards() {
   })
 }
 
+function selectedExportQuestions() {
+  const byId = new Map((state.exportCatalog?.cards || []).map(card => [String(card.id), card]))
+  return (state.exportQuestionSelected || []).map(String).map(id => byId.get(id)).filter(Boolean)
+}
+
 function wrongFilterSelectHtml(key) {
   const meta = WRONG_FILTER_META[key]
   const current = String(state.exportWrongFilter?.[key] || 'all')
@@ -6111,38 +6149,35 @@ function wrongFilterSelectHtml(key) {
 
 function wrongExportRowHtml(card) {
   const type = card.type === 'similar' ? '同类型题' : '错题'
+  const selected = new Set((state.exportQuestionSelected || []).map(String))
   const metaParts = [
     card.topic ? `专题 ${card.topic}` : '', card.point ? `知识点 ${card.point}` : '', card.cause ? `错因 ${card.cause}` : '',
     card.difficulty ? `难度 ${card.difficulty}` : '', card.status ? `状态 ${card.status}` : '', card.source ? `来源 ${card.source}` : '',
     ...(Array.isArray(card.tags) ? card.tags.map(tag => `#${tag}`) : []),
   ].filter(Boolean)
-  return `<div class="cuoti-export-result-row">
-    <div class="cuoti-export-result-top"><strong>${esc(card.student || '未填写学生')}</strong><span class="cuoti-export-result-grade">${esc(card.grade || '未填写年级')}</span>${card.group ? `<span>${esc(card.group)}</span>` : ''}<span class="cuoti-export-result-type">${type}</span><span class="cuoti-export-result-date">${esc(card.date || '无日期')}</span></div>
-    <div class="cuoti-export-result-question">${esc(card.preview || '（图片题）')}</div>
-    ${metaParts.length ? `<div class="cuoti-export-result-meta">${esc(metaParts.join(' · '))}</div>` : ''}
-  </div>`
+  return `<label class="cuoti-export-result-row cuoti-export-result-pick">
+    <input type="checkbox" data-export-question-pick value="${esc(card.id)}"${selected.has(String(card.id)) ? ' checked' : ''}>
+    <span class="cuoti-export-result-body">
+      <span class="cuoti-export-result-top"><strong>${esc(card.student || '未填写学生')}</strong><span class="cuoti-export-result-grade">${esc(card.grade || '未填写年级')}</span>${card.group ? `<span>${esc(card.group)}</span>` : ''}<span class="cuoti-export-result-type">${type}</span><span class="cuoti-export-result-date">${esc(card.date || '无日期')}</span></span>
+      <span class="cuoti-export-result-question">${esc(card.preview || '（图片题）')}</span>
+      ${metaParts.length ? `<span class="cuoti-export-result-meta">${esc(metaParts.join(' · '))}</span>` : ''}
+    </span>
+  </label>`
 }
 
 function wrongExportResultsHtml(cards) {
-  const anonymous = Boolean(state.exportWrongAnonymous)
-  const targets = state.transferTargets || []
-  return `<section class="cuoti-account-card cuoti-export-result-card">
+  const total = (state.exportCatalog?.cards || []).length
+  const selected = new Set((state.exportQuestionSelected || []).map(String))
+  const allSelected = cards.length > 0 && cards.every(card => selected.has(String(card.id)))
+  return `<section class="cuoti-account-card cuoti-export-pick-card">
     <div class="cuoti-export-section-head">
-      <div><h3>题目与导出范围</h3><p class="cuoti-export-result-summary">符合条件 <strong>${cards.length}</strong> 道 · 学生、年级、题目必含，其余字段全部导出</p></div>
-      <span class="cuoti-export-count-pill">${cards.length} 道</span>
+      <div><h3>可选题目</h3><p class="cuoti-export-pick-sub">筛选只改变这里显示的候选题目；已选题目会保留在右侧已选区。</p></div>
+      <div class="cuoti-export-head-actions">
+        ${cards.length ? `<button class="cuoti-export-all" type="button" data-export-questions-all>${allSelected ? '取消全选' : '全选当前结果'}</button>` : ''}
+        <span class="cuoti-export-count-pill">${cards.length} 道</span>
+      </div>
     </div>
-    <div class="cuoti-export-result-privacy">
-      <label class="cuoti-export-anon-check"><input type="checkbox" data-export-wrong-anonymous${anonymous ? ' checked' : ''}><span><b>隐藏学生姓名</b><small>匿名学生1、匿名学生2…，PDF 中的学生姓名同步替换</small></span></label>
-    </div>
-    ${cards.length ? `<div class="cuoti-export-result-list">${cards.map(wrongExportRowHtml).join('')}</div>` : '<div class="cuoti-account-note">没有符合条件的题目，请调整筛选条件。</div>'}
-    <div class="cuoti-export-result-actions">
-      <small>导出包包含当前筛选出的题目、所属学生、年级以及所有其他字段；${anonymous ? '学生姓名已匿名处理。' : '学生姓名保留原样。'}</small>
-      <button class="cuoti-btn cuoti-primary" type="button" data-export-wrong-start ${state.exportWrongBusy || !cards.length ? 'disabled' : ''}>${state.exportWrongBusy ? '正在生成…' : '导出题目 ZIP'}</button>
-    </div>
-    ${isSuperAdmin() ? `<div class="cuoti-export-share-row cuoti-export-transfer-row">
-      <span class="cuoti-export-inline-label">直接复制给账号</span>
-      ${targets.length ? `<select data-transfer-target><option value="">选择接收账号…</option>${targets.map(target => `<option value="${esc(target.id)}"${state.transferTargetId === target.id ? ' selected' : ''}>ID ${esc(String(target.accountId ?? ''))} · ${esc(target.displayName || '')}</option>`).join('')}</select><button class="cuoti-btn" type="button" data-export-wrong-transfer>${state.transferBusy ? '正在复制…' : '复制筛选结果'}</button>` : '<span class="cuoti-account-note">暂无其他已启用账号</span>'}
-    </div>` : ''}
+    ${cards.length ? `<div class="cuoti-export-result-list">${cards.map(wrongExportRowHtml).join('')}</div>` : `<div class="cuoti-account-note">${total ? '没有符合筛选条件的题目。' : '当前工作区还没有题目。'}</div>`}
   </section>`
 }
 
@@ -6150,16 +6185,32 @@ function studentExportResultsHtml(students) {
   const totalStudents = (state.exportCatalog?.students || []).length
   const profiles = state.exportCatalog?.profiles || []
   const allSelected = new Set(selectedExportStudentIds())
-  const selected = new Set(selectedVisibleExportStudentIds())
-  const allVisibleSelected = students.length > 0 && students.every(student => selected.has(String(student.id)))
+  const allVisibleSelected = students.length > 0 && students.every(student => allSelected.has(String(student.id)))
   return `<section class="cuoti-account-card cuoti-export-pick-card">
     <div class="cuoti-export-section-head">
-      <div><h3>选择要导出的学生</h3><p class="cuoti-export-pick-sub">学生记录单独导出；学生画像分析也放在本页下方，直接筛选和导出。</p></div>
-      ${students.length ? `<button class="cuoti-export-all" type="button" data-export-students-all>${allVisibleSelected ? '取消全选' : '全选'}</button>` : ''}
+      <div><h3>可选学生</h3><p class="cuoti-export-pick-sub">筛选只改变这里显示的学生；已选学生不会随筛选变化，学生画像分析也归在学生的资料中。</p></div>
+      <div class="cuoti-export-head-actions">
+        ${students.length ? `<button class="cuoti-export-all" type="button" data-export-students-all>${allVisibleSelected ? '取消全选' : '全选当前结果'}</button>` : ''}
+        <span class="cuoti-export-count-pill">${students.length} 名</span>
+      </div>
     </div>
     ${students.length ? `<div class="cuoti-export-choice-list cuoti-export-student-list">${students.map(student => `<label class="cuoti-export-choice"><input type="checkbox" data-export-student-pick value="${esc(student.id)}"${allSelected.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group || '未分组', `${student.cardCount} 道错题`, `${profiles.filter(profile => profile.student === student.name).length} 份画像`].join(' · '))}</small></span></label>`).join('')}</div>` : `<div class="cuoti-account-note">${totalStudents ? '没有符合筛选条件的学生。' : '当前工作区还没有学生。'}</div>`}
-    <div class="cuoti-export-pick-actions"><span data-export-student-count>已选 ${selected.size} 名 · 筛选后 ${students.length} 名</span><button class="cuoti-btn cuoti-primary" type="button" data-export-students-start ${!selected.size || state.exportStudentBusy ? 'disabled' : ''}>${state.exportStudentBusy ? '正在生成…' : '导出学生 ZIP'}</button></div>
   </section>`
+}
+
+function studentExportBasketHtml() {
+  const students = selectedExportStudents()
+  return `<aside class="cuoti-export-basket">
+    <div class="cuoti-export-basket-head">
+      <div><span class="cuoti-export-basket-kicker">已选区</span><h3>已选学生</h3></div>
+      <span class="cuoti-export-count-pill">${students.length} 名</span>
+    </div>
+    <div class="cuoti-export-basket-list">${students.length ? students.map((student, index) => `<div class="cuoti-export-basket-item"><span class="cuoti-export-basket-index">${index + 1}</span><div class="cuoti-export-basket-info"><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group || '未分组'].join(' · '))}</small></div><button type="button" data-export-student-remove="${esc(student.id)}" aria-label="移除">×</button></div>`).join('') : '<div class="cuoti-export-basket-empty"><b>还没有选择学生</b><small>在左侧筛选并勾选，已选区不会因筛选变化。</small></div>'}</div>
+    <div class="cuoti-export-basket-foot">
+      <button class="cuoti-btn cuoti-primary" type="button" data-export-students-start ${!students.length || state.exportStudentBusy ? 'disabled' : ''}>${state.exportStudentBusy ? '正在生成…' : '导出已选学生 ZIP'}</button>
+      <small>导出包包含所选学生的学生记录和学生画像分析。</small>
+    </div>
+  </aside>`
 }
 
 function studentExportTabHtml() {
@@ -6168,48 +6219,83 @@ function studentExportTabHtml() {
   const gradeOptions = exportUniqueOptions(students, student => student.grade, '未填写年级')
   const groupOptions = exportUniqueOptions(students, student => student.group || student.class_name, '未分组')
   return `<div class="cuoti-export-tab-body">
-    <section class="cuoti-account-card cuoti-export-filter-card">
-      <div class="cuoti-export-section-head">
-        <div><h3>筛选学生</h3><p class="cuoti-export-filter-sub">可以搜索姓名、年级和分组；导出只包含当前筛选结果中勾选的学生。</p></div>
+    <div class="cuoti-export-workbench">
+      <div class="cuoti-export-pool">
+        <section class="cuoti-account-card cuoti-export-filter-card">
+          <div class="cuoti-export-section-head">
+            <div><h3>筛选学生</h3><p class="cuoti-export-filter-sub">可以搜索姓名、年级和分组；筛选只改变左侧候选区，不会改变右侧已选区。</p></div>
+          </div>
+          <div class="cuoti-export-filter-grid">
+            <label class="cuoti-export-filter-field cuoti-export-filter-search"><span>搜索学生</span><input type="search" data-export-student-query value="${esc(filter.query || '')}" placeholder="搜索姓名、年级、分组…"></label>
+            ${exportSelectFieldHtml('年级', filter.grade, '全部年级', gradeOptions, 'data-export-student-filter="grade"')}
+            ${exportSelectFieldHtml('分组', filter.group, '全部分组', groupOptions, 'data-export-student-filter="group"')}
+          </div>
+        </section>
+        <div id="student-export-results">${studentExportResultsHtml(filteredExportStudents())}</div>
       </div>
-      <div class="cuoti-export-filter-grid">
-        <label class="cuoti-export-filter-field cuoti-export-filter-search"><span>搜索学生</span><input type="search" data-export-student-query value="${esc(filter.query || '')}" placeholder="搜索姓名、年级、分组…"></label>
-        ${exportSelectFieldHtml('年级', filter.grade, '全部年级', gradeOptions, 'data-export-student-filter="grade"')}
-        ${exportSelectFieldHtml('分组', filter.group, '全部分组', groupOptions, 'data-export-student-filter="group"')}
-      </div>
-    </section>
-    <div id="student-export-results">${studentExportResultsHtml(filteredExportStudents())}</div>
-    ${exportProfilesTabHtml(state.exportCatalog || { profiles: [] })}
+      <div id="student-export-basket">${studentExportBasketHtml()}</div>
+    </div>
   </div>`
+}
+
+function questionExportBasketHtml() {
+  const cards = selectedExportQuestions()
+  const anonymous = Boolean(state.exportWrongAnonymous)
+  const targets = state.transferTargets || []
+  return `<aside class="cuoti-export-basket">
+    <div class="cuoti-export-basket-head">
+      <div><span class="cuoti-export-basket-kicker">已选区</span><h3>已选题目</h3></div>
+      <span class="cuoti-export-count-pill">${cards.length} 道</span>
+    </div>
+    <div class="cuoti-export-basket-list">${cards.length ? cards.map((card, index) => `<div class="cuoti-export-basket-item"><span class="cuoti-export-basket-index">${index + 1}</span><div class="cuoti-export-basket-info"><b>${esc(card.preview || '（图片题）')}</b><small>${esc([card.student || '未填写学生', card.grade || '未填写年级', card.type === 'similar' ? '同类型题' : '错题'].join(' · '))}</small></div><button type="button" data-export-question-remove="${esc(card.id)}" aria-label="移除">×</button></div>`).join('') : '<div class="cuoti-export-basket-empty"><b>还没有选择题目</b><small>在左侧筛选并勾选，已选区不会因筛选变化。</small></div>'}</div>
+    <div class="cuoti-export-basket-foot">
+      <div class="cuoti-export-result-privacy">
+        <label class="cuoti-export-anon-check"><input type="checkbox" data-export-wrong-anonymous${anonymous ? ' checked' : ''}><span><b>隐藏学生姓名</b><small>匿名学生1、匿名学生2…，PDF 中的学生姓名同步替换</small></span></label>
+      </div>
+      <div class="cuoti-export-result-actions">
+        <small>导出包包含所选题目、所属学生、年级以及所有其他字段；${anonymous ? '学生姓名已匿名处理。' : '学生姓名保留原样。'}</small>
+        <button class="cuoti-btn cuoti-primary" type="button" data-export-wrong-start ${state.exportWrongBusy || !cards.length ? 'disabled' : ''}>${state.exportWrongBusy ? '正在生成…' : '导出已选题目 ZIP'}</button>
+      </div>
+      ${isSuperAdmin() ? `<div class="cuoti-export-share-row cuoti-export-transfer-row">
+        <span class="cuoti-export-inline-label">直接复制给账号</span>
+        ${targets.length ? `<select data-transfer-target><option value="">选择接收账号…</option>${targets.map(target => `<option value="${esc(target.id)}"${state.transferTargetId === target.id ? ' selected' : ''}>ID ${esc(String(target.accountId ?? ''))} · ${esc(target.displayName || '')}</option>`).join('')}</select><button class="cuoti-btn" type="button" data-export-wrong-transfer>${state.transferBusy ? '正在复制…' : '复制已选题目'}</button>` : '<span class="cuoti-account-note">暂无其他已启用账号</span>'}
+      </div>` : ''}
+    </div>
+  </aside>`
 }
 
 function wrongExportTabHtml() {
   normalizeWrongFilter()
   const filter = state.exportWrongFilter
   return `<div class="cuoti-export-tab-body">
-    <section class="cuoti-account-card cuoti-export-filter-card">
-      <div class="cuoti-export-section-head">
-        <div><h3>筛选题目</h3><p class="cuoti-export-filter-sub">可按关键词、学生、年级、分组、题型、专题、知识点、错因、难度、状态、标签、来源和日期筛选题目。</p></div>
-        <button class="cuoti-export-all" type="button" data-wrong-reset>重置筛选</button>
+    <div class="cuoti-export-workbench">
+      <div class="cuoti-export-pool">
+        <section class="cuoti-account-card cuoti-export-filter-card">
+          <div class="cuoti-export-section-head">
+            <div><h3>筛选题目</h3><p class="cuoti-export-filter-sub">可按关键词、学生、年级、分组、题型、专题、知识点、错因、难度、状态、标签、来源和日期筛选。筛选只改变左侧候选区，不会改变右侧已选区。</p></div>
+            <button class="cuoti-export-all" type="button" data-wrong-reset>重置筛选</button>
+          </div>
+          <div class="cuoti-export-filter-grid">
+            <label class="cuoti-export-filter-field cuoti-export-filter-search"><span>关键词</span><input type="search" data-wrong-filter="query" value="${esc(filter.query || '')}" placeholder="搜索学生、题目、专题、知识点、错因…"></label>
+            ${wrongFilterSelectHtml('student')}
+            ${wrongFilterSelectHtml('grade')}
+            ${wrongFilterSelectHtml('group')}
+            <label class="cuoti-export-filter-field"><span>题型</span><select data-wrong-filter="type"><option value="all"${filter.type === 'all' ? ' selected' : ''}>全部题型</option><option value="wrong"${filter.type === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${filter.type === 'similar' ? ' selected' : ''}>同类型题</option></select></label>
+            ${wrongFilterSelectHtml('topic')}
+            ${wrongFilterSelectHtml('point')}
+            ${wrongFilterSelectHtml('cause')}
+            ${wrongFilterSelectHtml('difficulty')}
+            ${wrongFilterSelectHtml('status')}
+            ${wrongFilterSelectHtml('tag')}
+            ${wrongFilterSelectHtml('source')}
+            <label class="cuoti-export-filter-field"><span>开始日期</span><input type="date" data-wrong-filter="dateFrom" value="${esc(filter.dateFrom || '')}"></label>
+            <label class="cuoti-export-filter-field"><span>结束日期</span><input type="date" data-wrong-filter="dateTo" value="${esc(filter.dateTo || '')}"></label>
+          </div>
+        </section>
+        <div id="wrong-export-results">${wrongExportResultsHtml(wrongFilteredCards())}</div>
       </div>
-      <div class="cuoti-export-filter-grid">
-        <label class="cuoti-export-filter-field cuoti-export-filter-search"><span>关键词</span><input type="search" data-wrong-filter="query" value="${esc(filter.query || '')}" placeholder="搜索学生、题目、专题、知识点、错因…"></label>
-        ${wrongFilterSelectHtml('student')}
-        ${wrongFilterSelectHtml('grade')}
-        ${wrongFilterSelectHtml('group')}
-        <label class="cuoti-export-filter-field"><span>题型</span><select data-wrong-filter="type"><option value="all"${filter.type === 'all' ? ' selected' : ''}>全部题型</option><option value="wrong"${filter.type === 'wrong' ? ' selected' : ''}>错题</option><option value="similar"${filter.type === 'similar' ? ' selected' : ''}>同类型题</option></select></label>
-        ${wrongFilterSelectHtml('topic')}
-        ${wrongFilterSelectHtml('point')}
-        ${wrongFilterSelectHtml('cause')}
-        ${wrongFilterSelectHtml('difficulty')}
-        ${wrongFilterSelectHtml('status')}
-        ${wrongFilterSelectHtml('tag')}
-        ${wrongFilterSelectHtml('source')}
-        <label class="cuoti-export-filter-field"><span>开始日期</span><input type="date" data-wrong-filter="dateFrom" value="${esc(filter.dateFrom || '')}"></label>
-        <label class="cuoti-export-filter-field"><span>结束日期</span><input type="date" data-wrong-filter="dateTo" value="${esc(filter.dateTo || '')}"></label>
-      </div>
-    </section>
-    <div id="wrong-export-results">${wrongExportResultsHtml(wrongFilteredCards())}</div>
+      <div id="question-export-basket">${questionExportBasketHtml()}</div>
+    </div>
   </div>`
 }
 
@@ -6308,7 +6394,7 @@ function exportPdfFilterCardHtml(kind) {
   const studentOptions = exportUniqueOptions(items, item => item.student, '未填写学生')
   return `<section class="cuoti-account-card cuoti-export-filter-card">
     <div class="cuoti-export-section-head">
-      <div><h3>筛选${isPapers ? '组卷' : '报告'}</h3><p class="cuoti-export-filter-sub">可以搜索、按学生和日期筛选；导出只包含当前筛选结果中勾选的${isPapers ? '组卷' : '报告'}。</p></div>
+      <div><h3>筛选${isPapers ? '组卷' : '报告'}</h3><p class="cuoti-export-filter-sub">可以按标题、学生和日期筛选；筛选只改变左侧候选区，不会改变右侧已选区。</p></div>
     </div>
     <div class="cuoti-export-filter-grid">
       <label class="cuoti-export-filter-field"><span>搜索${isPapers ? '组卷' : '报告'}</span><input type="search" data-export-pdf-query="${kind}" value="${esc(filter.query || '')}" placeholder="搜索标题、学生${isPapers ? '、日期' : '、摘要'}…"></label>
@@ -6324,23 +6410,48 @@ function exportPdfResultsHtml(kind) {
   const items = filteredExportPdfItems(kind)
   const total = exportPdfItems(kind).length
   const selected = new Set((isPapers ? state.exportPaperSelected : state.exportReportSelected) || [])
-  const selectedVisible = items.filter(item => selected.has(String(item.id))).length
-  const busy = isPapers ? state.exportPaperBusy : state.exportReportBusy
   const allSelected = items.length > 0 && items.every(item => selected.has(String(item.id)))
-  const title = isPapers ? '组卷导出' : '报告导出'
-  const desc = isPapers ? '选择要导出的组卷，导出为 ZIP，压缩包内为 PDF 文件。' : '选择要导出的学习报告，导出为 ZIP，压缩包内为 PDF 文件。'
   return `<section class="cuoti-account-card cuoti-export-pick-card">
     <div class="cuoti-export-section-head">
-      <div><h3>${title}</h3><p class="cuoti-export-pick-sub">${desc}</p></div>
-      ${items.length ? `<button class="cuoti-export-all" type="button" data-export-pick-all="${kind}">${allSelected ? '取消全选' : '全选'}</button>` : ''}
+      <div><h3>可选${isPapers ? '组卷' : '报告'}</h3><p class="cuoti-export-pick-sub">筛选只改变这里显示的候选${isPapers ? '组卷' : '报告'}；已选内容会保留在右侧已选区。</p></div>
+      <div class="cuoti-export-head-actions">
+        ${items.length ? `<button class="cuoti-export-all" type="button" data-export-pick-all="${kind}">${allSelected ? '取消全选' : '全选当前结果'}</button>` : ''}
+        <span class="cuoti-export-count-pill">${items.length} 项</span>
+      </div>
     </div>
     ${items.length ? `<div class="cuoti-export-pick-list">${items.map(item => `<label class="cuoti-export-pick-row"><input type="checkbox" data-export-pick="${kind}" value="${esc(item.id)}"${selected.has(String(item.id)) ? ' checked' : ''}><span><b>${esc(item.title || '未命名 PDF')}</b><small>${esc(isPapers ? [item.student, item.date, `${item.itemCount} 题`].filter(Boolean).join(' · ') : [item.student, accountDateText(item.createdAt)].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>` : `<div class="cuoti-account-note">${total ? `没有符合筛选条件的${isPapers ? '组卷' : '报告'}。` : `当前工作区还没有${isPapers ? '组卷' : '学习报告'}。`}</div>`}
-    <div class="cuoti-export-pick-actions"><span data-export-pick-count="${kind}">已选 ${selectedVisible} 项 · 筛选后 ${items.length} 项</span><button class="cuoti-btn cuoti-primary" type="button" data-export-pick-start="${kind}" ${selectedVisible === 0 || busy ? 'disabled' : ''}>${busy ? '正在生成…' : `导出${isPapers ? '组卷' : '报告'} ZIP`}</button></div>
   </section>`
 }
 
+function exportPdfBasketHtml(kind) {
+  const isPapers = kind === 'papers'
+  const allItems = exportPdfItems(kind)
+  const selectedIds = new Set((isPapers ? state.exportPaperSelected : state.exportReportSelected) || [])
+  const selected = allItems.filter(item => selectedIds.has(String(item.id)))
+  const busy = isPapers ? state.exportPaperBusy : state.exportReportBusy
+  return `<aside class="cuoti-export-basket">
+    <div class="cuoti-export-basket-head">
+      <div><span class="cuoti-export-basket-kicker">已选区</span><h3>已选${isPapers ? '组卷' : '报告'}</h3></div>
+      <span class="cuoti-export-count-pill">${selected.length} 项</span>
+    </div>
+    <div class="cuoti-export-basket-list">${selected.length ? selected.map((item, index) => `<div class="cuoti-export-basket-item"><span class="cuoti-export-basket-index">${index + 1}</span><div class="cuoti-export-basket-info"><b>${esc(item.title || '未命名 PDF')}</b><small>${esc(isPapers ? [item.student, item.date, `${item.itemCount} 题`].filter(Boolean).join(' · ') : [item.student, accountDateText(item.createdAt)].filter(Boolean).join(' · '))}</small></div><button type="button" data-export-pick-remove="${kind}" value="${esc(item.id)}" aria-label="移除">×</button></div>`).join('') : `<div class="cuoti-export-basket-empty"><b>还没有选择${isPapers ? '组卷' : '报告'}</b><small>在左侧筛选并勾选，已选区不会因筛选变化。</small></div>`}</div>
+    <div class="cuoti-export-basket-foot">
+      <button class="cuoti-btn cuoti-primary" type="button" data-export-pick-start="${kind}" ${selected.length === 0 || busy ? 'disabled' : ''}>${busy ? '正在生成…' : `导出已选${isPapers ? '组卷' : '报告'} ZIP`}</button>
+      <small>导出为 ZIP，压缩包内是 PDF 文件。</small>
+    </div>
+  </aside>`
+}
+
 function exportPdfPickTabHtml(catalog, kind) {
-  return `<div class="cuoti-export-tab-body">${exportPdfFilterCardHtml(kind)}<div id="${kind}-export-results">${exportPdfResultsHtml(kind)}</div></div>`
+  return `<div class="cuoti-export-tab-body">
+    <div class="cuoti-export-workbench">
+      <div class="cuoti-export-pool">
+        ${exportPdfFilterCardHtml(kind)}
+        <div id="${kind}-export-results">${exportPdfResultsHtml(kind)}</div>
+      </div>
+      <div id="${kind}-export-basket">${exportPdfBasketHtml(kind)}</div>
+    </div>
+  </div>`
 }
 function exportImportCardHtml(catalog) {
   const imported = catalog.importedFiles || []
@@ -6391,9 +6502,19 @@ function refreshWrongResults() {
   if (host) host.innerHTML = wrongExportResultsHtml(wrongFilteredCards())
 }
 
+function refreshQuestionExportBasket() {
+  const host = document.getElementById('question-export-basket')
+  if (host) host.innerHTML = questionExportBasketHtml()
+}
+
 function refreshStudentExportResults() {
   const host = document.getElementById('student-export-results')
   if (host) host.innerHTML = studentExportResultsHtml(filteredExportStudents())
+}
+
+function refreshStudentExportBasket() {
+  const host = document.getElementById('student-export-basket')
+  if (host) host.innerHTML = studentExportBasketHtml()
 }
 
 function refreshProfileExportResults() {
@@ -6406,17 +6527,18 @@ function refreshExportPdfResults(kind) {
   if (host) host.innerHTML = exportPdfResultsHtml(kind)
 }
 
+function refreshExportPdfBasket(kind) {
+  const host = document.getElementById(`${kind}-export-basket`)
+  if (host) host.innerHTML = exportPdfBasketHtml(kind)
+}
+
 function updateExportStudentsUi() {
   const students = filteredExportStudents()
-  const allSelected = new Set(selectedExportStudentIds())
-  const selected = new Set(selectedVisibleExportStudentIds())
-  const count = document.querySelector('[data-export-student-count]')
-  if (count) count.textContent = `已选 ${selected.size} 名 · 筛选后 ${students.length} 名`
+  const selected = new Set(selectedExportStudentIds())
   const allButton = document.querySelector('[data-export-students-all]')
-  if (allButton) allButton.textContent = students.length > 0 && students.every(student => selected.has(String(student.id))) ? '取消全选' : '全选'
-  const start = document.querySelector('[data-export-students-start]')
-  if (start) start.disabled = selected.size === 0 || Boolean(state.exportStudentBusy)
-  document.querySelectorAll('[data-export-student-pick]').forEach(input => { input.checked = allSelected.has(String(input.value)) })
+  if (allButton) allButton.textContent = students.length > 0 && students.every(student => selected.has(String(student.id))) ? '取消全选' : '全选当前结果'
+  document.querySelectorAll('[data-export-student-pick]').forEach(input => { input.checked = selected.has(String(input.value)) })
+  refreshStudentExportBasket()
 }
 
 function toggleAllExportStudents() {
@@ -6429,6 +6551,27 @@ function toggleAllExportStudents() {
   }
   state.exportStudentSelected = [...selected]
   updateExportStudentsUi()
+}
+
+function updateExportQuestionsUi() {
+  const cards = wrongFilteredCards()
+  const selected = new Set((state.exportQuestionSelected || []).map(String))
+  const allButton = document.querySelector('[data-export-questions-all]')
+  if (allButton) allButton.textContent = cards.length > 0 && cards.every(card => selected.has(String(card.id))) ? '取消全选' : '全选当前结果'
+  document.querySelectorAll('[data-export-question-pick]').forEach(input => { input.checked = selected.has(String(input.value)) })
+  refreshQuestionExportBasket()
+}
+
+function toggleAllExportQuestions() {
+  const cards = wrongFilteredCards()
+  const selected = new Set((state.exportQuestionSelected || []).map(String))
+  const allSelected = cards.length > 0 && cards.every(card => selected.has(String(card.id)))
+  for (const card of cards) {
+    if (allSelected) selected.delete(String(card.id))
+    else selected.add(String(card.id))
+  }
+  state.exportQuestionSelected = [...selected]
+  updateExportQuestionsUi()
 }
 
 function exportPickStateKey(kind) {
@@ -6456,13 +6599,10 @@ function updateExportPickUi(kind) {
   if (!key) return
   const items = exportPickVisibleItems(kind)
   const selected = new Set((state[key] || []).map(String))
-  const selectedVisible = items.filter(item => selected.has(String(item.id))).length
-  const count = document.querySelector(`[data-export-pick-count="${kind}"]`)
-  if (count) count.textContent = kind === 'profiles' ? `已选 ${selectedVisible} 份 · 筛选后 ${items.length} 份` : `已选 ${selectedVisible} 项 · 筛选后 ${items.length} 项`
+  document.querySelectorAll(`[data-export-pick="${kind}"]`).forEach(input => { input.checked = selected.has(String(input.value)) })
   const allButton = document.querySelector(`[data-export-pick-all="${kind}"]`)
-  if (allButton) allButton.textContent = items.length > 0 && items.every(item => selected.has(String(item.id))) ? '取消全选' : '全选'
-  const start = document.querySelector(`[data-export-pick-start="${kind}"]`)
-  if (start) start.disabled = selectedVisible === 0 || exportPickBusy(kind)
+  if (allButton) allButton.textContent = items.length > 0 && items.every(item => selected.has(String(item.id))) ? '取消全选' : '全选当前结果'
+  if (kind === 'papers' || kind === 'reports') refreshExportPdfBasket(kind)
 }
 
 function toggleExportPick(kind, id, checked) {
@@ -6486,7 +6626,7 @@ function toggleAllExportPicks(kind) {
     else current.add(String(item.id))
   }
   state[key] = [...current]
-  render()
+  updateExportPickUi(kind)
 }
 
 async function downloadExportZipResponse(response, fallbackFilename) {
@@ -6515,7 +6655,7 @@ async function downloadExportZipResponse(response, fallbackFilename) {
 
 async function startStudentRecordsExport() {
   if (state.exportStudentBusy) return
-  const studentIds = selectedVisibleExportStudentIds()
+  const studentIds = selectedExportStudentIds()
   if (!studentIds.length) {
     state.exportMessage = { text: '请至少选择一名要导出的学生', error: true }
     render()
@@ -6525,6 +6665,8 @@ async function startStudentRecordsExport() {
   state.exportMessage = null
   render()
   try {
+    const selectedNames = new Set(selectedExportStudents().map(student => student.name).filter(Boolean))
+    const profileCount = (state.exportCatalog?.profiles || []).filter(profile => selectedNames.has(profile.student)).length
     const response = await fetch('/api/data/export', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -6532,11 +6674,12 @@ async function startStudentRecordsExport() {
         studentIds,
         cardIds: [],
         includeStudentCards: false,
+        includeStudentProfiles: true,
         expandLinkedSimilar: false,
       }),
     })
     await downloadExportZipResponse(response, 'cuoti-students.zip')
-    state.exportMessage = { text: `学生导出包已生成并开始下载：学生 ${studentIds.length} 名。`, error: false }
+    state.exportMessage = { text: `学生导出包已生成并开始下载：学生 ${studentIds.length} 名、学生画像分析 ${profileCount} 份。`, error: false }
     invalidateDataAuditCache()
   } catch (error) {
     state.exportMessage = { text: error.message || '导出失败', error: true }
@@ -6548,9 +6691,9 @@ async function startStudentRecordsExport() {
 
 async function startWrongExport() {
   if (state.exportWrongBusy) return
-  const cards = wrongFilteredCards()
+  const cards = selectedExportQuestions()
   if (!cards.length) {
-    state.exportMessage = { text: '当前筛选没有可导出的题目', error: true }
+    state.exportMessage = { text: '请至少选择一道要导出的题目', error: true }
     render()
     return
   }
@@ -6581,14 +6724,14 @@ async function startWrongExport() {
 async function startWrongTransfer() {
   if (!isSuperAdmin() || state.transferBusy) return
   const target = (state.transferTargets || []).find(item => item.id === state.transferTargetId)
-  const cards = wrongFilteredCards()
+  const cards = selectedExportQuestions()
   if (!target) {
     state.exportMessage = { text: '请先选择接收数据的目标账号', error: true }
     render()
     return
   }
   if (!cards.length) {
-    state.exportMessage = { text: '当前筛选没有可复制的题目', error: true }
+    state.exportMessage = { text: '请至少选择一道要复制的题目', error: true }
     render()
     return
   }
@@ -6623,7 +6766,7 @@ async function startWrongTransfer() {
 async function startExportPick(kind) {
   const key = exportPickStateKey(kind)
   if (!key || exportPickBusy(kind)) return
-  const items = exportPickVisibleItems(kind)
+  const items = kind === 'profiles' ? (state.exportCatalog?.profiles || []) : (state.exportCatalog?.[kind] || [])
   const valid = new Set(items.map(item => String(item.id)))
   const ids = (state[key] || []).map(String).filter(id => valid.has(id))
   if (!ids.length) {
@@ -6681,7 +6824,7 @@ async function loadExportCatalog(force = false) {
     if (!Array.isArray(state.exportFields)) state.exportFields = fieldKeys
     else state.exportFields = state.exportFields.filter(key => fieldKeys.includes(key))
     const studentIds = state.exportCatalog.students.map(student => String(student.id))
-    if (!Array.isArray(state.exportStudentSelected)) state.exportStudentSelected = studentIds
+    if (!Array.isArray(state.exportStudentSelected)) state.exportStudentSelected = []
     else {
       const valid = new Set(studentIds)
       state.exportStudentSelected = state.exportStudentSelected.map(String).filter(id => valid.has(id))
@@ -7015,11 +7158,11 @@ function renderImportPreviewModal() {
         <div><div class="cuoti-modal-kicker">导入数据包</div><h2 id="cuoti-import-preview-title">导入内容预览</h2>${preview.fileName ? `<p class="cuoti-import-preview-file">${esc(preview.fileName)}</p>` : ''}</div>
         <button class="cuoti-close" type="button" data-import-preview-close aria-label="关闭"${state.exportImportBusy ? ' disabled' : ''}>×</button>
       </div>
-      <p class="cuoti-import-preview-lead">勾选要导入的内容。学生按单个学生一组，题目按单题一组，PDF 按单个文件一组；导入后会直接写入当前账号的数据库。选择题目时会自动选中所属学生，取消学生会同时取消该学生的题目。</p>
+      <p class="cuoti-import-preview-lead">勾选要导入的内容。学生按单个学生一组，题目按单题一组，PDF 按单个文件一组；导入后会直接写入当前账号的数据库。选择学生会连同该学生的画像分析一起导入；选择题目时会自动选中所属学生，取消学生会同时取消该学生的题目。</p>
       <div class="cuoti-import-preview-body">
         <section class="cuoti-import-preview-section">
           ${sectionHead('学生', students.length, 'students')}
-          ${students.length ? `<div class="cuoti-import-preview-list">${students.map(student => `<label class="cuoti-import-preview-group"><input type="checkbox" data-import-group="student" value="${esc(student.id)}"${sets.students.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group, `${student.cardCount} 道错题`].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>` : '<div class="cuoti-account-note">数据包里没有学生。</div>'}
+          ${students.length ? `<div class="cuoti-import-preview-list">${students.map(student => `<label class="cuoti-import-preview-group"><input type="checkbox" data-import-group="student" value="${esc(student.id)}"${sets.students.has(String(student.id)) ? ' checked' : ''}><span><b>${esc(student.name || '未命名学生')}</b><small>${esc([student.grade || '未填写年级', student.group, `${student.cardCount} 道错题`, `${student.profileCount || 0} 份画像分析`].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>` : '<div class="cuoti-account-note">数据包里没有学生。</div>'}
         </section>
         <section class="cuoti-import-preview-section">
           ${sectionHead('题目', cards.length, 'cards')}
@@ -7238,8 +7381,8 @@ function identityBlockHtml(channel, label, current, verifiedAt, placeholder) {
 function accountPageHtml() {
   if (!state.account) {
     const loading = state.accountLoading
-    return `<div class="cuoti-account-page"><section class="cuoti-account-card">
-      <h2>账号与个人资料</h2>
+    return `<div class="cuoti-account-page cuoti-profile-page"><section class="cuoti-account-card">
+      <h2>个人资料</h2>
       <div class="cuoti-account-note">${loading ? '正在读取账号信息…' : esc(state.accountError || '当前未启用账号登录。请先在 .env 配置 CUOTI_PASSWORD 并重启服务。')}</div>
       ${loading ? '' : '<button class="cuoti-btn cuoti-primary" type="button" data-account-retry>重试</button>'}
     </section></div>`
@@ -7249,45 +7392,72 @@ function accountPageHtml() {
   const notice = state.accountNotice
     ? `<span class="cuoti-account-message" data-error="${state.accountNotice.error ? 'true' : 'false'}">${esc(state.accountNotice.text)}</span>`
     : '<span class="cuoti-account-message"></span>'
-  const field = (name, label, maxlength, placeholder = '') => `<label class="cuoti-account-field"><span>${esc(label)}</span><input data-account-field="${name}" value="${esc(form[name] || '')}" maxlength="${maxlength}" placeholder="${esc(placeholder)}"></label>`
-  return `<div class="cuoti-account-page">
-    ${user.email ? '' : `<section class="cuoti-account-card"><div class="cuoti-account-note">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快在下方发送验证码并绑定。</div></section>`}
-    <div class="cuoti-account-grid">
-      <section class="cuoti-account-card">
-        <h2>个人信息</h2>
+  const field = (name, label, maxlength, placeholder = '', options = {}) => `<label class="cuoti-account-field${options.full ? ' full' : ''}"><span>${esc(label)}</span><input${options.type ? ` type="${options.type}"` : ''} data-account-field="${name}" value="${esc(form[name] || '')}" maxlength="${maxlength}" placeholder="${esc(placeholder)}"></label>`
+  const age = accountAgeFromBirthday(form.birthday)
+  const ageText = age === null ? '' : `${age} 岁`
+  return `<div class="cuoti-account-page cuoti-profile-page">
+    <section class="cuoti-profile-hero">
+      <div class="cuoti-profile-avatar-wrap">
+        <div class="cuoti-profile-avatar">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img')}</div>
+        <div class="cuoti-profile-avatar-actions">
+          <button class="cuoti-btn" type="button" data-account-avatar-pick>更换头像</button>
+          ${form.avatar ? '<button class="cuoti-btn cuoti-avatar-remove" type="button" data-account-avatar-remove>移除</button>' : ''}
+          <input id="account-avatar-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" hidden>
+        </div>
+        <small>支持 PNG / JPG / WebP / GIF，GIF 动图可保留动画，最大 4MB</small>
+      </div>
+      <div class="cuoti-profile-hero-info">
+        <span class="cuoti-profile-kicker">个人资料</span>
+        <h2>${esc(form.displayName || user.displayName || '未设置用户名')}</h2>
         <div class="cuoti-account-identity">
           <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
           <span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>
         </div>
-        <form data-account-profile-form>
-          ${field('displayName', '显示名 / 姓名', 40, '例如：张老师')}
+        <p>头像选择后点击「保存资料」生效；年龄会根据生日自动计算。</p>
+      </div>
+    </section>
+    <section class="cuoti-account-card cuoti-profile-info-card">
+      <div class="cuoti-profile-section-head">
+        <div><span class="cuoti-profile-kicker">PROFILE</span><h2>基本信息</h2></div>
+        <p>这些信息会显示在账号与个人资料中。</p>
+      </div>
+      <form data-account-profile-form>
+        <div class="cuoti-profile-form-grid">
+          ${field('displayName', '用户名', 40, '例如：张老师')}
+          ${field('birthday', '生日', 10, '', { type: 'date' })}
+          <label class="cuoti-account-field"><span>年龄 <small>自动根据生日计算</small></span><input data-account-age value="${esc(ageText)}" placeholder="填写生日后自动计算" readonly></label>
+          ${field('school', '学校', 80, '可选')}
+          ${field('subject', '任教学科', 60, '可选')}
           ${field('contact', '联系方式', 80, '可选，手机或邮箱')}
-          <label class="cuoti-account-field"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
-          <div class="cuoti-account-form-foot">
-            <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
-            ${notice}
-          </div>
-        </form>
-      </section>
-      <section class="cuoti-account-card">
-        <h2>修改密码</h2>
-        <p class="cuoti-account-note">修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。</p>
-        <form data-account-password-form>
-          <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-          <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-          <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-          <div class="cuoti-account-form-foot">
-            <button class="cuoti-btn cuoti-primary" type="submit">修改密码</button>
-            <span class="cuoti-account-message" data-account-password-message></span>
-          </div>
-        </form>
-      </section>
-    </div>
-    <section class="cuoti-account-card cuoti-account-identities">
-      <h2>邮箱</h2>
-      <p class="cuoti-account-note">邮箱是账号必需信息，验证后可用于登录和找回密码。绑定前会向新邮箱发送真实验证码，验证码 10 分钟内有效，60 秒内只能发送一次。</p>
-      <div class="cuoti-identity-grid">
+          <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="可选，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
+        </div>
+        <div class="cuoti-account-form-foot">
+          <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
+          ${notice}
+        </div>
+      </form>
+    </section>
+    <section class="cuoti-account-card cuoti-profile-security">
+      <div class="cuoti-profile-section-head">
+        <div><span class="cuoti-profile-kicker">SECURITY</span><h2>账户安全</h2></div>
+        <p>登录邮箱和密码等安全设置集中在这里管理。</p>
+      </div>
+      ${user.email ? '' : '<div class="cuoti-account-note cuoti-security-warning">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快绑定。</div>'}
+      <div class="cuoti-account-security-grid">
         ${identityBlockHtml('email', '邮箱', user.email, user.emailVerifiedAt, 'name@example.com')}
+        <div class="cuoti-identity-block cuoti-password-block">
+          <div class="cuoti-identity-head"><h3>修改密码</h3><span class="cuoti-account-role">登录安全</span></div>
+          <p class="cuoti-account-note">修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。</p>
+          <form data-account-password-form>
+            <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+            <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+            <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+            <div class="cuoti-account-form-foot">
+              <button class="cuoti-btn cuoti-primary" type="submit">修改密码</button>
+              <span class="cuoti-account-message" data-account-password-message></span>
+            </div>
+          </form>
+        </div>
       </div>
     </section>
   </div>`
@@ -7315,6 +7485,37 @@ async function saveAccountProfile() {
     state.accountSaving = false
     render()
   }
+}
+
+const ACCOUNT_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const ACCOUNT_AVATAR_MAX_BYTES = 4 * 1024 * 1024
+
+function handleAccountAvatarFile(file) {
+  if (!file) return
+  const name = String(file.name || '').toLowerCase()
+  const allowedByName = /\.(png|jpe?g|webp|gif)$/.test(name)
+  if (!ACCOUNT_AVATAR_TYPES.has(file.type) && !(!file.type && allowedByName)) {
+    state.accountNotice = { text: '头像仅支持 PNG、JPG、WebP 或 GIF 图片', error: true }
+    render()
+    return
+  }
+  if (Number(file.size || 0) > ACCOUNT_AVATAR_MAX_BYTES) {
+    state.accountNotice = { text: '头像图片不能超过 4MB', error: true }
+    render()
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
+    state.accountForm.avatar = String(reader.result || '')
+    state.accountNotice = { text: '头像已选择，点击「保存资料」后生效', error: false }
+    render()
+  }
+  reader.onerror = () => {
+    state.accountNotice = { text: '读取头像图片失败，请重新选择', error: true }
+    render()
+  }
+  reader.readAsDataURL(file)
 }
 
 async function changeAccountPassword(form) {
@@ -8877,6 +9078,7 @@ content.addEventListener('input', event => {
   if (event.target.matches('[data-account-field]')) {
     if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
     state.accountForm[event.target.dataset.accountField] = event.target.value
+    if (event.target.dataset.accountField === 'birthday') updateAccountAgeDisplay()
     return
   }
   if (event.target.matches('[data-identity-input]')) {
@@ -9041,6 +9243,11 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.id === 'account-avatar-file') {
+    const file = event.target.files && event.target.files[0]
+    if (file) handleAccountAvatarFile(file)
+    return
+  }
   if (event.target.matches('[data-export-student-filter]')) {
     state.exportStudentFilter[event.target.dataset.exportStudentFilter] = event.target.value
     refreshStudentExportResults()
@@ -9067,6 +9274,14 @@ content.addEventListener('change', event => {
     updateExportStudentsUi()
     return
   }
+  if (event.target.matches('[data-export-question-pick]')) {
+    const next = new Set((state.exportQuestionSelected || []).map(String))
+    if (event.target.checked) next.add(event.target.value)
+    else next.delete(event.target.value)
+    state.exportQuestionSelected = [...next]
+    updateExportQuestionsUi()
+    return
+  }
   if (event.target.matches('[data-wrong-filter]')) {
     state.exportWrongFilter[event.target.dataset.wrongFilter] = event.target.value
     refreshWrongResults()
@@ -9074,7 +9289,7 @@ content.addEventListener('change', event => {
   }
   if (event.target.matches('[data-export-wrong-anonymous]')) {
     state.exportWrongAnonymous = Boolean(event.target.checked)
-    refreshWrongResults()
+    refreshQuestionExportBasket()
     return
   }
   if (event.target.matches('[data-export-pick]')) {
@@ -9292,6 +9507,46 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const accountAvatarPick = event.target.closest('[data-account-avatar-pick]')
+  if (accountAvatarPick) { document.getElementById('account-avatar-file')?.click(); return }
+  const accountAvatarRemove = event.target.closest('[data-account-avatar-remove]')
+  if (accountAvatarRemove) {
+    if (!state.accountForm) state.accountForm = accountFormFromUser(state.account)
+    state.accountForm.avatar = ''
+    state.accountNotice = { text: '头像已移除，点击「保存资料」后生效', error: false }
+    render()
+    return
+  }
+  const exportStudentRemove = event.target.closest('[data-export-student-remove]')
+  if (exportStudentRemove) {
+    const next = new Set(selectedExportStudentIds())
+    next.delete(String(exportStudentRemove.dataset.exportStudentRemove || ''))
+    state.exportStudentSelected = [...next]
+    updateExportStudentsUi()
+    return
+  }
+  const exportQuestionsAll = event.target.closest('[data-export-questions-all]')
+  if (exportQuestionsAll) { toggleAllExportQuestions(); return }
+  const exportQuestionRemove = event.target.closest('[data-export-question-remove]')
+  if (exportQuestionRemove) {
+    const next = new Set((state.exportQuestionSelected || []).map(String))
+    next.delete(String(exportQuestionRemove.dataset.exportQuestionRemove || ''))
+    state.exportQuestionSelected = [...next]
+    updateExportQuestionsUi()
+    return
+  }
+  const exportPickRemove = event.target.closest('[data-export-pick-remove]')
+  if (exportPickRemove) {
+    const kind = exportPickRemove.dataset.exportPickRemove
+    const key = exportPickStateKey(kind)
+    if (key) {
+      const next = new Set((state[key] || []).map(String))
+      next.delete(String(exportPickRemove.value || ''))
+      state[key] = [...next]
+      updateExportPickUi(kind)
+    }
+    return
+  }
   const exportStudentsStart = event.target.closest('[data-export-students-start]')
   if (exportStudentsStart) { startStudentRecordsExport(); return }
   const exportStudentsAll = event.target.closest('[data-export-students-all]')

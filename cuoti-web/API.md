@@ -81,10 +81,10 @@ GET /api/account
 PATCH /api/account
 content-type: application/json
 
-{"displayName":"张老师","contact":"...","bio":"..."}
+{"displayName":"张老师","birthday":"1990-01-01","avatar":"data:image/png;base64,...","contact":"...","bio":"..."}
 ```
 
-`GET` 返回当前账号（含 `accountId/username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`；`accountId` 是登录 ID，`username` 只是内部兼容字段，不再用于登录），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。旧字段 `school`/`subject` 仍被后端兼容，但注册页和个人资料页不再显示；手机号不参与验证或登录。
+`GET` 返回当前账号（含 `accountId/username/displayName/role/status/profile/email/emailVerifiedAt/createdAt/updatedAt`；`accountId` 是登录 ID，`username` 只是内部兼容字段，不再用于登录），同时在顶层 `notification` 返回邮件发送服务配置状态；`PATCH` 只能改自己的资料。`profile` 现在包含 `birthday`（`YYYY-MM-DD`，可为空）和 `avatar`（PNG / JPG / WebP / GIF 的 base64 Data URL，最大 4MB，GIF 保留动画）；年龄由前端根据生日计算，不单独存储。`school`/`subject` 字段仍由后端保存并可在个人资料页填写；手机号不参与验证或登录。
 
 ```http
 POST /api/account/password
@@ -191,7 +191,7 @@ content-type: application/json
 {"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic","card.tags"],"privacy":{"anonymizeName":false,"hideGrade":false,"hideGroup":false,"hideQuestion":false,"hideMyAnswer":false,"hideCorrectAnswer":false,"hideAnalysis":false,"hideImages":false,"hidePoint":false,"hideCause":false,"hideDifficulty":false,"hideDate":false}}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的所有错题和关联同类型题一起导出；只选错题时会带上所属学生的基本资料。传入 `"includeStudentCards": false` 时只导出 `studentIds` 指定的学生记录和 `cardIds` 指定的错题，不再自动带出这些学生的全部错题；传入 `"expandLinkedSimilar": false` 时不再自动追加关联同类型题。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文和 PDF）；`hideGrade`、`hideGroup`、`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应内容/属性（作用于 JSON 与题卡正文）。只选组卷或报告时，ZIP 只包含 `manifest.json` 和对应 PDF（`manifest.pdfOnly: true`），不生成空的 `students.json` / `cards.json`。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生会连同该学生的所有错题和关联同类型题一起导出；只选错题时会带上所属学生的基本资料。传入 `"includeStudentCards": false` 时只导出 `studentIds` 指定的学生记录和 `cardIds` 指定的错题，不再自动带出这些学生的全部错题；传入 `"expandLinkedSimilar": false` 时不再自动追加关联同类型题。传入 `"includeStudentProfiles": true` 时，会同时把所选学生名下的 `学生画像分析` 文档写入 `profile-analyses.json`，manifest 的 `counts.profiles` 和 `profiles` 记录对应信息；导入选中学生时也会连同这些画像分析一起导入。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文和 PDF）；`hideGrade`、`hideGroup`、`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应内容/属性（作用于 JSON 与题卡正文）。只选组卷或报告时，ZIP 只包含 `manifest.json` 和对应 PDF（`manifest.pdfOnly: true`），不生成空的 `students.json` / `cards.json`。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
 
 学生画像分析导出：
 
@@ -222,7 +222,7 @@ content-type: application/zip
 <ZIP 二进制>
 ```
 
-返回 `token` 以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组。预览不会写入数据库。
+返回 `token` 以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount/profileCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组；`profileCount` 是该学生随包附带的画像分析数量。预览不会写入数据库。
 
 ```http
 POST /api/data/import/confirm
@@ -231,7 +231,7 @@ content-type: application/json
 {"token":"预览返回的 token","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"pdfFiles":["papers/paper-1.pdf"]}}
 ```
 
-只导入选中分组，返回导入数量 `counts`、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。
+只导入选中分组，返回导入数量 `counts`（含 `profiles`）、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择学生分组时会自动导入该学生随包附带的画像分析；选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。
 
 ```http
 POST /api/data/transfer

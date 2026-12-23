@@ -9,6 +9,7 @@ import { bindLegacyAiSettings, deleteAccountAiSettings } from './ai-config.js'
 
 const USERNAME_RE = /^[\p{L}\p{N}_.-]{2,32}$/u
 const FIELD_LIMITS = { displayName: 40, school: 80, subject: 60, contact: 80, bio: 400 }
+const MAX_AVATAR_BYTES = 4 * 1024 * 1024
 const MIN_PASSWORD = 8
 const MAX_PASSWORD = 128
 const CODE_TTL_MS = 10 * 60_000
@@ -163,12 +164,42 @@ function passwordMatches(password, user) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual)
 }
 
+function normalizeBirthday(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) throw httpError(400, '生日格式不正确')
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw httpError(400, '生日日期无效')
+  }
+  if (date.getTime() > Date.now()) throw httpError(400, '生日不能晚于今天')
+  return text
+}
+
+function normalizeAvatar(value) {
+  const text = String(value || '').trim()
+  if (!text) return ''
+  const match = text.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\r\n]+)$/i)
+  if (!match) throw httpError(400, '头像仅支持 PNG、JPG、WebP 或 GIF 图片')
+  const extension = match[1].toLowerCase()
+  const mime = extension === 'jpg' ? 'jpeg' : extension
+  const base64 = match[2].replace(/\s+/g, '')
+  const bytes = Buffer.from(base64, 'base64')
+  if (!bytes.length) throw httpError(400, '头像图片内容为空')
+  if (bytes.length > MAX_AVATAR_BYTES) throw httpError(400, '头像图片不能超过 4MB')
+  return `data:image/${mime};base64,${base64}`
+}
+
 function profileFromInput(input = {}) {
   return {
     school: cleanText(input.school, FIELD_LIMITS.school),
     subject: cleanText(input.subject, FIELD_LIMITS.subject),
     contact: cleanText(input.contact, FIELD_LIMITS.contact),
     bio: cleanText(input.bio, FIELD_LIMITS.bio),
+    birthday: normalizeBirthday(input.birthday),
+    avatar: normalizeAvatar(input.avatar),
   }
 }
 
@@ -428,7 +459,7 @@ export async function createRegistration(input = {}) {
 export async function updateProfile(id, input = {}) {
   const users = usersCollection()
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
-  if (!displayName) throw httpError(400, '显示名不能为空')
+  if (!displayName) throw httpError(400, '用户名不能为空')
   const updated = await users.findOneAndUpdate(
     { id, status: 'active' },
     { $set: { displayName, profile: profileFromInput(input), updatedAt: new Date() } },
