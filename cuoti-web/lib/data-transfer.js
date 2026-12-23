@@ -632,7 +632,7 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   return { buffer, manifest }
 }
 
-export async function importExportPackage(ownerId, buffer, sourceAccount = {}, selection = null) {
+export async function importExportPackage(ownerId, buffer, sourceAccount = {}, selection = null, options = {}) {
   const db = mongoDatabase()
   if (!db) throw new Error('MongoDB 未连接')
   const zip = readZip(buffer)
@@ -820,10 +820,16 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
     else reportCount += 1
   }
     const counts = { students: studentCount, cards: cardCount, profiles: profileCount, papers: paperCount, reports: reportCount }
-  await db.collection('data_imports').insertOne({
+  const importRecord = {
     ownerId, exportId, importedAt: new Date(), counts, renamedStudents, skippedCards,
+    fileName: String(options.fileName || '').trim().slice(0, 200),
+    exportedAt: manifest.exportedAt || '',
+    sourceAccount: manifest.sourceAccount && typeof manifest.sourceAccount === 'object'
+      ? { accountId: manifest.sourceAccount.accountId ?? null, displayName: manifest.sourceAccount.displayName || '' }
+      : null,
     importedBy: { accountId: sourceAccount?.accountId ?? null, displayName: sourceAccount?.displayName || '' },
-  })
+  }
+  await db.collection('data_imports').insertOne(importRecord)
   await logDataAuditEvent('data_imported', sourceAccount || {}, { exportId, counts, renamedStudents })
   return { exportId, counts, renamedStudents, skippedCards }
 }
@@ -952,10 +958,36 @@ export function previewImportPackage(buffer) {
   return {
     exportId: String(manifest.exportId || ''),
     exportedAt: manifest.exportedAt || '',
+    sourceAccount: manifest.sourceAccount && typeof manifest.sourceAccount === 'object'
+      ? { accountId: manifest.sourceAccount.accountId ?? null, displayName: manifest.sourceAccount.displayName || '' }
+      : null,
     counts: manifest.counts || {},
     students, cards, pdfs,
     warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
   }
+}
+
+export async function listImportHistory(ownerId) {
+  const db = mongoDatabase()
+  if (!db) return []
+  const docs = await db.collection('data_imports')
+    .find({ ownerId })
+    .sort({ importedAt: -1 })
+    .limit(100)
+    .toArray()
+  return docs.map(doc => ({
+    id: String(doc._id),
+    exportId: doc.exportId || '',
+    fileName: doc.fileName || '',
+    importedAt: doc.importedAt || null,
+    exportedAt: doc.exportedAt || '',
+    sourceAccount: doc.sourceAccount && typeof doc.sourceAccount === 'object'
+      ? { accountId: doc.sourceAccount.accountId ?? null, displayName: doc.sourceAccount.displayName || '' }
+      : null,
+    counts: doc.counts || {},
+    renamedStudents: Array.isArray(doc.renamedStudents) ? doc.renamedStudents.slice(0, 50) : [],
+    skippedCards: Array.isArray(doc.skippedCards) ? doc.skippedCards.slice(0, 50) : [],
+  }))
 }
 
 export async function transferExportToAccount(sourceOwnerId, selection, targetUserId, actor, options = {}) {

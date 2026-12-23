@@ -258,16 +258,22 @@ content-type: application/zip
 <ZIP 二进制>
 ```
 
-返回 `token` 以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount/profileCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组；`profileCount` 是该学生随包附带的画像分析数量。预览不会写入数据库。
+返回 `token`、`exportId`、`exportedAt`、`sourceAccount`（导出账号信息）以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount/profileCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组；`profileCount` 是该学生随包附带的画像分析数量。预览不会写入数据库。
 
 ```http
 POST /api/data/import/confirm
 content-type: application/json
 
-{"token":"预览返回的 token","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"pdfFiles":["papers/paper-1.pdf"]}}
+{"token":"预览返回的 token","fileName":"学生导出.zip","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"pdfFiles":["papers/paper-1.pdf"]}}
 ```
 
-只导入选中分组，返回导入数量 `counts`（含 `profiles`）、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择学生分组时会自动导入该学生随包附带的画像分析；选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。
+只导入选中分组，返回导入数量 `counts`（含 `profiles`）、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择学生分组时会自动导入该学生随包附带的画像分析；选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。`fileName` 可省略，会记入导入历史。
+
+```http
+GET /api/data/import/history
+```
+
+返回当前账号最近 100 条成功导入记录 `imports`，按 `importedAt` 倒序；每条包含 `id/exportId/fileName/importedAt/exportedAt/sourceAccount/counts/renamedStudents/skippedCards`。`counts` 包含 `students/cards/profiles/papers/reports`；旧记录没有 `fileName` 时该字段为空字符串。
 
 ```http
 POST /api/data/transfer

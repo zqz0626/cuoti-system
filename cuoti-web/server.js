@@ -12,7 +12,7 @@ import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiP
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
-import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
+import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, createAccountRequest, updateAccountRequest, withdrawAccountRequest, listAllAccountRequests, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
@@ -752,7 +752,7 @@ const server = http.createServer(async (req, res) => {
         const token = String(payload.token || '').trim()
         const pending = getPendingImport(current.id, token)
         if (!pending) { json(res, 400, { ok: false, error: '导入预览已过期，请重新选择文件' }); return }
-        const result = await importExportPackage(current.id, pending.buffer, current, payload.selection || null)
+        const result = await importExportPackage(current.id, pending.buffer, current, payload.selection || null, { fileName: payload.fileName || '' })
         pendingImportUploads.delete(token)
         json(res, 200, { ok: true, data: result })
       } catch (error) {
@@ -769,6 +769,16 @@ const server = http.createServer(async (req, res) => {
         json(res, 200, { ok: true, data: await importExportPackage(current.id, buffer, current) })
       } catch (error) {
         json(res, 400, { ok: false, error: error.message || '导入失败' })
+      }
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/data/import/history') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      try {
+        json(res, 200, { ok: true, data: { imports: await listImportHistory(current.id) } })
+      } catch (error) {
+        json(res, 400, { ok: false, error: error.message || '读取导入历史失败' })
       }
       return
     }
