@@ -4794,3 +4794,16 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-password-email-block { grid-template-columns: minmax(0, 1fr); }
   .cuoti-password-email-block > .cuoti-btn { width: 100%; }
 }
+
+/* Clickable view-mode avatar preview */
+.cuoti-profile-avatar-preview-btn { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: zoom-in; }
+.cuoti-profile-avatar-preview-btn:focus-visible { outline: 2px solid var(--cuoti-accent); outline-offset: 4px; }
+.cuoti-profile-avatar-preview-btn .cuoti-profile-avatar-img { transition: transform .18s ease; }
+.cuoti-profile-avatar-preview-btn:hover .cuoti-profile-avatar-img { transform: scale(1.03); }
+.cuoti-avatar-lightbox { padding: 32px 20px; }
+.cuoti-avatar-lightbox .cuoti-lightbox-close { z-index: 3; }
+.cuoti-avatar-lightbox-backdrop { position: absolute; inset: 0; z-index: 0; padding: 0; border: 0; background: var(--cuoti-bg); cursor: zoom-out; }
+.cuoti-avatar-lightbox-inner { position: relative; z-index: 1; display: grid; justify-items: center; gap: 18px; }
+.cuoti-avatar-preview-large { width: min(72vw, 460px); aspect-ratio: 1 / 1; overflow: hidden; border: 4px solid color-mix(in srgb, var(--cuoti-surface) 88%, transparent); border-radius: 50%; background: var(--cuoti-surface); box-shadow: 0 24px 64px rgba(0, 0, 0, .28); }
+.cuoti-avatar-preview-large img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cuoti-avatar-preview-name { padding: 5px 12px; border: 1px solid var(--cuoti-border); border-radius: 999px; background: color-mix(in srgb, var(--cuoti-surface) 75%, transparent); color: var(--cuoti-text); font-size: 13px; font-weight: 600; }

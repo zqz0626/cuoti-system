@@ -7767,7 +7767,9 @@ function accountPageHtml() {
   return `<div class="cuoti-account-page cuoti-profile-page">
     <section class="cuoti-profile-hero">
       <div class="cuoti-profile-avatar-wrap">
-        <div class="cuoti-profile-avatar">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img', form.avatarCrop)}</div>
+        <div class="cuoti-profile-avatar">${!editing && form.avatar
+          ? `<button class="cuoti-profile-avatar-preview-btn" type="button" data-account-avatar-preview aria-label="查看头像" title="查看头像">${accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img', form.avatarCrop)}</button>`
+          : accountAvatarHtml(form.avatar, form.displayName || user.displayName, 'cuoti-profile-avatar-img', form.avatarCrop)}</div>
         ${editing ? `<div class="cuoti-profile-avatar-actions">
           <button class="cuoti-btn" type="button" data-account-avatar-pick>更换头像</button>
           ${form.avatar ? '<button class="cuoti-btn cuoti-avatar-remove" type="button" data-account-avatar-remove>移除</button>' : ''}
@@ -9549,6 +9551,20 @@ function openLightbox(src, alt = '') {
   lightboxRoot.innerHTML = `<div class="cuoti-lightbox" data-close-lightbox><button class="cuoti-lightbox-close" type="button" data-close-lightbox aria-label="关闭图片">×</button><img src="${esc(src)}" alt="${esc(alt)}"></div>`
 }
 
+function openAccountAvatarPreview() {
+  const user = state.account
+  const avatar = user?.profile?.avatar || ''
+  if (!avatar) return
+  lightboxRoot.innerHTML = `<div class="cuoti-lightbox cuoti-avatar-lightbox">
+    <button class="cuoti-avatar-lightbox-backdrop" type="button" data-close-lightbox aria-label="关闭头像预览"></button>
+    <button class="cuoti-lightbox-close" type="button" data-close-lightbox aria-label="关闭头像预览">×</button>
+    <div class="cuoti-avatar-lightbox-inner">
+      <div class="cuoti-avatar-preview-large"><img src="${esc(avatar)}" alt="头像" draggable="false"${accountAvatarCropStyle(user.profile.avatarCrop)}></div>
+      <div class="cuoti-avatar-preview-name">${esc(user.displayName || '')}</div>
+    </div>
+  </div>`
+}
+
 function closeLightbox() {
   lightboxRoot.innerHTML = ''
 }
@@ -10123,6 +10139,8 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const accountAvatarPreview = event.target.closest('[data-account-avatar-preview]')
+  if (accountAvatarPreview) { openAccountAvatarPreview(); return }
   const accountSecurityEmail = event.target.closest('[data-account-security-email]')
   if (accountSecurityEmail) { openAccountSecurityModal('email'); return }
   const accountSecurityPassword = event.target.closest('[data-account-security-password]')
