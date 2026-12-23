@@ -15,7 +15,7 @@ import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummari
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, createAccountRequest, updateAccountRequest, withdrawAccountRequest, listAllAccountRequests, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 
@@ -518,6 +518,39 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data: await updateProfile(current.id, payload) })
       return
     }
+    if (req.method === 'GET' && url.pathname === '/api/account/requests') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: { requests: await listAccountRequests(current.id) } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account/requests') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await createAccountRequest(current.id, payload) })
+      return
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/account/requests') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await updateAccountRequest(current.id, payload.id, payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account/requests/withdraw') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await withdrawAccountRequest(current.id, payload.id) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/account/password/email-code') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: await sendPasswordChangeCode(current.id, loginClientIp(req)) })
+      return
+    }
     if (req.method === 'POST' && url.pathname === '/api/account/password') {
       const current = await sessionUser(req)
       if (!current) {
@@ -525,9 +558,15 @@ const server = http.createServer(async (req, res) => {
         return
       }
       const payload = await readBody(req)
-      const updated = await changePassword(current.id, payload.currentPassword, payload.newPassword)
+      const updated = await changePassword(current.id, payload.currentPassword, payload.newPassword, payload.emailCode)
       setSession(req, res, updated)
       json(res, 200, { ok: true, data: updated })
+      return
+    }
+    if (req.method === 'POST' && (url.pathname === '/api/account/identities/send-code' || url.pathname === '/api/account/identities/verify')) {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 403, { ok: false, error: '修改邮箱需要提交申请并由管理员审核' })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/account/identities/send-code') {
@@ -597,6 +636,25 @@ const server = http.createServer(async (req, res) => {
         return
       }
       json(res, 200, { ok: true, data: await deleteUserBySuperAdmin(current.id, url.searchParams.get('id')) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/account-requests') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      json(res, 200, { ok: true, data: { requests: await listAllAccountRequests() } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/superadmin/account-requests/review') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await reviewAccountRequest(current.id, payload.id, payload.action, payload.note) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/superadmin/data-audits') {

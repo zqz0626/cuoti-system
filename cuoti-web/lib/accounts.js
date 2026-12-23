@@ -23,6 +23,7 @@ const ADMIN_ROLES = new Set(['super_admin'])
 const LEGACY_ELEVATED_ROLES = new Set(['admin', 'super_admin'])
 const ACCOUNT_ROLES = new Set(['user', 'super_admin'])
 const ACCOUNT_STATUSES = new Set(['active', 'disabled', 'pending', 'rejected'])
+const ACCOUNT_REQUEST_TYPES = new Set(['email_change', 'account_delete'])
 
 function isAdminRole(role) {
   return ADMIN_ROLES.has(role)
@@ -56,6 +57,12 @@ function verificationsCollection() {
   const db = mongoDatabase()
   if (!db) throw httpError(503, '账号数据库未连接，请检查 MongoDB')
   return db.collection('account_verifications')
+}
+
+function accountRequestsCollection() {
+  const db = mongoDatabase()
+  if (!db) throw httpError(503, '账号数据库未连接，请检查 MongoDB')
+  return db.collection('account_requests')
 }
 
 function auditCollection() {
@@ -329,6 +336,7 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
   const users = db.collection('users')
   const verifications = db.collection('account_verifications')
   const audits = db.collection('account_audit')
+  const accountRequests = db.collection('account_requests')
   await users.createIndex({ id: 1 }, { unique: true })
   await users.createIndex({ accountId: 1 }, { unique: true, partialFilterExpression: { accountId: { $type: 'number' } } })
   await users.createIndex({ usernameKey: 1 }, { unique: true })
@@ -338,6 +346,9 @@ export async function initAccounts({ username = 'admin', password = '' } = {}) {
   await verifications.createIndex({ purpose: 1, targetKey: 1, createdAt: -1 })
   await verifications.createIndex({ userId: 1, purpose: 1, createdAt: -1 })
   await audits.createIndex({ at: -1 })
+  await accountRequests.createIndex({ id: 1 }, { unique: true })
+  await accountRequests.createIndex({ userId: 1, type: 1, status: 1 })
+  await accountRequests.createIndex({ status: 1, updatedAt: -1 })
 
   let migrated = 0
   if ((await users.countDocuments()) === 0) {
@@ -550,7 +561,220 @@ export async function updateProfile(id, input = {}) {
   return publicUser(updated)
 }
 
-export async function changePassword(id, currentPassword, newPassword) {
+function publicAccountRequest(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id,
+    userId: doc.userId,
+    accountId: doc.accountId ?? null,
+    type: doc.type,
+    status: doc.status,
+    reason: doc.reason || '',
+    newEmail: doc.newEmail || '',
+    createdAt: iso(doc.createdAt),
+    updatedAt: iso(doc.updatedAt),
+    reviewedAt: iso(doc.reviewedAt),
+    reviewedBy: doc.reviewedBy || '',
+    reviewNote: doc.reviewNote || '',
+    withdrawnAt: iso(doc.withdrawnAt),
+  }
+}
+
+async function accountRequestInputForUser(user, type, input = {}) {
+  if (!ACCOUNT_REQUEST_TYPES.has(type)) throw httpError(400, '无效的申请类型')
+  const reason = cleanText(input.reason, 400)
+  if (!reason) throw httpError(400, '请填写申请原因')
+  if (type === 'account_delete') {
+    if (user.role === 'super_admin') throw httpError(400, '超级管理员账号不能申请注销')
+    return { reason, newEmail: '' }
+  }
+  if (user.role === 'super_admin') throw httpError(400, '超级管理员账号不能提交邮箱修改申请')
+  const rawEmail = cleanText(input.newEmail, 254)
+  if (!rawEmail) throw httpError(400, '请填写新邮箱')
+  const newEmail = normalizeEmail(rawEmail)
+  if (user.emailKey === newEmail) throw httpError(400, '新邮箱不能和当前邮箱相同')
+  const conflict = await usersCollection().findOne({ emailKey: newEmail, id: { $ne: user.id } })
+  if (conflict) throw httpError(409, '该邮箱已被其他账号绑定')
+  return { reason, newEmail }
+}
+
+export async function listAccountRequests(userId) {
+  const docs = await accountRequestsCollection()
+    .find({ userId: String(userId) })
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .limit(40)
+    .toArray()
+  return docs.map(publicAccountRequest)
+}
+
+export async function listAllAccountRequests() {
+  const docs = await accountRequestsCollection().find({}).limit(200).toArray()
+  const userIds = [...new Set(docs.map(doc => String(doc.userId)))]
+  const users = userIds.length
+    ? await usersCollection().find({ id: { $in: userIds } }).toArray()
+    : []
+  const userMap = new Map(users.map(user => [user.id, user]))
+  const order = { pending: 0, rejected: 1, approved: 2, withdrawn: 3 }
+  docs.sort((a, b) => {
+    const statusDiff = (order[a.status] ?? 9) - (order[b.status] ?? 9)
+    if (statusDiff) return statusDiff
+    return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+  })
+  return docs.map(doc => {
+    const user = userMap.get(String(doc.userId))
+    return {
+      ...publicAccountRequest(doc),
+      user: user ? {
+        id: user.id,
+        accountId: user.accountId ?? null,
+        displayName: user.displayName || user.username || '',
+        email: user.email || '',
+        status: user.status || '',
+      } : null,
+    }
+  })
+}
+
+export async function createAccountRequest(userId, input = {}) {
+  const users = usersCollection()
+  const user = await users.findOne({ id: userId, status: 'active' })
+  if (!user) throw httpError(401, '账号不可用，请重新登录')
+  const type = String(input.type || '')
+  if (!ACCOUNT_REQUEST_TYPES.has(type)) throw httpError(400, '无效的申请类型')
+  const requests = accountRequestsCollection()
+  if (await requests.findOne({ userId, type, status: 'pending' })) {
+    throw httpError(409, '已有待审核的申请，请查看进度、修改信息或先撤回')
+  }
+  const data = await accountRequestInputForUser(user, type, input)
+  const now = new Date()
+  const doc = {
+    id: `areq_${crypto.randomUUID()}`,
+    userId: user.id,
+    accountId: user.accountId ?? null,
+    type,
+    status: 'pending',
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+    reviewedAt: null,
+    reviewedBy: '',
+    reviewNote: '',
+    withdrawnAt: null,
+  }
+  await requests.insertOne(doc)
+  await audit('account_request_created', { userId: user.id, requestId: doc.id, type })
+  return publicAccountRequest(doc)
+}
+
+export async function updateAccountRequest(userId, requestId, input = {}) {
+  const users = usersCollection()
+  const user = await users.findOne({ id: userId, status: 'active' })
+  if (!user) throw httpError(401, '账号不可用，请重新登录')
+  const requests = accountRequestsCollection()
+  const existing = await requests.findOne({ id: String(requestId || ''), userId })
+  if (!existing) throw httpError(404, '申请不存在')
+  if (existing.status !== 'pending') throw httpError(409, '申请已处理，不能再修改')
+  const data = await accountRequestInputForUser(user, existing.type, input)
+  const updated = await requests.findOneAndUpdate(
+    { _id: existing._id, status: 'pending' },
+    { $set: { ...data, updatedAt: new Date() } },
+    { returnDocument: 'after' },
+  )
+  if (!updated) throw httpError(409, '申请状态已变化，请刷新后重试')
+  await audit('account_request_updated', { userId: user.id, requestId: existing.id, type: existing.type })
+  return publicAccountRequest(updated)
+}
+
+export async function withdrawAccountRequest(userId, requestId) {
+  const requests = accountRequestsCollection()
+  const now = new Date()
+  const updated = await requests.findOneAndUpdate(
+    { id: String(requestId || ''), userId, status: 'pending' },
+    { $set: { status: 'withdrawn', withdrawnAt: now, updatedAt: now } },
+    { returnDocument: 'after' },
+  )
+  if (!updated) throw httpError(409, '申请不存在或已经处理，请刷新后重试')
+  await audit('account_request_withdrawn', { userId, requestId: updated.id, type: updated.type })
+  return publicAccountRequest(updated)
+}
+
+export async function reviewAccountRequest(actorId, requestId, action, note = '') {
+  const { users, actor } = await requireSuperAdmin(actorId)
+  if (!['approve', 'reject'].includes(action)) throw httpError(400, '无效的处理方式')
+  const requests = accountRequestsCollection()
+  const request = await requests.findOne({ id: String(requestId || '') })
+  if (!request) throw httpError(404, '申请不存在')
+  if (request.status !== 'pending') throw httpError(409, '该申请已经处理')
+  const target = await users.findOne({ id: request.userId })
+  const now = new Date()
+  const reviewSet = {
+    reviewedAt: now,
+    reviewedBy: actor.id,
+    reviewNote: cleanText(note, 300),
+    updatedAt: now,
+  }
+  if (action === 'reject') {
+    const updated = await requests.findOneAndUpdate(
+      { _id: request._id, status: 'pending' },
+      { $set: { ...reviewSet, status: 'rejected' } },
+      { returnDocument: 'after' },
+    )
+    if (!updated) throw httpError(409, '该申请已经处理')
+    await audit('account_request_rejected', { actorId, userId: request.userId, requestId: request.id, type: request.type })
+    return { request: publicAccountRequest(updated) }
+  }
+  if (!target) throw httpError(404, '申请对应的账号不存在')
+  if (request.type === 'email_change') {
+    const newEmail = normalizeEmail(request.newEmail)
+    const conflict = await users.findOne({ emailKey: newEmail, id: { $ne: target.id } })
+    if (conflict) throw httpError(409, '该邮箱已被其他账号绑定，无法通过此申请')
+    let updatedUser
+    try {
+      updatedUser = await users.findOneAndUpdate(
+        { _id: target._id },
+        { $set: { email: newEmail, emailKey: newEmail, emailVerifiedAt: now, updatedAt: now } },
+        { returnDocument: 'after' },
+      )
+    } catch (error) {
+      if (error?.code === 11000) throw httpError(409, '该邮箱已被其他账号绑定，无法通过此申请')
+      throw error
+    }
+    if (!updatedUser) throw httpError(404, '申请对应的账号不存在')
+    const updatedRequest = await requests.findOneAndUpdate(
+      { _id: request._id, status: 'pending' },
+      { $set: { ...reviewSet, status: 'approved' } },
+      { returnDocument: 'after' },
+    )
+    if (!updatedRequest) throw httpError(409, '该申请已经处理')
+    await audit('account_request_approved', { actorId, userId: request.userId, requestId: request.id, type: request.type })
+    return { request: publicAccountRequest(updatedRequest), user: publicUser(updatedUser) }
+  }
+  if (request.type === 'account_delete') {
+    await deleteUserBySuperAdmin(actorId, request.userId)
+    await requests.updateMany(
+      { userId: request.userId, status: 'pending', _id: { $ne: request._id } },
+      { $set: { status: 'withdrawn', withdrawnAt: now, updatedAt: now, reviewNote: '账号已注销' } },
+    )
+    const updatedRequest = await requests.findOneAndUpdate(
+      { _id: request._id, status: 'pending' },
+      { $set: { ...reviewSet, status: 'approved' } },
+      { returnDocument: 'after' },
+    )
+    if (!updatedRequest) throw httpError(409, '该申请已经处理')
+    await audit('account_request_approved', { actorId, userId: request.userId, requestId: request.id, type: request.type })
+    return { request: publicAccountRequest(updatedRequest), deleted: true }
+  }
+  throw httpError(400, '无效的申请类型')
+}
+
+export async function sendPasswordChangeCode(userId, ip = '') {
+  const user = await usersCollection().findOne({ id: userId, status: 'active' })
+  if (!user) throw httpError(401, '账号不可用，请重新登录')
+  if (!user.emailKey || !user.emailVerifiedAt) throw httpError(400, '请先绑定并验证邮箱后再修改密码')
+  return issueVerification({ purpose: 'password_change', channel: 'email', target: user.email, key: user.emailKey, userId, ip })
+}
+
+export async function changePassword(id, currentPassword, newPassword, emailCode = '') {
   const users = usersCollection()
   const user = await users.findOne({ id, status: 'active' })
   if (!user) throw httpError(401, '账号不可用，请重新登录')
@@ -559,6 +783,8 @@ export async function changePassword(id, currentPassword, newPassword) {
   if (next.length < MIN_PASSWORD) throw httpError(400, `新密码至少需要 ${MIN_PASSWORD} 个字符`)
   if (next.length > MAX_PASSWORD) throw httpError(400, '新密码过长')
   if (next === String(currentPassword || '')) throw httpError(400, '新密码不能和当前密码相同')
+  if (!user.emailKey || !user.emailVerifiedAt) throw httpError(400, '请先绑定并验证邮箱后再修改密码')
+  await consumeVerification({ purpose: 'password_change', userId: user.id, targetKey: user.emailKey, code: emailCode })
   const updated = await users.findOneAndUpdate(
     { id, status: 'active' },
     { $set: { ...passwordHash(next), sessionVersion: Number(user.sessionVersion || 0) + 1, updatedAt: new Date() } },
@@ -677,6 +903,8 @@ export async function deleteUserBySuperAdmin(actorId, targetId) {
   const archive = await archiveAndDeleteWorkspace(target, actor)
   await users.deleteOne({ _id: target._id })
   deleteAccountAiSettings(target.id)
+  const avatarFileId = avatarFileIdFromUrl(target.profile?.avatar)
+  if (avatarFileId) await deleteAvatarFile(avatarFileId)
   const now = new Date()
   await verificationsCollection().updateMany(
     { userId: target.id, consumedAt: null },

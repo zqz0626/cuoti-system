@@ -212,6 +212,15 @@ const state = {
   accountEditing: false,
   accountSecurityModal: null,
   accountAvatarDraft: null,
+  accountRequests: null,
+  accountRequestsLoading: false,
+  accountRequestsError: '',
+  accountRequestForm: { newEmail: '', reason: '' },
+  accountRequestBusy: false,
+  accountRequestNotice: null,
+  accountRequestRestarting: false,
+  accountPasswordEmailBusy: false,
+  accountPasswordEmailNotice: { text: '', error: false },
   accountForm: { displayName: '', school: '', subject: '', contact: '', bio: '', birthday: '', avatar: '', avatarCrop: null },
   accountSaving: false,
   accountNotice: null,
@@ -224,6 +233,10 @@ const state = {
   adminUsers: null,
   adminUsersLoading: false,
   adminUsersError: '',
+  adminAccountRequests: null,
+  adminAccountRequestsLoading: false,
+  adminAccountRequestsError: '',
+  adminAccountRequestReviewing: '',
   adminReviewing: '',
   superUsers: null,
   superUsersLoading: false,
@@ -5141,6 +5154,7 @@ function render() {
     return
   }
   if (state.view === 'account') {
+    if (state.account && state.accountRequests === null && !state.accountRequestsLoading && !state.accountRequestsError) loadAccountRequests()
     content.innerHTML = accountPageHtml()
     return
   }
@@ -5150,6 +5164,7 @@ function render() {
       return
     }
     if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
+    if (state.adminAccountRequests === null && !state.adminAccountRequestsLoading && !state.adminAccountRequestsError) loadAdminAccountRequests()
     content.innerHTML = adminAccountsPageHtml()
     return
   }
@@ -5381,12 +5396,57 @@ async function loadAccount() {
   }
 }
 
+async function loadAccountRequests(force = false) {
+  if (state.accountRequestsLoading || (state.accountRequests && !force)) return
+  if (!state.account) return
+  state.accountRequestsLoading = true
+  state.accountRequestsError = ''
+  try {
+    const response = await fetch('/api/account/requests', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json()
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.accountRequests = body.data.requests || []
+  } catch (error) {
+    state.accountRequestsError = error.message || String(error)
+    if (state.accountRequests === null) state.accountRequests = []
+  } finally {
+    state.accountRequestsLoading = false
+    if (state.view === 'account' && !state.accountSecurityModal) render()
+  }
+}
+
+function latestAccountRequest(type) {
+  const requests = Array.isArray(state.accountRequests) ? state.accountRequests : []
+  return requests.find(request => request.type === type) || null
+}
+
+function accountRequestTypeText(type) {
+  return type === 'email_change' ? '修改邮箱' : '注销账号'
+}
+
+function accountRequestStatusText(status) {
+  return { pending: '审核中', approved: '已通过', rejected: '未通过', withdrawn: '已撤回' }[status] || status || ''
+}
+
+function initAccountRequestForm(type) {
+  const request = latestAccountRequest(type)
+  if (request && ['pending', 'rejected'].includes(request.status)) {
+    state.accountRequestForm = { newEmail: request.newEmail || '', reason: request.reason || '' }
+  } else {
+    state.accountRequestForm = { newEmail: '', reason: '' }
+  }
+  state.accountRequestNotice = null
+}
+
 function openAccountView() {
   collapseNavGroups()
   state.accountEditing = false
   state.view = 'account'
   state.accountNotice = null
+  state.accountRequests = null
   if (!state.account && !state.accountLoading) loadAccount()
+  if (state.account) loadAccountRequests(true)
   render()
 }
 
@@ -5431,6 +5491,67 @@ async function loadSuperUsers(force = false) {
     state.superUsersLoading = false
     if (state.view === 'adminAccounts') render()
   }
+}
+
+async function loadAdminAccountRequests(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.adminAccountRequestsLoading || (state.adminAccountRequests && !force)) return
+  state.adminAccountRequestsLoading = true
+  state.adminAccountRequestsError = ''
+  if (state.view === 'adminAccounts') render()
+  try {
+    const response = await fetch('/api/superadmin/account-requests', { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.adminAccountRequests = body.data?.requests || []
+  } catch (error) {
+    state.adminAccountRequestsError = error.message || String(error)
+    if (state.adminAccountRequests === null) state.adminAccountRequests = []
+  } finally {
+    state.adminAccountRequestsLoading = false
+    if (state.view === 'adminAccounts') render()
+  }
+}
+
+function adminAccountRequestsHtml() {
+  if (!isSuperAdmin()) return ''
+  const requests = [...(state.adminAccountRequests || [])].slice(0, 40)
+  let body = ''
+  if (state.adminAccountRequestsLoading && state.adminAccountRequests === null) body = '<div class="cuoti-account-note">正在读取账号变更申请…</div>'
+  else if (state.adminAccountRequestsError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.adminAccountRequestsError)}</div>`
+  else if (!requests.length) body = '<div class="cuoti-account-note">暂无账号变更申请。</div>'
+  else {
+    body = requests.map(request => {
+      const pending = request.status === 'pending'
+      const busy = Boolean(state.adminAccountRequestReviewing)
+      const user = request.user
+      const typeLabel = accountRequestTypeText(request.type)
+      const userLine = user
+        ? `ID ${esc(String(user.accountId ?? request.accountId ?? ''))} · ${esc(user.displayName || '未命名账号')}${user.email ? ` · 当前邮箱 ${esc(user.email)}` : ''}`
+        : `ID ${esc(String(request.accountId ?? ''))} · 账号已注销或不存在`
+      const newEmail = request.type === 'email_change' ? `<div class="cuoti-admin-request-line"><span>申请改为</span><strong>${esc(request.newEmail)}</strong></div>` : ''
+      const actions = pending
+        ? `<div class="cuoti-admin-request-actions"><button class="cuoti-btn" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="reject"${busy ? ' disabled' : ''}>拒绝</button><button class="cuoti-btn ${request.type === 'account_delete' ? 'cuoti-danger' : 'cuoti-primary'}" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="approve"${busy ? ' disabled' : ''}>${request.type === 'account_delete' ? '通过并注销' : '通过'}</button></div>`
+        : ''
+      return `<div class="cuoti-admin-request" data-admin-request-row="${esc(request.id)}" data-status="${esc(request.status)}">
+        <div class="cuoti-admin-request-info">
+          <div class="cuoti-account-row-title"><strong>${esc(typeLabel)}申请</strong><span class="cuoti-request-type" data-type="${esc(request.type)}">${esc(typeLabel)}</span>${accountRequestStatusBadge(request)}</div>
+          <small>${userLine}</small>
+          ${newEmail}
+          <div class="cuoti-admin-request-reason"><span>申请原因</span><p>${esc(request.reason || '未填写')}</p></div>
+          <small>提交于 ${esc(accountDateText(request.createdAt) || '未知时间')} · 最近更新 ${esc(accountDateText(request.updatedAt) || '未知时间')}${request.reviewedAt ? ` · 处理于 ${esc(accountDateText(request.reviewedAt))}` : ''}</small>
+          ${request.reviewNote ? `<small>处理说明：${esc(request.reviewNote)}</small>` : ''}
+        </div>
+        ${actions}
+      </div>`
+    }).join('')
+  }
+  return `<section class="cuoti-account-card cuoti-admin-requests-card">
+    <h2>账号变更申请</h2>
+    <p class="cuoti-account-note">用户提交的邮箱修改和注销账号申请；通过邮箱修改后会更新账号邮箱，通过注销申请后会归档并注销该账号。</p>
+    <div class="cuoti-admin-request-list">${body}</div>
+  </section>`
 }
 
 function superEditFormHtml(user) {
@@ -5498,6 +5619,7 @@ function adminAccountsPageHtml() {
     }).join('')
   }
   return `<div class="cuoti-account-page cuoti-super-page">
+    ${adminAccountRequestsHtml()}
     <section class="cuoti-account-card">
       <h2>所有注册账号</h2>
       <p class="cuoti-account-note">共 ${users.length} 个账号。待审批账号可直接通过或拒绝，其余账号可编辑或注销。</p>
@@ -5582,6 +5704,63 @@ async function deleteSuperUser(userId) {
   state.superUsers = null
   await loadSuperUsers(true)
   invalidateDataAuditCache()
+}
+
+async function processAdminAccountRequest(requestId, action) {
+  if (!isSuperAdmin()) throw new Error('需要超级管理员权限')
+  const request = (state.adminAccountRequests || []).find(item => item.id === requestId)
+  state.adminAccountRequestReviewing = requestId
+  if (state.view === 'adminAccounts') render()
+  try {
+    const response = await fetch('/api/superadmin/account-requests/review', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: requestId, action }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.superUsers = null
+    await loadSuperUsers(true)
+    state.adminAccountRequests = null
+    await loadAdminAccountRequests(true)
+    if (action === 'approve' && request?.type === 'account_delete') invalidateDataAuditCache()
+  } finally {
+    state.adminAccountRequestReviewing = ''
+    if (state.view === 'adminAccounts') render()
+  }
+}
+
+function requestReviewAdminAccountRequest(requestId, action) {
+  if (!isSuperAdmin() || state.adminAccountRequestReviewing) return
+  const request = (state.adminAccountRequests || []).find(item => item.id === requestId)
+  if (!request) return
+  if (action !== 'approve') {
+    processAdminAccountRequest(requestId, action).catch(error => {
+      state.adminAccountRequestsError = error.message || String(error)
+      if (state.view === 'adminAccounts') render()
+    })
+    return
+  }
+  if (request.type === 'account_delete') {
+    const name = request.user?.displayName || '该账号'
+    const email = request.user?.email || '未绑定邮箱'
+    openConfirmDialog({
+      title: '通过注销账号申请',
+      message: `确定通过「${name}」（ID ${request.accountId ?? ''}，${email}）的注销申请吗？通过后会归档其工作区数据，然后注销该账号，操作不可恢复。`,
+      confirmLabel: '通过并注销',
+      onConfirm: async () => { await processAdminAccountRequest(requestId, action) },
+    })
+    return
+  }
+  const name = request.user?.displayName || '该账号'
+  openConfirmDialog({
+    title: '通过邮箱修改申请',
+    message: `确定把「${name}」的邮箱从 ${request.user?.email || '当前邮箱'} 修改为 ${request.newEmail} 吗？通过后新邮箱立即可用于登录和找回密码。`,
+    confirmLabel: '确认通过',
+    danger: false,
+    onConfirm: async () => { await processAdminAccountRequest(requestId, action) },
+  })
 }
 
 function invalidateDataAuditCache() {
@@ -7398,76 +7577,148 @@ function identityBlockHtml(channel, label, current, verifiedAt, placeholder) {
   </div>`
 }
 
+function accountRequestStatusBadge(request) {
+  if (!request || !request.status) return ''
+  return `<span class="cuoti-request-status" data-status="${esc(request.status)}">${esc(accountRequestStatusText(request.status))}</span>`
+}
+
 function renderAccountSecurityModal() {
   const type = state.accountSecurityModal
+  if (!type) return
   const user = state.account
-  if (!type || !user) return
-  const email = type === 'email'
-  const configured = state.notification ? state.notification.emailConfigured : true
-  const emailValue = state.identityInputs?.email || ''
-  const emailCode = state.identityCodes?.email || ''
-  const emailNotice = state.identityNotice?.email || { text: '', error: false }
-  const emailBusy = state.identityBusy?.email || ''
-  const emailVerified = Boolean(user.email && user.emailVerifiedAt)
-  const body = email
-    ? `<div class="cuoti-email-change">
-        <div class="cuoti-email-current">
-          <span class="cuoti-email-current-icon" aria-hidden="true">@</span>
-          <div class="cuoti-email-current-info"><small>当前邮箱</small><strong>${esc(user.email || '尚未绑定邮箱')}</strong></div>
-          <span class="cuoti-email-verified${emailVerified ? ' is-verified' : ''}">${user.email ? (emailVerified ? '已验证' : '未验证') : '未绑定'}</span>
+  if (!user) return
+  if (type === 'password') {
+    const configured = state.notification ? state.notification.emailConfigured : true
+    const hasVerifiedEmail = Boolean(user.email && user.emailVerifiedAt)
+    const emailReady = configured && hasVerifiedEmail
+    const notice = state.accountPasswordEmailNotice || { text: '', error: false }
+    const busy = Boolean(state.accountPasswordEmailBusy)
+    const warning = !hasVerifiedEmail
+      ? '当前账号还没有已验证邮箱，请先完成邮箱验证后再修改密码。'
+      : (!configured ? '服务器尚未配置邮件发送服务，暂时无法发送验证码。' : '')
+    modalRoot.innerHTML = `<div class="cuoti-backdrop">
+      <section class="cuoti-modal cuoti-account-security-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-account-security-title">
+        <div class="cuoti-security-dialog-head">
+          <span class="cuoti-security-dialog-icon" aria-hidden="true">•••</span>
+          <div class="cuoti-security-dialog-title"><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">修改密码</h2></div>
+          <button class="cuoti-close" type="button" data-account-security-close aria-label="关闭">×</button>
         </div>
-        ${configured ? '' : '<div class="cuoti-security-inline-warning">服务器尚未配置邮件发送服务，暂时无法发送验证码。</div>'}
-        <div class="cuoti-email-change-form">
-          <div class="cuoti-email-field-row">
-            <label class="cuoti-security-field"><span>新邮箱</span><input data-identity-input="email" type="email" autocomplete="email" value="${esc(emailValue)}" maxlength="254" placeholder="name@example.com" aria-label="新邮箱"></label>
-            <button class="cuoti-btn" type="button" data-identity-send="email"${emailBusy || !configured ? ' disabled' : ''}>${emailBusy === 'send' ? '发送中…' : '发送验证码'}</button>
-          </div>
-          <div class="cuoti-email-field-row">
-            <label class="cuoti-security-field"><span>验证码</span><input data-identity-code="email" type="text" inputmode="numeric" autocomplete="one-time-code" value="${esc(emailCode)}" maxlength="6" placeholder="6 位验证码" aria-label="邮箱验证码"></label>
-            <button class="cuoti-btn cuoti-primary" type="button" data-identity-verify="email"${emailBusy || !configured ? ' disabled' : ''}>${emailBusy === 'verify' ? '验证中…' : '确认更换'}</button>
-          </div>
-          <div class="cuoti-security-field-hint">验证码 10 分钟内有效，验证成功后新邮箱立即生效。</div>
-          <div class="cuoti-account-message cuoti-email-change-message" data-identity-message="email" data-error="${emailNotice.error ? 'true' : 'false'}">${esc(emailNotice.text || '')}</div>
+        <p class="cuoti-account-security-lead">修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。</p>
+        <div class="cuoti-account-security-modal-body">
+          ${warning ? `<div class="cuoti-security-inline-warning">${esc(warning)}</div>` : ''}
+          <form data-account-password-form class="cuoti-password-change-form">
+            <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
+            <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+            <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+            <div class="cuoti-password-email-block">
+              <label class="cuoti-account-field"><span>邮箱验证码</span><input name="emailCode" data-account-password-email-code type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码" required></label>
+              <button class="cuoti-btn" type="button" data-account-password-send-code${!emailReady || busy ? ' disabled' : ''}>${busy ? '发送中…' : '发送验证码'}</button>
+            </div>
+            <div class="cuoti-security-field-hint">${hasVerifiedEmail ? `验证码会发送到当前已验证邮箱：${esc(user.email)}` : '需要先绑定并验证邮箱后才能修改密码'}</div>
+            <div class="cuoti-account-message cuoti-password-email-message" data-account-password-email-message data-error="${notice.error ? 'true' : 'false'}">${esc(notice.text || '')}</div>
+            <div class="cuoti-account-form-foot">
+              <button class="cuoti-btn cuoti-primary" type="submit">确认修改</button>
+              <span class="cuoti-account-message" data-account-password-message></span>
+            </div>
+          </form>
         </div>
-      </div>`
-    : `<form data-account-password-form>
-        <label class="cuoti-account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" required></label>
-        <label class="cuoti-account-field"><span>新密码（至少 8 位）</span><input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-        <label class="cuoti-account-field"><span>确认新密码</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-        <div class="cuoti-account-form-foot">
-          <button class="cuoti-btn cuoti-primary" type="submit">确认修改</button>
-          <span class="cuoti-account-message" data-account-password-message></span>
+      </section>
+    </div>`
+    return
+  }
+  const requestType = type === 'delete' ? 'account_delete' : 'email_change'
+  const latest = latestAccountRequest(requestType)
+  const active = !state.accountRequestRestarting && latest && ['pending', 'rejected'].includes(latest.status) ? latest : null
+  const pending = active?.status === 'pending'
+  const rejected = active?.status === 'rejected'
+  const form = state.accountRequestForm || { newEmail: '', reason: '' }
+  const notice = state.accountRequestNotice
+    ? `<div class="cuoti-account-message cuoti-request-message" data-account-request-message data-error="${state.accountRequestNotice.error ? 'true' : 'false'}">${esc(state.accountRequestNotice.text)}</div>`
+    : '<div class="cuoti-account-message cuoti-request-message" data-account-request-message data-error="false"></div>'
+  const title = type === 'delete'
+    ? (rejected ? '注销账号申请' : pending ? '注销账号申请' : '申请注销账号')
+    : (rejected ? '修改邮箱申请' : pending ? '修改邮箱申请' : '申请修改邮箱')
+  const lead = type === 'delete'
+    ? (pending ? '申请正在等待管理员审核。审核通过前可以修改申请原因，或撤回申请。' : rejected ? '上次注销申请未通过，可以查看申请信息后重新提交。' : '提交注销申请后由管理员审核；审核通过前可以随时撤回。')
+    : (pending ? '申请正在等待管理员审核。可以修改新邮箱和申请原因，或撤回申请后重新填写。' : rejected ? '上次修改邮箱申请未通过，可以查看申请信息后重新提交。' : '用户不能直接修改邮箱。请填写新邮箱和修改原因，提交后由管理员审核。')
+  let body = ''
+  if (!Array.isArray(state.accountRequests)) {
+    body = '<div class="cuoti-account-note">正在读取申请信息…</div>'
+  } else if (rejected) {
+    body = `<div class="cuoti-request-status-row">${accountRequestStatusBadge(active)}<small>提交于 ${esc(accountDateText(active.createdAt) || '未知时间')}${active.reviewedAt ? ` · 处理于 ${esc(accountDateText(active.reviewedAt))}` : ''}</small></div>
+      <div class="cuoti-request-summary">
+        ${type === 'email' ? `<div><span>申请的新邮箱</span><strong>${esc(active.newEmail)}</strong></div>` : ''}
+        <div><span>申请原因</span><p>${esc(active.reason)}</p></div>
+        ${active.reviewNote ? `<div><span>处理说明</span><p>${esc(active.reviewNote)}</p></div>` : ''}
+      </div>
+      ${notice}
+      <div class="cuoti-request-actions"><span class="cuoti-request-spacer"></span><button class="cuoti-btn" type="button" data-account-security-close>关闭</button><button class="cuoti-btn cuoti-primary" type="button" data-account-request-restart>重新申请</button></div>`
+  } else {
+    const emailField = type === 'email'
+      ? `<label class="cuoti-security-field"><span>新邮箱</span><input data-account-request-new-email type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" value="${esc(form.newEmail || '')}"></label>`
+      : ''
+    const reasonPlaceholder = type === 'email' ? '请说明修改邮箱的原因，例如换工作邮箱、原邮箱停用' : '请说明注销账号的原因'
+    body = `${pending ? `<div class="cuoti-request-status-row">${accountRequestStatusBadge(active)}<small>提交于 ${esc(accountDateText(active.createdAt) || '未知时间')}</small></div>` : ''}
+      <form data-account-request-form class="cuoti-request-form">
+        ${emailField}
+        <label class="cuoti-security-field"><span>申请原因</span><textarea data-account-request-reason rows="4" maxlength="400" placeholder="${esc(reasonPlaceholder)}">${esc(form.reason || '')}</textarea></label>
+        ${notice}
+        <div class="cuoti-request-actions">
+          ${pending ? '<button class="cuoti-btn cuoti-danger" type="button" data-account-request-withdraw>撤回申请</button>' : ''}
+          <span class="cuoti-request-spacer"></span>
+          <button class="cuoti-btn" type="button" data-account-security-close>取消</button>
+          <button class="cuoti-btn cuoti-primary" type="submit"${state.accountRequestBusy ? ' disabled' : ''}>${state.accountRequestBusy ? '提交中…' : pending ? '保存修改' : (type === 'email' ? '提交申请' : '提交注销申请')}</button>
         </div>
+        ${pending ? '<small class="cuoti-request-tip">提交修改后申请仍会保持审核中；管理员审核前可以随时撤回。</small>' : ''}
       </form>`
+  }
   modalRoot.innerHTML = `<div class="cuoti-backdrop">
-    <section class="cuoti-modal cuoti-account-security-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-account-security-title">
+    <section class="cuoti-modal cuoti-account-security-modal cuoti-account-request-modal" role="dialog" aria-modal="true" aria-labelledby="cuoti-account-security-title">
       <div class="cuoti-security-dialog-head">
-        <span class="cuoti-security-dialog-icon" aria-hidden="true">${email ? '@' : '•••'}</span>
-        <div class="cuoti-security-dialog-title"><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">${email ? '修改邮箱' : '修改密码'}</h2></div>
+        <span class="cuoti-security-dialog-icon${type === 'delete' ? ' is-danger' : ''}" aria-hidden="true">${type === 'delete' ? '!' : '@'}</span>
+        <div class="cuoti-security-dialog-title"><div class="cuoti-modal-kicker">账户安全</div><h2 id="cuoti-account-security-title">${title}</h2></div>
         <button class="cuoti-close" type="button" data-account-security-close aria-label="关闭">×</button>
       </div>
-      <p class="cuoti-account-security-lead">${email ? '填写新邮箱并通过验证码确认，之后可以使用新邮箱登录和找回密码。' : '修改成功后，其他已登录的浏览器会失效，需要使用新密码重新登录。'}</p>
+      <p class="cuoti-account-security-lead">${lead}</p>
       <div class="cuoti-account-security-modal-body">${body}</div>
     </section>
   </div>`
 }
 
-function openAccountSecurityModal(type) {
+async function openAccountSecurityModal(type) {
   if (!state.account) return
-  state.accountSecurityModal = type === 'password' ? 'password' : 'email'
-  if (state.accountSecurityModal === 'email') {
-    state.identityInputs = { ...(state.identityInputs || {}), email: '' }
-    state.identityCodes = { ...(state.identityCodes || {}), email: '' }
-    state.identityNotice = { ...(state.identityNotice || {}), email: { text: '', error: false } }
+  if (type === 'password') {
+    state.accountSecurityModal = 'password'
+    state.accountPasswordEmailBusy = false
+    state.accountPasswordEmailNotice = { text: '', error: false }
+    renderAccountSecurityModal()
+    return
   }
+  if (state.account.role === 'super_admin') {
+    state.accountNotice = { text: type === 'delete' ? '超级管理员账号不能申请注销' : '超级管理员账号不能提交邮箱修改申请', error: true }
+    render()
+    return
+  }
+  const mode = type === 'delete' ? 'delete' : 'email'
+  state.accountSecurityModal = mode
+  state.accountRequestNotice = null
+  state.accountRequestRestarting = false
+  if (!Array.isArray(state.accountRequests)) {
+    renderAccountSecurityModal()
+    await loadAccountRequests(true)
+  }
+  if (state.accountSecurityModal !== mode) return
+  initAccountRequestForm(mode === 'delete' ? 'account_delete' : 'email_change')
   renderAccountSecurityModal()
 }
 
 function closeAccountSecurityModal() {
   state.accountSecurityModal = null
+  state.accountRequestNotice = null
+  state.accountRequestRestarting = false
+  state.accountPasswordEmailNotice = { text: '', error: false }
   if (modalRoot.querySelector('.cuoti-account-security-modal')) modalRoot.innerHTML = ''
 }
-
 function accountPageHtml() {
   if (!state.account) {
     const loading = state.accountLoading
@@ -7496,6 +7747,23 @@ function accountPageHtml() {
     ${fact('联系方式', form.contact)}
     ${fact('个人简介', form.bio, { full: true })}
   </div>`
+  const emailRequest = latestAccountRequest('email_change')
+  const deleteRequest = latestAccountRequest('account_delete')
+  const requestButtonLabel = (request, idleLabel) => request?.status === 'pending' ? '查看进度' : request?.status === 'rejected' ? '查看申请' : idleLabel
+  const emailRequestText = emailRequest?.status === 'pending'
+    ? `修改邮箱申请审核中 · 新邮箱 ${emailRequest.newEmail}`
+    : emailRequest?.status === 'rejected'
+      ? '上次修改邮箱申请未通过'
+      : user.email ? `当前邮箱：${user.email}${user.emailVerifiedAt ? ' · 已验证' : ''}` : '尚未绑定邮箱'
+  const emailRequestHint = emailRequest?.status === 'pending'
+    ? '可查看进度、修改申请信息或撤回申请'
+    : emailRequest?.status === 'rejected' ? '点击查看申请详情或重新提交' : '提交邮箱修改申请，管理员审核通过后才会生效'
+  const deleteRequestText = deleteRequest?.status === 'pending'
+    ? '注销账号申请审核中'
+    : deleteRequest?.status === 'rejected' ? '上次注销账号申请未通过' : '申请注销当前账号'
+  const deleteRequestHint = user.role === 'super_admin'
+    ? '超级管理员账号不能申请注销'
+    : deleteRequest?.status === 'pending' ? '可查看进度、修改申请信息或撤回申请' : '提交申请后由管理员审核，审核通过前可撤回'
   return `<div class="cuoti-account-page cuoti-profile-page">
     <section class="cuoti-profile-hero">
       <div class="cuoti-profile-avatar-wrap">
@@ -7539,19 +7807,24 @@ function accountPageHtml() {
     <section class="cuoti-account-card cuoti-profile-security">
       <div class="cuoti-profile-section-head">
         <div><span class="cuoti-profile-kicker">SECURITY</span><h2>账户安全</h2></div>
-        <p>登录邮箱和密码等安全设置集中在这里，无需进入资料编辑模式即可修改。</p>
+        <p>邮箱修改和账号注销需要提交申请并由管理员审核；密码修改需要验证当前邮箱。</p>
       </div>
       ${user.email ? '' : '<div class="cuoti-account-note cuoti-security-warning">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快绑定。</div>'}
       <div class="cuoti-account-security-grid cuoti-security-actions">
         <div class="cuoti-security-action-card">
           <span class="cuoti-security-action-icon" aria-hidden="true">@</span>
-          <div class="cuoti-security-action-info"><h3>修改邮箱</h3><p>${user.email ? `当前邮箱：${esc(user.email)}${user.emailVerifiedAt ? ' · 已验证' : ''}` : '尚未绑定邮箱'}</p><small>更换邮箱需要通过新邮箱验证码验证</small></div>
-          <button class="cuoti-btn" type="button" data-account-security-email>修改邮箱</button>
+          <div class="cuoti-security-action-info"><h3>修改邮箱</h3><p>${esc(emailRequestText)}</p><small>${esc(emailRequestHint)}</small></div>
+          <button class="cuoti-btn" type="button" data-account-security-email${user.role === 'super_admin' ? ' disabled title="超级管理员账号不能提交邮箱修改申请"' : ''}>${esc(requestButtonLabel(emailRequest, '申请修改邮箱'))}</button>
         </div>
         <div class="cuoti-security-action-card">
           <span class="cuoti-security-action-icon" aria-hidden="true">•••</span>
-          <div class="cuoti-security-action-info"><h3>修改密码</h3><p>登录密码</p><small>建议定期更新密码，修改后其他设备需要重新登录</small></div>
+          <div class="cuoti-security-action-info"><h3>修改密码</h3><p>登录密码</p><small>修改时需要验证当前邮箱，成功后其他设备需要重新登录</small></div>
           <button class="cuoti-btn" type="button" data-account-security-password>修改密码</button>
+        </div>
+        <div class="cuoti-security-action-card cuoti-security-action-wide cuoti-security-action-danger">
+          <span class="cuoti-security-action-icon" aria-hidden="true">!</span>
+          <div class="cuoti-security-action-info"><h3>注销账号</h3><p>${esc(deleteRequestText)}</p><small>${esc(deleteRequestHint)}</small></div>
+          <button class="cuoti-btn cuoti-danger" type="button" data-account-security-delete${user.role === 'super_admin' ? ' disabled' : ''}>${esc(requestButtonLabel(deleteRequest, '申请注销账号'))}</button>
         </div>
       </div>
     </section>
@@ -7750,6 +8023,106 @@ function handleAccountAvatarFile(file) {
   reader.readAsDataURL(file.type ? file : new Blob([file], { type: mime }))
 }
 
+async function submitAccountRequest(form) {
+  if (state.accountRequestBusy) return
+  const mode = state.accountSecurityModal
+  const requestType = mode === 'delete' ? 'account_delete' : 'email_change'
+  const latest = latestAccountRequest(requestType)
+  const editingPending = !state.accountRequestRestarting && latest?.status === 'pending'
+  const newEmail = form.querySelector('[data-account-request-new-email]')?.value.trim() || ''
+  const reason = form.querySelector('[data-account-request-reason]')?.value.trim() || ''
+  state.accountRequestForm = { newEmail, reason }
+  state.accountRequestBusy = true
+  state.accountRequestNotice = null
+  renderAccountSecurityModal()
+  try {
+    const response = await fetch('/api/account/requests', {
+      method: editingPending ? 'PATCH' : 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(editingPending
+        ? { id: latest.id, reason, newEmail: requestType === 'email_change' ? newEmail : undefined }
+        : { type: requestType, reason, newEmail: requestType === 'email_change' ? newEmail : undefined }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.accountRequestBusy = false
+    closeAccountSecurityModal()
+    await loadAccountRequests(true)
+    state.accountNotice = { text: editingPending ? '申请信息已更新，等待管理员审核' : '申请已提交，等待管理员审核', error: false }
+    render()
+  } catch (error) {
+    state.accountRequestBusy = false
+    state.accountRequestNotice = { text: error.message || String(error), error: true }
+    if (state.accountSecurityModal === mode) renderAccountSecurityModal()
+  }
+}
+
+async function withdrawAccountRequestForUser(requestId) {
+  if (!requestId || state.accountRequestBusy) return
+  const mode = state.accountSecurityModal
+  state.accountRequestBusy = true
+  try {
+    const response = await fetch('/api/account/requests/withdraw', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: requestId }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.accountRequestBusy = false
+    closeAccountSecurityModal()
+    await loadAccountRequests(true)
+    state.accountNotice = { text: '申请已撤回', error: false }
+    render()
+  } catch (error) {
+    state.accountRequestBusy = false
+    state.accountRequestNotice = { text: error.message || String(error), error: true }
+    if (state.accountSecurityModal === mode) renderAccountSecurityModal()
+  }
+}
+
+function restartAccountRequest() {
+  state.accountRequestRestarting = true
+  state.accountRequestForm = { newEmail: '', reason: '' }
+  state.accountRequestNotice = null
+  state.accountRequestBusy = false
+  renderAccountSecurityModal()
+}
+
+async function sendAccountPasswordCode() {
+  if (state.accountPasswordEmailBusy) return
+  const button = modalRoot.querySelector('[data-account-password-send-code]')
+  const message = modalRoot.querySelector('[data-account-password-email-message]')
+  state.accountPasswordEmailBusy = true
+  state.accountPasswordEmailNotice = { text: '', error: false }
+  if (button) { button.disabled = true; button.textContent = '发送中…' }
+  if (message) { message.textContent = ''; message.dataset.error = 'false' }
+  try {
+    const response = await fetch('/api/account/password/email-code', { method: 'POST' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.accountPasswordEmailNotice = { text: `验证码已发送到 ${body.data.target}，10 分钟内有效`, error: false }
+  } catch (error) {
+    state.accountPasswordEmailNotice = { text: error.message || String(error), error: true }
+  } finally {
+    state.accountPasswordEmailBusy = false
+    if (state.accountSecurityModal === 'password') {
+      const currentButton = modalRoot.querySelector('[data-account-password-send-code]')
+      const currentMessage = modalRoot.querySelector('[data-account-password-email-message]')
+      const configured = state.notification ? state.notification.emailConfigured : true
+      const ready = configured && Boolean(state.account?.email && state.account?.emailVerifiedAt)
+      if (currentButton) { currentButton.disabled = !ready; currentButton.textContent = '发送验证码' }
+      if (currentMessage) {
+        currentMessage.textContent = state.accountPasswordEmailNotice.text
+        currentMessage.dataset.error = state.accountPasswordEmailNotice.error ? 'true' : 'false'
+      }
+    }
+  }
+}
+
 async function changeAccountPassword(form) {
   if (state.accountPasswordBusy) return
   const message = form.querySelector('[data-account-password-message]')
@@ -7757,6 +8130,7 @@ async function changeAccountPassword(form) {
   const currentPassword = form.elements.currentPassword.value
   const newPassword = form.elements.newPassword.value
   const confirmPassword = form.elements.confirmPassword.value
+  const emailCode = String(form.elements.emailCode?.value || '').trim()
   const showError = text => {
     message.textContent = text
     message.dataset.error = 'true'
@@ -7767,6 +8141,7 @@ async function changeAccountPassword(form) {
   if (newPassword.length < 8) return showError('新密码至少需要 8 个字符')
   if (newPassword !== confirmPassword) return showError('两次输入的新密码不一致')
   if (newPassword === currentPassword) return showError('新密码不能和当前密码相同')
+  if (!/^\d{6}$/.test(emailCode)) return showError('请输入 6 位邮箱验证码')
   state.accountPasswordBusy = true
   button.disabled = true
   button.textContent = '修改中…'
@@ -7774,7 +8149,7 @@ async function changeAccountPassword(form) {
     const response = await fetch('/api/account/password', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ currentPassword, newPassword }),
+      body: JSON.stringify({ currentPassword, newPassword, emailCode }),
     })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json()
@@ -7788,7 +8163,7 @@ async function changeAccountPassword(form) {
     state.accountPasswordBusy = false
     if (button.isConnected) {
       button.disabled = false
-      button.textContent = '修改密码'
+      button.textContent = '确认修改'
     }
   }
 }
@@ -9204,7 +9579,10 @@ sidebar.addEventListener('click', event => {
     state.exportMessage = null
   }
   state.view = button.dataset.view
-  if (state.view === 'account') state.accountEditing = false
+  if (state.view === 'account') {
+    state.accountEditing = false
+    state.accountRequests = null
+  }
   if (state.view === 'help') showHelp()
   else if (state.view === 'composeHistory') {
     if (state.paperHistoryLoading) render()
@@ -9749,6 +10127,8 @@ content.addEventListener('click', event => {
   if (accountSecurityEmail) { openAccountSecurityModal('email'); return }
   const accountSecurityPassword = event.target.closest('[data-account-security-password]')
   if (accountSecurityPassword) { openAccountSecurityModal('password'); return }
+  const accountSecurityDelete = event.target.closest('[data-account-security-delete]')
+  if (accountSecurityDelete) { openAccountSecurityModal('delete'); return }
   const accountEdit = event.target.closest('[data-account-edit]')
   if (accountEdit) {
     state.accountEditing = true
@@ -9869,6 +10249,11 @@ content.addEventListener('click', event => {
   const superUserReview = event.target.closest('[data-super-user-review]')
   if (superUserReview) {
     reviewAccount(superUserReview.dataset.superUserReview, superUserReview.dataset.superReviewAction)
+    return
+  }
+  const adminRequestReview = event.target.closest('[data-admin-request-review]')
+  if (adminRequestReview) {
+    requestReviewAdminAccountRequest(adminRequestReview.dataset.adminRequestReview, adminRequestReview.dataset.adminRequestAction)
     return
   }
   const superUserEdit = event.target.closest('[data-super-user-edit]')
@@ -10376,6 +10761,13 @@ modalRoot.addEventListener('click', event => {
   if (securityIdentitySend) { sendIdentityCode(securityIdentitySend.dataset.identitySend); return }
   const securityIdentityVerify = event.target.closest('[data-identity-verify]')
   if (securityIdentityVerify) { verifyIdentityCode(securityIdentityVerify.dataset.identityVerify); return }
+  if (event.target.closest('[data-account-request-withdraw]')) {
+    const request = latestAccountRequest(state.accountSecurityModal === 'delete' ? 'account_delete' : 'email_change')
+    if (request) withdrawAccountRequestForUser(request.id)
+    return
+  }
+  if (event.target.closest('[data-account-request-restart]')) { restartAccountRequest(); return }
+  if (event.target.closest('[data-account-password-send-code]')) { sendAccountPasswordCode(); return }
   if (event.target.closest('[data-import-preview-close]') || event.target.closest('[data-import-preview-cancel]')) { closeImportPreview(); return }
   if (event.target.closest('[data-import-preview-confirm]')) { confirmImportPreview(); return }
   const importSectionAll = event.target.closest('[data-import-section-all]')
@@ -10709,6 +11101,11 @@ modalRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-card]') || event.target.classList.contains('cuoti-backdrop')) closeCard()
 })
 modalRoot.addEventListener('submit', event => {
+  if (event.target.matches('[data-account-request-form]')) {
+    event.preventDefault()
+    submitAccountRequest(event.target)
+    return
+  }
   if (event.target.matches('[data-account-password-form]')) {
     event.preventDefault()
     changeAccountPassword(event.target)

@@ -89,33 +89,52 @@ content-type: application/json
 头像图片通过 `GET /api/account/avatar/<id>` 返回，需要当前账号已登录，且只能读取自己账号的头像文件；GIF 头像以原始字节返回，保留动画。
 
 ```http
+POST /api/account/password/email-code
+```
+
+向当前账号已经验证的邮箱发送修改密码验证码（用途 `password_change`）。没有已验证邮箱返回 400，未配置邮件服务返回 503；返回 `{ channel, target（脱敏）, expiresInMinutes: 10, resendAfter: 60 }`。
+
+```http
 POST /api/account/password
 content-type: application/json
 
-{"currentPassword":"...","newPassword":"至少8位"}
+{"currentPassword":"...","newPassword":"至少8位","emailCode":"123456"}
 ```
 
-验证当前密码后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号存储在 MongoDB 的 `users` 集合（密码为 scrypt 哈希）。旧版 `users.json` 只在首次启动且 `users` 为空时迁移。
+需要提供当前密码、新密码和发送到当前已验证邮箱的 6 位验证码；验证码错误/过期返回 400 或 429，未提供验证码不能修改密码。验证通过后修改并换发新 Cookie；旧会话因版本号递增立即失效。账号存储在 MongoDB 的 `users` 集合（密码为 scrypt 哈希）。旧版 `users.json` 只在首次启动且 `users` 为空时迁移。
 
-### 绑定或更换邮箱（需要登录）
+### 修改邮箱申请（需要登录）
+
+用户不能直接修改登录邮箱；旧的 `/api/account/identities/send-code` 和 `/api/account/identities/verify` 已禁用并返回 403。邮箱修改需要提交申请，由超级管理员在账号管理中审核。
 
 ```http
-POST /api/account/identities/send-code
-content-type: application/json
-
-{"type":"email","value":"teacher@example.com"}
+GET /api/account/requests
 ```
 
-`type` 只支持 `email`（传 `phone` 返回 400）。成功返回 `{ channel, target（脱敏）, expiresInMinutes: 10, resendAfter: 60 }`。服务器通过 SMTP 真实发送 6 位验证码；未配置邮件服务返回 503，邮箱已被其他账号绑定返回 409，60 秒内重发或次数过多返回 429。
+返回当前账号最近的申请 `requests`，每条包含 `id/type/status/reason/newEmail/createdAt/updatedAt/reviewedAt/reviewedBy/reviewNote/withdrawnAt`。`type` 为 `email_change` 或 `account_delete`，`status` 为 `pending/approved/rejected/withdrawn`。
 
 ```http
-POST /api/account/identities/verify
+POST /api/account/requests
 content-type: application/json
 
-{"type":"email","value":"teacher@example.com","code":"123456"}
+{"type":"email_change","newEmail":"new@example.com","reason":"原邮箱停用"}
 ```
 
-验证通过后返回更新后的账号，`email`/`emailVerifiedAt` 被写入；同一个已验证邮箱只能绑定一个账号，重复返回 409。验证码只保存 HMAC 哈希在 `account_verifications` 集合，10 分钟过期，连续输错 5 次失效。
+提交邮箱修改申请，`newEmail` 必填且不能与当前邮箱或其他账号邮箱重复，`reason` 必填。`account_delete` 类型只需 `reason`，不需要 `newEmail`。同一账号同一类型只能有一个待审核申请，重复提交返回 409。
+
+```http
+PATCH /api/account/requests
+content-type: application/json
+
+{"id":"申请 id","newEmail":"new@example.com","reason":"修改后的原因"}
+
+POST /api/account/requests/withdraw
+content-type: application/json
+
+{"id":"申请 id"}
+```
+
+`PATCH` 只允许修改自己的 `pending` 申请；`withdraw` 只允许撤回自己的 `pending` 申请。申请通过或拒绝后不能再修改。
 
 ### 找回密码（不需要登录）
 
@@ -173,6 +192,21 @@ DELETE /api/superadmin/users?id=账号内部id
 ```
 
 注销其他账号前，会先把该账号工作区里的 `students`、`cards`、`papers`、`documents`、`snapshots` 备份到 `data_audits` / `data_audit_records`（归属超级管理员的数据审计），再删除原数据与账号，并使其所有会话、未使用验证码失效。返回包含 `archiveId` 与 `archivedCounts`。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员升级为 `super_admin`，其余旧普通管理员角色会降为 `user`。
+
+```http
+GET /api/superadmin/account-requests
+```
+
+返回全部邮箱修改和注销账号申请，按待处理优先、最近更新倒序排列；每条申请附带当前账号 `user`（`id/accountId/displayName/email/status`，账号已注销时为 `null`）。
+
+```http
+POST /api/superadmin/account-requests/review
+content-type: application/json
+
+{"id":"申请 id","action":"approve","note":"可选的说明"}
+```
+
+`action` 为 `approve` 或 `reject`。通过 `email_change` 申请会校验邮箱唯一并更新账号邮箱、标记为已验证；通过 `account_delete` 申请会先归档工作区数据再注销该账号。通过或拒绝后会记录 `reviewedAt`、`reviewedBy` 和 `reviewNote`。只有待审核申请可以被处理，重复处理返回 409。
 
 ### 账号工作区
 
