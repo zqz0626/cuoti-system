@@ -990,6 +990,41 @@ export async function listImportHistory(ownerId) {
   }))
 }
 
+export async function recordExportHistory(ownerId, manifest = {}, fileName = '') {
+  try {
+    const db = mongoDatabase()
+    if (!db) return
+    await db.collection('data_exports').insertOne({
+      ownerId: String(ownerId),
+      exportId: String(manifest.exportId || ''),
+      fileName: String(fileName || '').trim().slice(0, 200),
+      kind: manifest.format === 'cuoti-profile-export' ? 'profiles' : 'data',
+      counts: manifest.counts && typeof manifest.counts === 'object' ? manifest.counts : {},
+      exportedAt: manifest.exportedAt || '',
+      createdAt: new Date(),
+    })
+  } catch {}
+}
+
+export async function listExportHistory(ownerId) {
+  const db = mongoDatabase()
+  if (!db) return []
+  const docs = await db.collection('data_exports')
+    .find({ ownerId: String(ownerId) })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .toArray()
+  return docs.map(doc => ({
+    id: String(doc._id),
+    exportId: doc.exportId || '',
+    fileName: doc.fileName || '',
+    kind: doc.kind || 'data',
+    counts: doc.counts || {},
+    exportedAt: doc.exportedAt || '',
+    createdAt: doc.createdAt || null,
+  }))
+}
+
 export async function transferExportToAccount(sourceOwnerId, selection, targetUserId, actor, options = {}) {
   const db = mongoDatabase()
   if (!db) throw new Error('MongoDB 未连接')

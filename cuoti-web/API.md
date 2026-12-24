@@ -276,6 +276,12 @@ GET /api/data/import/history
 返回当前账号最近 100 条成功导入记录 `imports`，按 `importedAt` 倒序；每条包含 `id/exportId/fileName/importedAt/exportedAt/sourceAccount/counts/renamedStudents/skippedCards`。`counts` 包含 `students/cards/profiles/papers/reports`；旧记录没有 `fileName` 时该字段为空字符串。
 
 ```http
+GET /api/data/export/history
+```
+
+返回当前账号最近 100 条成功导出记录 `exports`，按 `createdAt` 倒序；每次成功生成导出包（含学生、题目、组卷、报告和学生画像分析导出）都会记录。每条包含 `id/exportId/fileName/kind/counts/exportedAt/createdAt`；`kind` 为 `data` 或 `profiles`。
+
+```http
 POST /api/data/transfer
 content-type: application/json
 
