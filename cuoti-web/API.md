@@ -202,6 +202,15 @@ DELETE /api/superadmin/users?id=账号内部id
 注销其他账号前，会先把该账号工作区里的 `students`、`cards`、`papers`、`documents`、`snapshots` 备份到 `data_audits` / `data_audit_records`（归属超级管理员的数据审计），再删除原数据与账号，并使其所有会话、未使用验证码失效。返回包含 `archiveId` 与 `archivedCounts`。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员升级为 `super_admin`，其余旧普通管理员角色会降为 `user`。
 
 ```http
+POST /api/superadmin/users/delete-batch
+content-type: application/json
+
+{"ids":["账号id1","账号id2"]}
+```
+
+批量注销正常或冻结状态的账号；不能包含当前登录的超级管理员，不能包含待审批或已拒绝账号。每个账号都会先归档工作区数据再删除，全部删除成功后返回 `deleted` 与 `ids`。
+
+```http
 GET /api/superadmin/account-requests
 ```
 
@@ -230,6 +239,15 @@ content-type: application/json
 ```
 
 删除已处理（`approved`、`rejected`、`withdrawn`）的账号变更申请记录；`pending` 正在审核中的申请不能删除并返回 409。删除记录不会影响账号本身或其他申请记录。
+
+```http
+POST /api/superadmin/account-requests/delete-batch
+content-type: application/json
+
+{"ids":["申请id1","申请id2"]}
+```
+
+批量删除已处理的账号变更申请；`ids` 中只要包含 `pending` 申请，整批返回 409；有记录不存在时返回 404。
 
 ### 账号工作区
 

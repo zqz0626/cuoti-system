@@ -250,6 +250,7 @@ const state = {
   adminRequestPageSize: 10,
   adminRequestSearchTimer: 0,
   adminRequestReloadPending: false,
+  adminHistorySelected: [],
   adminAccountsTab: 'changes',
   adminReviewing: '',
   superUsers: null,
@@ -269,6 +270,7 @@ const state = {
   superUserReloadPending: false,
   superApprovalFilter: { accountId: '', status: 'all' },
   superApprovalSearchTimer: 0,
+  superUserSelected: [],
   superEditUser: '',
   superEditForm: null,
   superEditMessage: '',
@@ -5543,6 +5545,7 @@ async function loadSuperUsers(force = false, options = {}) {
   if (!force && state.superUsers) return
   state.superUsersLoading = true
   state.superUsersError = ''
+  state.superUserSelected = []
   if (!options.soft && state.view === 'adminAccounts' && state.adminAccountsTab === 'status') render()
   try {
     const params = new URLSearchParams({
@@ -5598,6 +5601,7 @@ async function loadAdminAccountRequests(force = false, options = {}) {
   if (!force && state.adminAccountRequests) return
   state.adminAccountRequestsLoading = true
   state.adminAccountRequestsError = ''
+  state.adminHistorySelected = []
   if (!options.soft && state.view === 'adminAccounts' && state.adminAccountsTab === 'changes') render()
   try {
     const params = new URLSearchParams({
@@ -5646,7 +5650,7 @@ async function loadAdminAccountRequests(force = false, options = {}) {
     }
   }
 }
-function adminAccountRequestCardHtml(request) {
+function adminAccountRequestCardHtml(request, selectable = false) {
   const pending = request.status === 'pending'
   const busy = Boolean(state.adminAccountRequestReviewing)
   const user = request.user
@@ -5658,7 +5662,11 @@ function adminAccountRequestCardHtml(request) {
   const actions = pending
     ? `<div class="cuoti-admin-request-actions"><button class="cuoti-btn" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="reject"${busy ? ' disabled' : ''}>拒绝</button><button class="cuoti-btn ${request.type === 'account_delete' ? 'cuoti-danger' : 'cuoti-primary'}" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="approve"${busy ? ' disabled' : ''}>${request.type === 'account_delete' ? '通过并注销' : '通过'}</button></div>`
     : `<div class="cuoti-admin-request-actions"><button class="cuoti-btn cuoti-danger" type="button" data-admin-request-delete="${esc(request.id)}">删除记录</button></div>`
+  const selector = selectable
+    ? `<label class="cuoti-batch-check" title="选择这条记录"><input type="checkbox" data-admin-history-select="${esc(request.id)}"${(state.adminHistorySelected || []).includes(request.id) ? ' checked' : ''} aria-label="选择此申请记录"></label>`
+    : ''
   return `<div class="cuoti-admin-request" data-admin-request-row="${esc(request.id)}" data-status="${esc(request.status)}">
+    ${selector}
     <div class="cuoti-admin-request-info">
       <div class="cuoti-account-row-title"><strong>${esc(typeLabel)}申请</strong><span class="cuoti-request-type" data-type="${esc(request.type)}">${esc(typeLabel)}</span>${accountRequestStatusBadge(request)}</div>
       <small>${userLine}</small>
@@ -5710,9 +5718,20 @@ function adminAccountRequestHistoryHtml(overrideNote = '') {
   const empty = filtered
     ? '<div class="cuoti-admin-request-empty">没有符合筛选条件的已处理记录。</div>'
     : '<div class="cuoti-admin-request-empty">当前没有已处理的账号变更申请。</div>'
+  const selected = state.adminHistorySelected || []
+  const visibleIds = history.map(request => request.id)
+  const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.includes(id))
+  const selectedCount = selected.length
   return `<div class="cuoti-admin-request-zone cuoti-admin-request-history">
-    <div class="cuoti-admin-request-zone-head"><div><h3>已处理记录 <span>${state.adminRequestHistoryTotal || 0}</span></h3></div></div>
-    <div class="cuoti-admin-request-list">${overrideNote ? overrideNote : history.length ? history.map(adminAccountRequestCardHtml).join('') : empty}</div>
+    <div class="cuoti-admin-request-zone-head">
+      <div><h3>已处理记录 <span>${state.adminRequestHistoryTotal || 0}</span></h3></div>
+      <div class="cuoti-batch-toolbar">
+        <label class="cuoti-batch-all"><input type="checkbox" data-admin-history-select-all${allSelected ? ' checked' : ''}${visibleIds.length && !overrideNote ? '' : ' disabled'}><span>全选本页</span></label>
+        <button class="cuoti-btn cuoti-danger" type="button" data-admin-history-delete-selected${selectedCount && !overrideNote ? '' : ' disabled'}>批量删除${selectedCount ? `（${selectedCount}）` : ''}</button>
+        ${selectedCount ? '<button class="cuoti-btn" type="button" data-admin-history-clear-selection>取消选择</button>' : ''}
+      </div>
+    </div>
+    <div class="cuoti-admin-request-list">${overrideNote ? overrideNote : history.length ? history.map(request => adminAccountRequestCardHtml(request, true)).join('') : empty}</div>
     ${overrideNote ? '' : adminRequestPaginationHtml('history', state.adminRequestHistoryPage || 1, state.adminRequestHistoryPages || 1, state.adminRequestHistoryTotal || 0)}
   </div>`
 }
@@ -5806,7 +5825,11 @@ function superUserRegisteredRowsHtml() {
     const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
     const status = user.status || 'active'
     const actions = self ? '' : `<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`
+    const selector = self
+      ? '<span class="cuoti-batch-check cuoti-batch-check-disabled" title="当前登录账号不能选择注销"></span>'
+      : `<label class="cuoti-batch-check" title="选择此账号注销"><input type="checkbox" data-super-user-select="${esc(user.id)}"${(state.superUserSelected || []).includes(user.id) ? ' checked' : ''} aria-label="选择此账号"></label>`
     return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
+      ${selector}
       <div class="cuoti-super-user-info">
         <div class="cuoti-account-row-title">
           <strong>${esc(user.displayName)}</strong>
@@ -5837,6 +5860,17 @@ function superUserPaginationHtml() {
     </div>`
 }
 
+function superUserBatchToolbarHtml() {
+  const users = state.superUsers || []
+  const selectableIds = users.filter(user => user.id !== state.account?.id).map(user => user.id)
+  const selected = state.superUserSelected || []
+  const allSelected = selectableIds.length > 0 && selectableIds.every(id => selected.includes(id))
+  const selectedCount = selected.length
+  return `<label class="cuoti-batch-all"><input type="checkbox" data-super-user-select-all${allSelected ? ' checked' : ''}${selectableIds.length && !state.superUsersLoading ? '' : ' disabled'}><span>全选本页</span></label>
+    <button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete-selected${selectedCount && !state.superUsersLoading ? '' : ' disabled'}>批量注销${selectedCount ? `（${selectedCount}）` : ''}</button>
+    ${selectedCount ? '<button class="cuoti-btn" type="button" data-super-user-clear-selection>取消选择</button>' : ''}`
+}
+
 function refreshSuperUserDataViews() {
   const list = document.getElementById('super-user-list')
   if (list) list.innerHTML = superUserRegisteredRowsHtml()
@@ -5846,6 +5880,8 @@ function refreshSuperUserDataViews() {
   if (approval) approval.innerHTML = accountApprovalWorkspaceHtml(state.superPendingUsers || [], state.superRejectedUsers || [])
   const count = document.getElementById('registered-total-text')
   if (count) count.textContent = `共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。`
+  const toolbar = document.getElementById('super-user-batch-toolbar')
+  if (toolbar) toolbar.innerHTML = superUserBatchToolbarHtml()
 }
 
 function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
@@ -5926,6 +5962,7 @@ function adminAccountStatusPageHtml() {
       <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">信息区</span><h2>已注册账号</h2></div>
       <p class="cuoti-account-note" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
       ${registeredAccountsFilterHtml()}
+      <div id="super-user-batch-toolbar" class="cuoti-batch-toolbar cuoti-batch-toolbar-list">${superUserBatchToolbarHtml()}</div>
       <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
       <div id="super-user-pagination" class="cuoti-admin-pagination">${superUserPaginationHtml()}</div>
     </section>
@@ -6007,6 +6044,28 @@ async function deleteSuperUser(userId) {
   invalidateDataAuditCache()
 }
 
+async function deleteSuperUsersBatch(ids) {
+  const list = [...new Set(ids || [])]
+  if (!isSuperAdmin()) throw new Error('需要超级管理员权限')
+  if (!list.length) throw new Error('请选择要注销的账号')
+  if (list.includes(state.account?.id)) throw new Error('不能注销自己的账号')
+  const response = await fetch('/api/superadmin/users/delete-batch', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ids: list }),
+  })
+  if (response.status === 401) { location.href = '/login'; return }
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  state.superUserSelected = []
+  state.superEditUser = ''
+  state.superEditForm = null
+  state.superEditMessage = null
+  state.superUsers = null
+  await loadSuperUsers(true)
+  invalidateDataAuditCache()
+}
+
 async function processAdminAccountRequest(requestId, action) {
   if (!isSuperAdmin()) throw new Error('需要超级管理员权限')
   const request = (state.adminAccountRequests || []).find(item => item.id === requestId)
@@ -6054,6 +6113,23 @@ async function deleteAdminAccountRequest(requestId) {
     state.adminAccountRequestReviewing = ''
     if (state.view === 'adminAccounts') render()
   }
+}
+
+async function deleteAdminAccountRequestsBatch(ids) {
+  const list = [...new Set(ids || [])]
+  if (!isSuperAdmin()) throw new Error('需要超级管理员权限')
+  if (!list.length) throw new Error('请选择要删除的申请记录')
+  const response = await fetch('/api/superadmin/account-requests/delete-batch', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ids: list }),
+  })
+  if (response.status === 401) { location.href = '/login'; return }
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  state.adminHistorySelected = []
+  state.adminAccountRequests = null
+  await loadAdminAccountRequests(true)
 }
 
 function requestReviewAdminAccountRequest(requestId, action) {
@@ -10410,6 +10486,43 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-admin-history-select]')) {
+    const selected = new Set(state.adminHistorySelected || [])
+    if (event.target.checked) selected.add(event.target.dataset.adminHistorySelect)
+    else selected.delete(event.target.dataset.adminHistorySelect)
+    state.adminHistorySelected = [...selected]
+    render()
+    return
+  }
+  if (event.target.matches('[data-admin-history-select-all]')) {
+    const selected = new Set(state.adminHistorySelected || [])
+    for (const request of state.adminRequestHistoryItems || []) {
+      if (event.target.checked) selected.add(request.id)
+      else selected.delete(request.id)
+    }
+    state.adminHistorySelected = [...selected]
+    render()
+    return
+  }
+  if (event.target.matches('[data-super-user-select]')) {
+    const selected = new Set(state.superUserSelected || [])
+    if (event.target.checked) selected.add(event.target.dataset.superUserSelect)
+    else selected.delete(event.target.dataset.superUserSelect)
+    state.superUserSelected = [...selected]
+    render()
+    return
+  }
+  if (event.target.matches('[data-super-user-select-all]')) {
+    const selected = new Set(state.superUserSelected || [])
+    for (const user of state.superUsers || []) {
+      if (user.id === state.account?.id) continue
+      if (event.target.checked) selected.add(user.id)
+      else selected.delete(user.id)
+    }
+    state.superUserSelected = [...selected]
+    render()
+    return
+  }
   if (event.target.id === 'account-avatar-file') {
     const file = event.target.files && event.target.files[0]
     if (file) handleAccountAvatarFile(file)
@@ -10902,6 +11015,42 @@ content.addEventListener('click', event => {
   if (superApprovalReset) {
     state.superApprovalFilter = { accountId: '', status: 'all' }
     loadSuperUsers(true)
+    return
+  }
+  const adminHistoryDeleteSelected = event.target.closest('[data-admin-history-delete-selected]')
+  if (adminHistoryDeleteSelected) {
+    const ids = [...(state.adminHistorySelected || [])]
+    if (!ids.length) return
+    openConfirmDialog({
+      title: '批量删除申请记录',
+      message: `确定删除选中的 ${ids.length} 条已处理申请记录吗？只删除这些记录，不影响账号本身或其他记录。`,
+      confirmLabel: '批量删除',
+      onConfirm: async () => { await deleteAdminAccountRequestsBatch(ids) },
+    })
+    return
+  }
+  const adminHistoryClearSelection = event.target.closest('[data-admin-history-clear-selection]')
+  if (adminHistoryClearSelection) {
+    state.adminHistorySelected = []
+    render()
+    return
+  }
+  const superUserDeleteSelected = event.target.closest('[data-super-user-delete-selected]')
+  if (superUserDeleteSelected) {
+    const ids = [...(state.superUserSelected || [])]
+    if (!ids.length) return
+    openConfirmDialog({
+      title: '批量注销账号',
+      message: `确定注销选中的 ${ids.length} 个账号吗？注销前会把每个账号的工作区数据归档到“数据审计”，然后移除账号；操作不可恢复。`,
+      confirmLabel: '批量注销',
+      onConfirm: async () => { await deleteSuperUsersBatch(ids) },
+    })
+    return
+  }
+  const superUserClearSelection = event.target.closest('[data-super-user-clear-selection]')
+  if (superUserClearSelection) {
+    state.superUserSelected = []
+    render()
     return
   }
   const adminRequestPageButton = event.target.closest('[data-admin-request-page]')

@@ -809,6 +809,21 @@ export async function deleteAccountRequest(actorId, requestId) {
   return { deleted: true, id: request.id, status: request.status }
 }
 
+export async function deleteAccountRequestsBatch(actorId, idsInput = []) {
+  await requireSuperAdmin(actorId)
+  const ids = [...new Set((Array.isArray(idsInput) ? idsInput : []).map(String).filter(Boolean))]
+  if (!ids.length) throw httpError(400, '请选择要删除的申请记录')
+  const requests = accountRequestsCollection()
+  const docs = await requests.find({ id: { $in: ids } }).toArray()
+  if (docs.length !== ids.length) throw httpError(404, '部分申请记录不存在，请刷新后重试')
+  if (docs.some(doc => doc.status === 'pending')) {
+    throw httpError(409, '正在审核中的申请不能删除，请先处理或取消选择')
+  }
+  const result = await requests.deleteMany({ id: { $in: ids }, status: { $ne: 'pending' } })
+  await audit('account_request_deleted_batch', { actorId, requestIds: ids, count: result.deletedCount })
+  return { deleted: result.deletedCount, ids }
+}
+
 export async function reviewAccountRequest(actorId, requestId, action, note = '') {
   const { users, actor } = await requireSuperAdmin(actorId)
   if (!['approve', 'reject'].includes(action)) throw httpError(400, '无效的处理方式')
@@ -987,6 +1002,23 @@ export async function deleteUserBySuperAdmin(actorId, targetId) {
   hasUsersCache = (await users.countDocuments()) > 0
   adminExistsCache = Boolean(await users.findOne({ role: { $in: [...ADMIN_ROLES] }, status: 'active' }))
   return { deleted: true, id: target.id, accountId: target.accountId, archiveId: archive.archiveId, archivedCounts: archive.counts }
+}
+
+export async function deleteUsersBySuperAdmin(actorId, idsInput = []) {
+  const { users, actor } = await requireSuperAdmin(actorId)
+  const ids = [...new Set((Array.isArray(idsInput) ? idsInput : []).map(String).filter(Boolean))]
+  if (!ids.length) throw httpError(400, '请选择要注销的账号')
+  if (ids.includes(actor.id)) throw httpError(400, '不能注销自己的账号')
+  const targets = await users.find({ id: { $in: ids } }).toArray()
+  if (targets.length !== ids.length) throw httpError(404, '部分账号不存在，请刷新后重试')
+  if (targets.some(user => !['active', 'disabled'].includes(user.status || 'active'))) {
+    throw httpError(400, '待审批或已拒绝的注册申请请到账号审批中处理')
+  }
+  for (const target of targets) {
+    await deleteUserBySuperAdmin(actorId, target.id)
+  }
+  await audit('superadmin_users_deleted_batch', { actorId, userIds: ids, count: ids.length })
+  return { deleted: ids.length, ids }
 }
 
 async function consumeVerification({ purpose, userId, targetKey, code }) {
