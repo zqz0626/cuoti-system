@@ -491,7 +491,9 @@ export async function listUsers() {
 export async function listUsersAdmin(params = {}) {
   const users = usersCollection()
   const accountId = String(params.accountId || '').trim()
-  const approvalAccountId = String(params.approvalAccountId || '').trim()
+  const legacyApprovalAccountId = String(params.approvalAccountId || '').trim()
+  const pendingAccountId = String(params.pendingAccountId || legacyApprovalAccountId || '').trim()
+  const rejectedAccountId = String(params.rejectedAccountId || legacyApprovalAccountId || '').trim()
   const approvalStatus = ['pending', 'rejected'].includes(params.approvalStatus) ? params.approvalStatus : 'all'
   const status = ['active', 'disabled'].includes(params.status) ? params.status : 'all'
   const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
@@ -501,12 +503,12 @@ export async function listUsersAdmin(params = {}) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(Math.max(1, Number(params.page) || 1), totalPages)
   const registered = await users.find(registeredMatch).sort({ accountId: 1 }).skip((page - 1) * pageSize).limit(pageSize).toArray()
-  const approvalMatch = {}
-  if (approvalAccountId) approvalMatch.accountId = /^\d+$/.test(approvalAccountId) ? Number(approvalAccountId) : approvalAccountId
   const pendingAllowed = approvalStatus === 'all' || approvalStatus === 'pending'
   const rejectedAllowed = approvalStatus === 'all' || approvalStatus === 'rejected'
-  const pendingMatch = { ...approvalMatch, status: 'pending' }
-  const rejectedMatch = { ...approvalMatch, status: 'rejected' }
+  const pendingMatch = { status: 'pending' }
+  if (pendingAccountId) pendingMatch.accountId = /^\d+$/.test(pendingAccountId) ? Number(pendingAccountId) : pendingAccountId
+  const rejectedMatch = { status: 'rejected' }
+  if (rejectedAccountId) rejectedMatch.accountId = /^\d+$/.test(rejectedAccountId) ? Number(rejectedAccountId) : rejectedAccountId
   const [pendingTotal, rejectedTotal, registeredTotal, pending, rejected] = await Promise.all([
     pendingAllowed ? users.countDocuments(pendingMatch) : 0,
     rejectedAllowed ? users.countDocuments(rejectedMatch) : 0,
@@ -519,7 +521,7 @@ export async function listUsersAdmin(params = {}) {
     total, page, pageSize, totalPages, registeredTotal,
     pendingUsers: pending.map(publicUser), pendingTotal,
     rejectedUsers: rejected.map(publicUser), rejectedTotal,
-    accountId, approvalAccountId, approvalStatus, status,
+    accountId, pendingAccountId, rejectedAccountId, approvalStatus, status,
   }
 }
 export async function sendRegistrationEmailCode(emailInput, ip = '') {

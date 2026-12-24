@@ -5365,3 +5365,25 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 
 /* Registered account filter toolbar uses full width */
 .cuoti-admin-v2 .cuoti-registered-filters { max-width: none; }
+
+/* Superadmin overview and split admin sections */
+.cuoti-admin-overview { display: grid; gap: 18px; }
+.cuoti-admin-overview-intro { padding: 4px 2px 0; }
+.cuoti-admin-overview-intro h2 { margin: 5px 0 6px; color: var(--cuoti-text); font-size: 26px; line-height: 1.25; letter-spacing: -.03em; }
+.cuoti-admin-overview-intro p { margin: 0; color: var(--cuoti-muted); font-size: 12.5px; line-height: 1.65; }
+.cuoti-admin-overview-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.cuoti-admin-ov-stat { display: grid; gap: 6px; align-content: start; text-align: left; min-width: 0; padding: 18px 20px; border: 1px solid var(--cuoti-border); border-radius: 16px; background: var(--cuoti-surface); color: var(--cuoti-text); font: inherit; cursor: pointer; transition: border-color .14s ease, background .14s ease; }
+.cuoti-admin-ov-stat:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 34%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 3%, var(--cuoti-surface)); }
+.cuoti-admin-ov-stat > span { color: var(--cuoti-muted); font-size: 12px; line-height: 1.4; }
+.cuoti-admin-ov-stat strong { color: var(--cuoti-text); font-size: 30px; line-height: 1.1; letter-spacing: -.04em; }
+.cuoti-admin-ov-stat small { color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+.cuoti-admin-overview-links { padding: 16px 18px 18px; border: 1px solid var(--cuoti-border); border-radius: 16px; background: var(--cuoti-surface); }
+.cuoti-admin-overview-link-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cuoti-admin-overview-link-row .cuoti-btn { min-height: 34px; padding: 0 14px; border-radius: 9px; font-size: 12px; }
+@media (max-width: 1000px) {
+  .cuoti-admin-overview-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .cuoti-admin-overview-stats { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-admin-overview-intro h2 { font-size: 22px; }
+}

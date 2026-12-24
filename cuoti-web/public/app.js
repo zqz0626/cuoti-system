@@ -74,7 +74,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
-  navCollapsed: { intake: true, compose: true, report: true, export: true, accounts: true },
+  navCollapsed: { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true },
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -268,9 +268,14 @@ const state = {
   superRejectedTotal: 0,
   superUserSearchTimer: 0,
   superUserReloadPending: false,
-  superApprovalFilter: { accountId: '', status: 'all' },
-  superApprovalSearchTimer: 0,
+  superPendingFilter: { accountId: '' },
+  superRejectedFilter: { accountId: '' },
+  superPendingSearchTimer: 0,
+  superRejectedSearchTimer: 0,
   superUserSelected: [],
+  adminOverviewStats: null,
+  adminOverviewLoading: false,
+  adminOverviewError: '',
   superEditUser: '',
   superEditForm: null,
   superEditMessage: '',
@@ -288,6 +293,7 @@ const state = {
   dataAuditAccountDetail: null,
   dataAuditAccountLoading: false,
   dataAuditAccountError: '',
+  dataAuditTab: 'accounts',
   exportCatalog: null,
   exportCatalogLoading: false,
   exportCatalogError: '',
@@ -5158,6 +5164,8 @@ function resetIntake() {
 }
 
 function render() {
+  if (isSuperAdmin() && state.view === 'overview') state.view = 'adminOverview'
+  if (isSuperAdmin() && state.view === 'dataExport' && state.exportTab === 'reports') state.exportTab = 'students'
   if (state.renderedView === 'report' && state.view !== 'report') {
     captureReportGeneratorState()
   } else if (state.renderedView !== 'report' && state.view === 'report') {
@@ -5168,12 +5176,15 @@ function render() {
   content.dataset.view = state.view
   const activeNavView = state.view
   const activeIntakeKind = state.intakeKind === 'similar' ? 'similar' : 'wrong'
-  const activeExportTab = ['students', 'wrong', 'papers', 'reports', 'history'].includes(state.exportTab) ? state.exportTab : 'students'
+  const exportTabIds = isSuperAdmin() ? ['students', 'wrong', 'papers', 'history'] : ['students', 'wrong', 'papers', 'reports', 'history']
+  const activeExportTab = exportTabIds.includes(state.exportTab) ? state.exportTab : 'students'
+  const activeAuditTab = state.dataAuditTab || 'accounts'
   document.querySelectorAll('[data-view]').forEach(button => {
     const active = button.dataset.view === activeNavView
       && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
       && (!button.dataset.exportTab || button.dataset.exportTab === activeExportTab)
       && (!button.dataset.adminTab || button.dataset.adminTab === state.adminAccountsTab)
+      && (!button.dataset.auditTab || button.dataset.auditTab === activeAuditTab)
     button.dataset.active = active ? 'true' : 'false'
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
@@ -5187,7 +5198,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: isSuperAdmin() ? '超级管理员帮助' : '帮助', account: '账号与个人资料', adminAccounts: state.adminAccountsTab === 'status' ? '状态管理' : '信息变更', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
+    : ({ overview: isSuperAdmin() ? '管理概览' : '总览', adminOverview: '管理概览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: isSuperAdmin() ? '超级管理员帮助' : '帮助', account: '账号与个人资料', adminAccounts: ({ changes: '信息变更', approval: '账号审批', status: '账号状态' }[state.adminAccountsTab] || '信息变更'), dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: ({ accounts: '账号数据', archives: '注销归档', events: '操作记录' }[state.dataAuditTab] || '账号数据') }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5205,12 +5216,21 @@ function render() {
     content.innerHTML = accountPageHtml()
     return
   }
+  if (state.view === 'adminOverview') {
+    if (!isSuperAdmin()) {
+      content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
+      return
+    }
+    if (!state.adminOverviewStats && !state.adminOverviewLoading && !state.adminOverviewError) loadAdminOverview()
+    content.innerHTML = adminOverviewPageHtml()
+    return
+  }
   if (state.view === 'adminAccounts') {
     if (!isSuperAdmin()) {
       content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
       return
     }
-    if (state.adminAccountsTab === 'status') {
+    if (state.adminAccountsTab !== 'changes') {
       if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
     } else if (state.adminAccountRequests === null && !state.adminAccountRequestsLoading && !state.adminAccountRequestsError) {
       loadAdminAccountRequests()
@@ -5324,7 +5344,7 @@ async function loadDashboard() {
 }
 
 function collapseNavGroups() {
-  state.navCollapsed = { intake: true, compose: true, report: true, export: true, accounts: true }
+  state.navCollapsed = { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true }
 }
 
 function showHelp() {
@@ -5521,6 +5541,84 @@ async function loadAdminUsers(force = false) {
   }
 }
 
+async function loadAdminOverview(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.adminOverviewLoading) return
+  if (state.adminOverviewStats && !force) return
+  state.adminOverviewLoading = true
+  state.adminOverviewError = ''
+  if (state.view === 'adminOverview') render()
+  try {
+    const [requestResponse, userResponse, auditResponse] = await Promise.all([
+      fetch('/api/superadmin/account-requests?pendingPage=1&historyPage=1&pageSize=5', { cache: 'no-store' }),
+      fetch('/api/superadmin/users?adminView=1&page=1&pageSize=5', { cache: 'no-store' }),
+      fetch('/api/superadmin/data-audits', { cache: 'no-store' }),
+    ])
+    if ([requestResponse, userResponse, auditResponse].some(response => response.status === 401)) { location.href = '/login'; return }
+    const [requestBody, userBody, auditBody] = await Promise.all([
+      requestResponse.json().catch(() => ({})),
+      userResponse.json().catch(() => ({})),
+      auditResponse.json().catch(() => ({})),
+    ])
+    if (!requestResponse.ok || !requestBody.ok) throw new Error(requestBody.error || `HTTP ${requestResponse.status}`)
+    if (!userResponse.ok || !userBody.ok) throw new Error(userBody.error || `HTTP ${userResponse.status}`)
+    if (!auditResponse.ok || !auditBody.ok) throw new Error(auditBody.error || `HTTP ${auditResponse.status}`)
+    state.adminOverviewStats = {
+      pendingRequests: Number(requestBody.data?.pending?.total) || 0,
+      historyRequests: Number(requestBody.data?.history?.total) || 0,
+      pendingUsers: Number(userBody.data?.pendingTotal) || 0,
+      rejectedUsers: Number(userBody.data?.rejectedTotal) || 0,
+      registeredUsers: Number(userBody.data?.registeredTotal) || 0,
+      archives: Array.isArray(auditBody.data?.archives) ? auditBody.data.archives.length : 0,
+      events: Array.isArray(auditBody.data?.events) ? auditBody.data.events.length : 0,
+    }
+  } catch (error) {
+    state.adminOverviewError = error.message || String(error)
+  } finally {
+    state.adminOverviewLoading = false
+    if (state.view === 'adminOverview') render()
+  }
+}
+
+function adminOverviewStatHtml(goto, label, value, note, tab = '') {
+  return `<button class="cuoti-admin-ov-stat" type="button" data-admin-goto="${goto}"${tab ? ` data-admin-goto-tab="${tab}"` : ''}>
+    <span>${esc(label)}</span>
+    <strong>${esc(String(value ?? 0))}</strong>
+    <small>${esc(note)}</small>
+  </button>`
+}
+
+function adminOverviewPageHtml() {
+  if (!isSuperAdmin()) return '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
+  if (state.adminOverviewLoading && !state.adminOverviewStats) return '<div class="cuoti-loading">正在读取管理概览…</div>'
+  if (state.adminOverviewError) return `<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">${esc(state.adminOverviewError)}</div><button class="cuoti-btn" type="button" data-admin-overview-retry>重试</button></section></div>`
+  const stats = state.adminOverviewStats || {}
+  return `<div class="cuoti-admin-overview cuoti-admin-v2">
+    <div class="cuoti-admin-overview-intro">
+      <span class="cuoti-admin-panel-label">ADMIN OVERVIEW</span>
+      <h2>管理员工作台</h2>
+      <p>集中查看账号审批、信息变更、账号状态和数据审计情况，点击卡片进入对应工作区。</p>
+    </div>
+    <div class="cuoti-admin-overview-stats">
+      ${adminOverviewStatHtml('changes', '待处理信息变更', stats.pendingRequests || 0, `已处理记录 ${stats.historyRequests || 0} 条`)}
+      ${adminOverviewStatHtml('approval', '待审批注册', stats.pendingUsers || 0, `已拒绝 ${stats.rejectedUsers || 0} 条`)}
+      ${adminOverviewStatHtml('status', '正常 / 冻结账号', stats.registeredUsers || 0, '筛选、编辑或批量注销账号')}
+      ${adminOverviewStatHtml('dataAudit', '注销归档', stats.archives || 0, `操作记录 ${stats.events || 0} 条`, 'archives')}
+    </div>
+    <div class="cuoti-admin-overview-links">
+      <span class="cuoti-admin-panel-label">常用入口</span>
+      <div class="cuoti-admin-overview-link-row">
+        <button class="cuoti-btn" type="button" data-admin-goto="changes">信息变更</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="approval">账号审批</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="status">账号状态</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="dataExport">导入导出</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="dataAudit">注销归档</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="help">超管帮助</button>
+      </div>
+    </div>
+  </div>`
+}
+
 function scheduleSuperUserLoad() {
   clearTimeout(state.superUserSearchTimer)
   state.superUserSearchTimer = setTimeout(() => {
@@ -5537,10 +5635,18 @@ function scheduleAdminRequestLoad() {
   }, 160)
 }
 
-function scheduleSuperApprovalLoad() {
-  clearTimeout(state.superApprovalSearchTimer)
-  state.superApprovalSearchTimer = setTimeout(() => {
-    state.superApprovalSearchTimer = 0
+function scheduleSuperPendingLoad() {
+  clearTimeout(state.superPendingSearchTimer)
+  state.superPendingSearchTimer = setTimeout(() => {
+    state.superPendingSearchTimer = 0
+    loadSuperUsers(true, { soft: true })
+  }, 160)
+}
+
+function scheduleSuperRejectedLoad() {
+  clearTimeout(state.superRejectedSearchTimer)
+  state.superRejectedSearchTimer = setTimeout(() => {
+    state.superRejectedSearchTimer = 0
     loadSuperUsers(true, { soft: true })
   }, 160)
 }
@@ -5555,7 +5661,7 @@ async function loadSuperUsers(force = false, options = {}) {
   state.superUsersLoading = true
   state.superUsersError = ''
   state.superUserSelected = []
-  if (!options.soft && state.view === 'adminAccounts' && state.adminAccountsTab === 'status') render()
+  if (!options.soft && state.view === 'adminAccounts' && state.adminAccountsTab !== 'changes') render()
   try {
     const params = new URLSearchParams({
       adminView: '1',
@@ -5565,9 +5671,10 @@ async function loadSuperUsers(force = false, options = {}) {
     const filter = state.superUserFilter || {}
     if (filter.accountId) params.set('accountId', filter.accountId)
     if (filter.status && filter.status !== 'all') params.set('status', filter.status)
-    const approval = state.superApprovalFilter || {}
-    if (approval.accountId) params.set('approvalAccountId', approval.accountId)
-    if (approval.status && approval.status !== 'all') params.set('approvalStatus', approval.status)
+    const pending = state.superPendingFilter || {}
+    const rejected = state.superRejectedFilter || {}
+    if (pending.accountId) params.set('pendingAccountId', pending.accountId)
+    if (rejected.accountId) params.set('rejectedAccountId', rejected.accountId)
     const response = await fetch(`/api/superadmin/users?${params.toString()}`, { cache: 'no-store' })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json().catch(() => ({}))
@@ -5595,7 +5702,7 @@ async function loadSuperUsers(force = false, options = {}) {
       loadSuperUsers(true, options.soft ? { soft: true } : {})
     } else if (options.soft) {
       refreshSuperUserDataViews()
-    } else if (state.view === 'adminAccounts' && state.adminAccountsTab === 'status') {
+    } else if (state.view === 'adminAccounts' && state.adminAccountsTab !== 'changes') {
       render()
     }
   }
@@ -5897,19 +6004,21 @@ function refreshSuperUserDataViews() {
   const pagination = document.getElementById('super-user-pagination')
   if (pagination) pagination.innerHTML = superUserPaginationHtml()
   const approval = document.getElementById('approval-workspace-host')
-  if (approval) approval.innerHTML = accountApprovalWorkspaceHtml(state.superPendingUsers || [], state.superRejectedUsers || [])
+  if (approval) approval.innerHTML = accountApprovalWorkspaceHtml(state.superPendingUsers || [])
+  const rejected = document.getElementById('approval-rejected-host')
+  if (rejected) rejected.innerHTML = accountApprovalRejectedHtml(state.superRejectedUsers || [])
   const count = document.getElementById('registered-total-text')
   if (count) count.textContent = `共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。`
   const toolbar = document.getElementById('super-user-batch-toolbar')
   if (toolbar) toolbar.innerHTML = superUserBatchToolbarHtml()
 }
 
-function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
+function accountApprovalWorkspaceHtml(pendingUsers) {
   const busy = Boolean(state.adminReviewing)
-  const approvalFilter = state.superApprovalFilter || {}
-  const approvalFiltered = Boolean(approvalFilter.accountId || (approvalFilter.status && approvalFilter.status !== 'all'))
-  const pendingEmptyText = approvalFiltered ? '没有符合筛选条件的待审批注册申请。' : '当前没有待审批的注册申请。'
-  const pendingRows = pendingUsers.length ? pendingUsers.map(user => {
+  const filter = state.superPendingFilter || {}
+  const filtered = Boolean(filter.accountId)
+  const emptyText = filtered ? '没有符合筛选条件的待审批注册申请。' : '当前没有待审批的注册申请。'
+  const rows = pendingUsers.length ? pendingUsers.map(user => {
     const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
     const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
     const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
@@ -5922,19 +6031,23 @@ function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
       </div>
       <div class="cuoti-super-user-actions"><button class="cuoti-btn cuoti-primary" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="approve"${busy ? ' disabled' : ''}>通过</button><button class="cuoti-btn" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="reject"${busy ? ' disabled' : ''}>不通过</button></div>
     </div>`
-  }).join('') : `<div class="cuoti-admin-request-empty">${pendingEmptyText}</div>`
+  }).join('') : `<div class="cuoti-admin-request-empty">${emptyText}</div>`
   const pendingMore = state.superPendingTotal > pendingUsers.length
     ? `<div class="cuoti-admin-request-empty">还有 ${state.superPendingTotal - pendingUsers.length} 条待审批申请未显示，请先处理当前列表后刷新。</div>` : ''
-  const rejectedTotal = state.superRejectedTotal || rejectedUsers.length
-  const rejectedRows = rejectedUsers.length ? `<details class="cuoti-approval-rejected"><summary>已拒绝的注册申请（${rejectedTotal}）</summary><div class="cuoti-super-list">${rejectedUsers.map(user => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><div class="cuoti-account-row-title"><strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="rejected">${esc(accountStatusText('rejected'))}</span></div><small>${esc(user.email || '邮箱已释放')} · 申请于 ${esc(accountDateText(user.createdAt) || '未知')}</small></div></div>`).join('')}</div></details>` : ''
-  const rejectedMore = rejectedTotal > rejectedUsers.length
-    ? `<div class="cuoti-admin-request-empty">仅显示最近 ${rejectedUsers.length} 条已拒绝申请，共 ${rejectedTotal} 条。</div>` : ''
   return `<div class="cuoti-account-approval-workspace">
-    <div class="cuoti-super-list">${pendingRows}</div>
+    <div class="cuoti-super-list">${rows}</div>
     ${pendingMore}
-    ${rejectedRows}
-    ${rejectedMore}
   </div>`
+}
+
+function accountApprovalRejectedHtml(rejectedUsers) {
+  const filter = state.superRejectedFilter || {}
+  const filtered = Boolean(filter.accountId)
+  const emptyText = filtered ? '没有符合筛选条件的已拒绝申请。' : '当前没有已拒绝的注册申请。'
+  const rows = rejectedUsers.length ? `<div class="cuoti-super-list">${rejectedUsers.map(user => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><div class="cuoti-account-row-title"><strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="rejected">${esc(accountStatusText('rejected'))}</span></div><small>${esc(user.email || '邮箱已释放')} · 申请于 ${esc(accountDateText(user.createdAt) || '未知')}</small></div></div>`).join('')}</div>` : `<div class="cuoti-admin-request-empty">${emptyText}</div>`
+  const total = state.superRejectedTotal || rejectedUsers.length
+  const more = total > rejectedUsers.length ? `<div class="cuoti-admin-request-empty">仅显示最近 ${rejectedUsers.length} 条已拒绝申请，共 ${total} 条。</div>` : ''
+  return `<div class="cuoti-account-approval-rejected">${rows}${more}</div>`
 }
 
 function registeredAccountsFilterHtml() {
@@ -5952,43 +6065,63 @@ function registeredAccountsFilterHtml() {
 }
 
 function adminAccountsPageHtml() {
+  if (state.adminAccountsTab === 'approval') return adminAccountApprovalPageHtml()
   if (state.adminAccountsTab === 'status') return adminAccountStatusPageHtml()
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page">${adminAccountRequestsHtml()}</div>`
 }
 
-function adminAccountStatusPageHtml() {
+function adminAccountApprovalPageHtml() {
   const pendingUsers = state.superPendingUsers || []
   const rejectedUsers = state.superRejectedUsers || []
-  const editing = state.superEditUser ? (state.superUsers || []).find(user => user.id === state.superEditUser) : null
-  const filter = state.superUserFilter || {}
-  const approvalFilter = state.superApprovalFilter || {}
-  const approvalOptions = [['all', '全部审批状态'], ['pending', '待审批'], ['rejected', '已拒绝']]
-    .map(([value, label]) => `<option value="${value}"${approvalFilter.status === value ? ' selected' : ''}>${label}</option>`).join('')
+  const pendingFilter = state.superPendingFilter || {}
+  const rejectedFilter = state.superRejectedFilter || {}
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page cuoti-admin-redesign cuoti-admin-v2">
     <div class="cuoti-admin-view-stack">
-    <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel cuoti-admin-panel-action">
-      ${adminPanelHeadHtml('action', '操作区', '待审批账号', `${state.superPendingTotal || 0} 条待审批`)}
-      <p class="cuoti-account-note cuoti-admin-panel-desc">通过或不通过新注册账号的申请；通过后进入信息区，不通过后进入已拒绝记录。账号 ID 可直接输入，审批状态使用下拉筛选。</p>
-      <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
-        <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
-          <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-          <label class="cuoti-export-filter-field cuoti-filter-status"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
-          <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
+      <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel cuoti-admin-panel-action">
+        ${adminPanelHeadHtml('action', '操作区', '待审批账号', `${state.superPendingTotal || 0} 条待审批`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc">通过或不通过新注册账号的申请；通过后进入“账号状态”，不通过后进入下方已拒绝记录。账号 ID 可直接输入。</p>
+        <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
+          <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
+            <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+            <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
+          </div>
         </div>
-      </div>
-      <div id="approval-workspace-host">${accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers)}</div>
-    </section>
-    ${editing ? superEditFormHtml(editing) : ''}
-    <section class="cuoti-account-card cuoti-registered-card cuoti-admin-info-panel cuoti-admin-panel-info">
-      ${adminPanelHeadHtml('info', '信息区', '已注册账号', `${state.superUserTotal || 0} 条结果 · 共 ${state.superUserRegisteredTotal || 0} 个`)}
-      <p class="cuoti-account-note cuoti-admin-panel-desc" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
-      <div class="cuoti-admin-filter-shell">
-        ${registeredAccountsFilterHtml()}
-      </div>
-      <div id="super-user-batch-toolbar" class="cuoti-batch-toolbar cuoti-batch-toolbar-list">${superUserBatchToolbarHtml()}</div>
-      <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
-      <div id="super-user-pagination" class="cuoti-admin-pagination">${superUserPaginationHtml()}</div>
-    </section>
+        <div id="approval-workspace-host">${accountApprovalWorkspaceHtml(pendingUsers)}</div>
+      </section>
+      <section class="cuoti-account-card cuoti-admin-info-panel cuoti-admin-panel-info">
+        ${adminPanelHeadHtml('info', '信息区', '已拒绝申请', `${state.superRejectedTotal || 0} 条已拒绝`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc">已拒绝的注册申请会释放邮箱，可改用该邮箱重新注册。</p>
+        <div class="cuoti-admin-filter-shell">
+          <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
+            <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-super-rejected-account value="${esc(rejectedFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+            <button class="cuoti-btn" type="button" data-super-rejected-reset>重置筛选</button>
+          </div>
+        </div>
+        <div id="approval-rejected-host">${accountApprovalRejectedHtml(rejectedUsers)}</div>
+      </section>
+    </div>
+  </div>`
+}
+
+function adminAccountStatusPageHtml() {
+  const editing = state.superEditUser ? (state.superUsers || []).find(user => user.id === state.superEditUser) : null
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page cuoti-admin-redesign cuoti-admin-v2">
+    <div class="cuoti-admin-view-stack">
+      <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel cuoti-admin-panel-action">
+        ${adminPanelHeadHtml('action', '操作区', '筛选与批量操作', `${state.superUserTotal || 0} 条结果 · 共 ${state.superUserRegisteredTotal || 0} 个`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc">按账号 ID 和状态筛选已注册账号；勾选后可批量注销，当前登录账号不可选择。</p>
+        <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
+          ${registeredAccountsFilterHtml()}
+        </div>
+        <div id="super-user-batch-toolbar" class="cuoti-batch-toolbar cuoti-batch-toolbar-list">${superUserBatchToolbarHtml()}</div>
+      </section>
+      ${editing ? superEditFormHtml(editing) : ''}
+      <section class="cuoti-account-card cuoti-registered-card cuoti-admin-info-panel cuoti-admin-panel-info">
+        ${adminPanelHeadHtml('info', '信息区', '已注册账号', `${state.superUserTotal || 0} 条结果`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
+        <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
+        <div id="super-user-pagination" class="cuoti-admin-pagination">${superUserPaginationHtml()}</div>
+      </section>
     </div>
   </div>`
 }
@@ -6408,15 +6541,18 @@ function dataAuditPageHtml() {
     if (state.dataAuditDetail && state.dataAuditDetail._id === state.dataAuditView) return dataAuditDetailHtml(state.dataAuditDetail)
     return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-data-audit-head"><button class="cuoti-btn" type="button" data-data-audit-back>返回列表</button></div>${state.dataAuditDetailError ? `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditDetailError)}</div>` : '<div class="cuoti-account-note">正在读取归档内容…</div>'}</section></div>`
   }
+  const tab = ['accounts', 'archives', 'events'].includes(state.dataAuditTab) ? state.dataAuditTab : 'accounts'
   const accounts = state.dataAuditAccounts || []
   const archives = state.dataAudits || []
   const events = state.dataAuditLog || []
-  let accountsBody = ''
-  if (state.dataAuditsLoading && state.dataAuditAccounts === null) accountsBody = '<div class="cuoti-account-note">正在读取账号数据…</div>'
-  else if (state.dataAuditsError) accountsBody = `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditsError)}</div>`
-  else if (!accounts.length) accountsBody = '<div class="cuoti-account-note">还没有账号数据。</div>'
-  else {
-    accountsBody = accounts.map(account => `<div class="cuoti-super-user" data-data-audit-account-row="${esc(account.id)}">
+  const loading = state.dataAuditsLoading && state.dataAuditAccounts === null
+  const error = state.dataAuditsError
+  if (tab === 'accounts') {
+    let body = ''
+    if (loading) body = '<div class="cuoti-account-note">正在读取账号数据…</div>'
+    else if (error) body = `<div class="cuoti-account-note" data-error="true">${esc(error)}</div>`
+    else if (!accounts.length) body = '<div class="cuoti-account-note">还没有账号数据。</div>'
+    else body = accounts.map(account => `<div class="cuoti-super-user" data-data-audit-account-row="${esc(account.id)}">
       <div class="cuoti-super-user-info">
         <div class="cuoti-account-row-title"><strong>${esc(account.displayName || '未命名账号')}</strong><span class="cuoti-account-handle">ID ${esc(String(account.accountId ?? ''))}</span><span class="cuoti-account-role">${esc(accountStatusText(account.status || 'active'))}</span></div>
         <small>${esc(dataAuditAccountCountText(account.counts))}</small>
@@ -6424,13 +6560,20 @@ function dataAuditPageHtml() {
       </div>
       <div class="cuoti-super-user-actions"><button class="cuoti-btn" type="button" data-data-audit-account="${esc(account.id)}">查看</button></div>
     </div>`).join('')
+    return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2"><div class="cuoti-admin-view-stack">
+      <section class="cuoti-account-card cuoti-admin-panel-info">
+        ${adminPanelHeadHtml('info', '账号数据', '账号数据', `${accounts.length} 个账号`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc">查看每个账号当前可见的学生、题库、组卷、报告与文档；AI 设置不在这里显示。</p>
+        <div class="cuoti-super-list">${body}</div>
+      </section>
+    </div></div>`
   }
-  let body = ''
-  if (state.dataAuditsLoading && state.dataAudits === null) body = '<div class="cuoti-account-note">正在读取数据审计记录…</div>'
-  else if (state.dataAuditsError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditsError)}</div>`
-  else if (!archives.length) body = '<div class="cuoti-account-note">还没有已注销账号的数据归档。</div>'
-  else {
-    body = archives.map(archive => `<div class="cuoti-super-user" data-data-audit-row="${esc(archive._id)}">
+  if (tab === 'archives') {
+    let body = ''
+    if (loading) body = '<div class="cuoti-account-note">正在读取数据审计记录…</div>'
+    else if (error) body = `<div class="cuoti-account-note" data-error="true">${esc(error)}</div>`
+    else if (!archives.length) body = '<div class="cuoti-account-note">还没有已注销账号的数据归档。</div>'
+    else body = archives.map(archive => `<div class="cuoti-super-user" data-data-audit-row="${esc(archive._id)}">
       <div class="cuoti-super-user-info">
         <div class="cuoti-account-row-title"><strong>${esc(archive.targetDisplayName || '未命名账号')}</strong><span class="cuoti-account-handle">ID ${esc(String(archive.targetAccountId ?? ''))}</span></div>
         <small>归档于 ${esc(accountDateText(archive.createdAt) || '')} · ${esc(dataAuditCountText(archive.counts))}</small>
@@ -6438,22 +6581,23 @@ function dataAuditPageHtml() {
       </div>
       <div class="cuoti-super-user-actions"><button class="cuoti-btn" type="button" data-data-audit-view="${esc(archive._id)}">查看</button></div>
     </div>`).join('')
+    return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2"><div class="cuoti-admin-view-stack">
+      <section class="cuoti-account-card cuoti-admin-panel-info">
+        ${adminPanelHeadHtml('info', '注销归档', '账号注销归档', `${archives.length} 份归档`)}
+        <p class="cuoti-account-note cuoti-admin-panel-desc">注销账号时先保存学生、错题、组卷、文档和快照的快照，仅超级管理员可查看。</p>
+        <div class="cuoti-super-list">${body}</div>
+      </section>
+    </div></div>`
   }
-  return `<div class="cuoti-account-page cuoti-super-page">
-    <section class="cuoti-account-card">
-      <h2>账号数据</h2>
-      <p class="cuoti-account-note">查看每个账号当前可见的学生、题库、组卷、报告与文档；AI 设置不在这里显示。</p>
-      <div class="cuoti-super-list">${accountsBody}</div>
+  const eventsBody = events.length ? events.map(event => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(dataAuditEventText(event.event))}</strong><small>${esc([event.actorDisplayName ? `账号 ${event.actorDisplayName}` : '', accountDateText(event.at), event.details?.targetDisplayName ? `目标 ${event.details.targetDisplayName}` : ''].filter(Boolean).join(' · '))}</small></div></div>`).join('') : '<div class="cuoti-account-note">暂无数据操作记录。</div>'
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2"><div class="cuoti-admin-view-stack">
+    <section class="cuoti-account-card cuoti-admin-panel-info">
+      ${adminPanelHeadHtml('info', '操作记录', '最近数据操作', `${events.length} 条记录`)}
+      <p class="cuoti-account-note cuoti-admin-panel-desc">账号注销、导入导出、数据转移等管理员操作的审计记录。</p>
+      <div class="cuoti-super-list">${eventsBody}</div>
     </section>
-    <section class="cuoti-account-card">
-      <h2>账号注销归档</h2>
-      <p class="cuoti-account-note">注销账号时先保存学生、错题、组卷、文档和快照的快照，仅超级管理员可查看。</p>
-      <div class="cuoti-super-list">${body}</div>
-    </section>
-    ${events.length ? `<details class="cuoti-account-card cuoti-audit-events"><summary>最近数据操作（${events.length}）</summary><div class="cuoti-super-list">${events.map(event => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><strong>${esc(dataAuditEventText(event.event))}</strong><small>${esc([event.actorDisplayName ? `账号 ${event.actorDisplayName}` : '', accountDateText(event.at), event.details?.targetDisplayName ? `目标 ${event.details.targetDisplayName}` : ''].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</div></details>` : ''}
-  </div>`
-}
-const EXPORT_SELECTION_KEYS = {
+  </div></div>`
+}const EXPORT_SELECTION_KEYS = {
   students: 'exportStudents', cards: 'exportCards', papers: 'exportPapers', reports: 'exportReports',
 }
 
@@ -7159,15 +7303,17 @@ function historyTabHtml() {
   </section>`
 }
 function exportTabsHtml() {
-  const active = EXPORT_TABS.some(tab => tab.id === state.exportTab) ? state.exportTab : 'students'
-  return `<div class="cuoti-export-tabs" role="tablist" aria-label="导入导出分类">${EXPORT_TABS.map(tab => `<button class="cuoti-export-tab" type="button" role="tab" data-export-tab="${tab.id}" aria-selected="${active === tab.id}" data-active="${active === tab.id}">${tab.label}</button>`).join('')}</div>`
+  const tabs = EXPORT_TABS.filter(tab => !(isSuperAdmin() && tab.id === 'reports'))
+  const active = tabs.some(tab => tab.id === state.exportTab) ? state.exportTab : 'students'
+  return `<div class="cuoti-export-tabs" role="tablist" aria-label="导入导出分类">${tabs.map(tab => `<button class="cuoti-export-tab" type="button" role="tab" data-export-tab="${tab.id}" aria-selected="${active === tab.id}" data-active="${active === tab.id}">${tab.label}</button>`).join('')}</div>`
 }
 
 function dataExportPageHtml() {
   if (state.exportCatalogLoading && state.exportCatalog === null) return '<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note">正在读取可导出的数据…</div></section></div>'
   if (state.exportCatalogError) return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">${esc(state.exportCatalogError)}</div><button class="cuoti-btn" type="button" data-export-retry>重试</button></section></div>`
   const catalog = state.exportCatalog || { students: [], cards: [], papers: [], reports: [], profiles: [], importedFiles: [] }
-  const active = ['students', 'wrong', 'papers', 'reports', 'history'].includes(state.exportTab) ? state.exportTab : 'students'
+  const availableTabs = isSuperAdmin() ? ['students', 'wrong', 'papers', 'history'] : ['students', 'wrong', 'papers', 'reports', 'history']
+  const active = availableTabs.includes(state.exportTab) ? state.exportTab : 'students'
   const message = state.exportMessage ? `<div class="cuoti-account-message" data-error="${state.exportMessage.error ? 'true' : 'false'}">${esc(state.exportMessage.text)}</div>` : ''
   const tabBody = active === 'students' ? studentExportTabHtml()
     : active === 'wrong' ? wrongExportTabHtml()
@@ -8066,6 +8212,8 @@ function isSuperAdmin() {
 
 function updateAdminAccountsNav() {
   helpButton.textContent = isSuperAdmin() ? '超管帮助' : '帮助'
+  const overviewNav = document.getElementById('admin-overview-nav')
+  if (overviewNav) overviewNav.hidden = !isSuperAdmin()
   const personalNav = document.getElementById('personal-nav')
   if (personalNav) personalNav.hidden = !state.account
   const nav = document.getElementById('admin-accounts-nav')
@@ -8076,6 +8224,8 @@ function updateAdminAccountsNav() {
   if (auditNav) auditNav.hidden = !isSuperAdmin()
   const teacherOnly = document.querySelectorAll('.cuoti-side-nav [data-view="students"], .cuoti-side-nav [data-view="recent"], .cuoti-side-nav [data-view="settings"], .cuoti-side-nav [data-nav-group="intake"], .cuoti-side-nav [data-nav-group="compose"]')
   for (const item of teacherOnly) item.hidden = isSuperAdmin()
+  const reportExport = document.querySelector('.cuoti-side-nav [data-view="dataExport"][data-export-tab="reports"]')
+  if (reportExport) reportExport.hidden = isSuperAdmin()
 }
 
 function accountProfileSummary(user) {
@@ -10173,13 +10323,26 @@ sidebar.addEventListener('click', event => {
     state.exportMessage = null
   }
   if (button.dataset.view === 'adminAccounts' && button.dataset.adminTab) {
-    const nextTab = button.dataset.adminTab === 'status' ? 'status' : 'changes'
+    const nextTab = ['changes', 'approval', 'status'].includes(button.dataset.adminTab) ? button.dataset.adminTab : 'changes'
     if (state.adminAccountsTab !== nextTab) {
       state.superEditUser = ''
       state.superEditForm = null
       state.superEditMessage = null
     }
     state.adminAccountsTab = nextTab
+  }
+  if (button.dataset.view === 'dataAudit' && button.dataset.auditTab) {
+    const nextTab = ['accounts', 'archives', 'events'].includes(button.dataset.auditTab) ? button.dataset.auditTab : 'accounts'
+    if (state.dataAuditTab !== nextTab) {
+      state.dataAuditView = ''
+      state.dataAuditDetail = null
+      state.dataAuditAccountView = ''
+      state.dataAuditAccountDetail = null
+    }
+    state.dataAuditTab = nextTab
+  }
+  if (isSuperAdmin() && (button.dataset.view === 'adminOverview' || button.dataset.view === 'overview')) {
+    state.adminOverviewStats = null
   }
   state.view = button.dataset.view
   if (state.view === 'account') {
@@ -10216,10 +10379,13 @@ refreshButton.addEventListener('click', async () => {
     } else if (state.view === 'adminAccounts') {
       await loadAccount()
       if (isSuperAdmin()) {
-        if (state.adminAccountsTab === 'status') await loadSuperUsers(true)
+        if (state.adminAccountsTab !== 'changes') await loadSuperUsers(true)
         else await loadAdminAccountRequests(true)
       }
-      failed = Boolean(state.accountError) || (state.adminAccountsTab === 'status' ? Boolean(state.superUsersError) : Boolean(state.adminAccountRequestsError))
+      failed = Boolean(state.accountError) || (state.adminAccountsTab !== 'changes' ? Boolean(state.superUsersError) : Boolean(state.adminAccountRequestsError))
+    } else if (state.view === 'adminOverview') {
+      await loadAdminOverview(true)
+      failed = Boolean(state.adminOverviewError)
     } else if (state.view === 'dataExport') {
       await loadExportCatalog(true)
       failed = Boolean(state.exportCatalogError)
@@ -10310,8 +10476,13 @@ content.addEventListener('input', event => {
     return
   }
   if (event.target.matches('[data-super-approval-account]')) {
-    state.superApprovalFilter.accountId = event.target.value
-    scheduleSuperApprovalLoad()
+    state.superPendingFilter.accountId = event.target.value
+    scheduleSuperPendingLoad()
+    return
+  }
+  if (event.target.matches('[data-super-rejected-account]')) {
+    state.superRejectedFilter.accountId = event.target.value
+    scheduleSuperRejectedLoad()
     return
   }
   if (event.target.matches('[data-export-student-query]')) {
@@ -10615,11 +10786,6 @@ content.addEventListener('change', event => {
     loadSuperUsers(true, { soft: true })
     return
   }
-  if (event.target.matches('[data-super-approval-status]')) {
-    state.superApprovalFilter.status = event.target.value
-    loadSuperUsers(true, { soft: true })
-    return
-  }
   if (event.target.matches('[data-export-student-filter]')) {
     state.exportStudentFilter[event.target.dataset.exportStudentFilter] = event.target.value
     refreshStudentExportResults()
@@ -10879,6 +11045,37 @@ content.addEventListener('change', event => {
 })
 
 content.addEventListener('click', event => {
+  const adminOverviewRetry = event.target.closest('[data-admin-overview-retry]')
+  if (adminOverviewRetry) { loadAdminOverview(true); return }
+  const adminGoto = event.target.closest('[data-admin-goto]')
+  if (adminGoto) {
+    const target = adminGoto.dataset.adminGoto
+    if (target === 'help') { showHelp(); return }
+    collapseNavGroups()
+    if (['changes', 'approval', 'status'].includes(target)) {
+      state.view = 'adminAccounts'
+      state.adminAccountsTab = target
+      state.superEditUser = ''
+      state.superEditForm = null
+      state.superEditMessage = null
+      state.navCollapsed.accounts = false
+    } else if (target === 'dataExport') {
+      state.view = 'dataExport'
+      state.exportTab = 'students'
+      state.exportMessage = null
+      state.navCollapsed.export = false
+    } else if (target === 'dataAudit') {
+      state.view = 'dataAudit'
+      state.dataAuditTab = adminGoto.dataset.adminGotoTab || 'accounts'
+      state.dataAuditView = ''
+      state.dataAuditDetail = null
+      state.dataAuditAccountView = ''
+      state.dataAuditAccountDetail = null
+      state.navCollapsed.dataAudit = false
+    }
+    render()
+    return
+  }
   const accountAvatarPreview = event.target.closest('[data-account-avatar-preview]')
   if (accountAvatarPreview) { openAccountAvatarPreview(); return }
   const accountSecurityEmail = event.target.closest('[data-account-security-email]')
@@ -11039,7 +11236,13 @@ content.addEventListener('click', event => {
   }
   const superApprovalReset = event.target.closest('[data-super-approval-reset]')
   if (superApprovalReset) {
-    state.superApprovalFilter = { accountId: '', status: 'all' }
+    state.superPendingFilter = { accountId: '' }
+    loadSuperUsers(true)
+    return
+  }
+  const superRejectedReset = event.target.closest('[data-super-rejected-reset]')
+  if (superRejectedReset) {
+    state.superRejectedFilter = { accountId: '' }
     loadSuperUsers(true)
     return
   }

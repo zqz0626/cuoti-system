@@ -619,6 +619,8 @@ const server = http.createServer(async (req, res) => {
       if (url.searchParams.get('adminView') === '1') {
         const data = await listUsersAdmin({
           accountId: url.searchParams.get('accountId') || '',
+          pendingAccountId: url.searchParams.get('pendingAccountId') || '',
+          rejectedAccountId: url.searchParams.get('rejectedAccountId') || '',
           approvalAccountId: url.searchParams.get('approvalAccountId') || '',
           approvalStatus: url.searchParams.get('approvalStatus') || 'all',
           status: url.searchParams.get('status') || 'all',
