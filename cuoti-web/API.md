@@ -178,6 +178,14 @@ GET /api/superadmin/users
 
 返回全部注册账号，字段与 `/api/account` 相同，并包含 `accountId`、`email`、`role`、`status`、`createdAt`、`lastLoginAt` 等。
 
+管理页大量账号使用分页查询接口：
+
+```http
+GET /api/superadmin/users?adminView=1&query=张&status=active&page=2&pageSize=20
+```
+
+`query` 匹配显示名、账号 ID、邮箱或联系方式；`status` 可为 `active`（正常）、`disabled`（冻结）或省略；`pageSize` 取值 5–50，默认 10。返回 `users`（当前页）、`total`、`page`、`pageSize`、`totalPages`、`registeredTotal`，以及账号审批工作区所需的 `pendingUsers` / `pendingTotal`、`rejectedUsers` / `rejectedTotal`。不传 `adminView=1` 时仍返回全部账号，兼容原有调用。
+
 ```http
 PATCH /api/superadmin/users
 content-type: application/json
@@ -197,7 +205,13 @@ DELETE /api/superadmin/users?id=账号内部id
 GET /api/superadmin/account-requests
 ```
 
-返回全部邮箱修改和注销账号申请，按待处理优先、最近更新倒序排列；每条申请附带当前账号 `user`（`id/accountId/displayName/email/status`，账号已注销时为 `null`）。
+分页返回邮箱修改和注销账号申请，待处理申请与已处理记录分别统计；支持 `accountId`（精确账号 ID）、`status`（`pending` / `approved` / `rejected` / `withdrawn`）和 `dateFrom` / `dateTo`（提交日期，格式 `YYYY-MM-DD`）筛选，以及 `pendingPage`、`historyPage`、`pageSize`（5–50，默认 10）分页。
+
+```http
+GET /api/superadmin/account-requests?status=pending&accountId=2&dateFrom=2026-12-01&dateTo=2026-12-31&pageSize=10
+```
+
+返回 `pending` 和 `history` 两个分页块，每块含 `items`、`total`、`page`、`pageSize`、`totalPages`；`requests` 为当前页两块合并后的数组，兼容原有调用。每条申请附带当前账号 `user`（`id/accountId/displayName/email/status`，账号已注销时为 `null`）。
 
 ```http
 POST /api/superadmin/account-requests/review

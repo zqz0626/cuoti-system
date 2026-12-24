@@ -488,6 +488,39 @@ export async function listUsers() {
   return (await usersCollection().find({}).sort({ status: 1, createdAt: 1 }).toArray()).map(publicUser)
 }
 
+export async function listUsersAdmin(params = {}) {
+  const users = usersCollection()
+  const query = String(params.query || '').trim()
+  const status = ['active', 'disabled'].includes(params.status) ? params.status : 'all'
+  const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
+  const registeredMatch = { status: status === 'all' ? { $in: ['active', 'disabled'] } : status }
+  if (query) {
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rx = new RegExp(escaped, 'i')
+    const or = [{ displayName: rx }, { username: rx }, { email: rx }, { emailKey: rx }, { 'profile.contact': rx }]
+    if (/^\d+$/.test(query)) or.push({ accountId: Number(query) })
+    registeredMatch.$or = or
+  }
+  const total = await users.countDocuments(registeredMatch)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(Math.max(1, Number(params.page) || 1), totalPages)
+  const registered = await users.find(registeredMatch).sort({ accountId: 1 }).skip((page - 1) * pageSize).limit(pageSize).toArray()
+  const [pendingTotal, rejectedTotal, registeredTotal, pending, rejected] = await Promise.all([
+    users.countDocuments({ status: 'pending' }),
+    users.countDocuments({ status: 'rejected' }),
+    users.countDocuments({ status: { $in: ['active', 'disabled'] } }),
+    users.find({ status: 'pending' }).sort({ createdAt: 1, accountId: 1 }).limit(100).toArray(),
+    users.find({ status: 'rejected' }).sort({ createdAt: -1 }).limit(50).toArray(),
+  ])
+  return {
+    users: registered.map(publicUser),
+    total, page, pageSize, totalPages, registeredTotal,
+    pendingUsers: pending.map(publicUser), pendingTotal,
+    rejectedUsers: rejected.map(publicUser), rejectedTotal,
+    query, status,
+  }
+}
+
 export async function sendRegistrationEmailCode(emailInput, ip = '') {
   if (registrationMode() === 'disabled') throw httpError(403, '当前未开放注册，请联系管理员')
   const email = normalizeEmail(emailInput)
@@ -633,6 +666,65 @@ export async function listAllAccountRequests() {
       } : null,
     }
   })
+}
+
+export async function listAccountRequestsPage(params = {}) {
+  const requests = accountRequestsCollection()
+  const users = usersCollection()
+  const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
+  const status = ['pending', 'approved', 'rejected', 'withdrawn'].includes(params.status) ? params.status : 'all'
+  const accountId = String(params.accountId || '').trim()
+  const base = {}
+  if (accountId) base.accountId = /^\d+$/.test(accountId) ? Number(accountId) : accountId
+  if (params.dateFrom || params.dateTo) {
+    const range = {}
+    if (params.dateFrom) range.$gte = new Date(`${params.dateFrom}T00:00:00`)
+    if (params.dateTo) range.$lte = new Date(`${params.dateTo}T23:59:59.999`)
+    if (Number.isFinite(range.$gte?.getTime?.()) || Number.isFinite(range.$lte?.getTime?.())) base.createdAt = range
+  }
+  const makeMatch = scope => {
+    const match = { ...base }
+    if (scope === 'pending') {
+      if (status !== 'all' && status !== 'pending') return null
+      match.status = 'pending'
+    } else {
+      if (status === 'pending') return null
+      match.status = status === 'all' ? { $ne: 'pending' } : status
+    }
+    return match
+  }
+  const loadScope = async (scope, page) => {
+    const match = makeMatch(scope)
+    if (!match) return { docs: [], total: 0, page: 1, pageSize, totalPages: 1 }
+    const total = await requests.countDocuments(match)
+    const totalPages = Math.max(1, Math.ceil(total / pageSize))
+    const currentPage = Math.min(Math.max(1, Number(page) || 1), totalPages)
+    const docs = await requests.find(match).sort({ updatedAt: -1, createdAt: -1 }).skip((currentPage - 1) * pageSize).limit(pageSize).toArray()
+    return { docs, total, page: currentPage, totalPages, pageSize }
+  }
+  const [pendingData, historyData] = await Promise.all([
+    loadScope('pending', params.pendingPage),
+    loadScope('history', params.historyPage),
+  ])
+  const docs = [...pendingData.docs, ...historyData.docs]
+  const userIds = [...new Set(docs.map(doc => String(doc.userId)))]
+  const userDocs = userIds.length ? await users.find({ id: { $in: userIds } }).toArray() : []
+  const userMap = new Map(userDocs.map(user => [user.id, user]))
+  const decorate = list => list.map(doc => {
+    const user = userMap.get(String(doc.userId))
+    return {
+      ...publicAccountRequest(doc),
+      user: user ? {
+        id: user.id, accountId: user.accountId ?? null, displayName: user.displayName || user.username || '',
+        email: user.email || '', status: user.status || '',
+      } : null,
+    }
+  })
+  return {
+    pending: { items: decorate(pendingData.docs), total: pendingData.total, page: pendingData.page, pageSize, totalPages: pendingData.totalPages },
+    history: { items: decorate(historyData.docs), total: historyData.total, page: historyData.page, pageSize, totalPages: historyData.totalPages },
+    pageSize,
+  }
 }
 
 export async function createAccountRequest(userId, input = {}) {

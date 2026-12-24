@@ -15,7 +15,7 @@ import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummari
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, recordExportHistory, listExportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, createAccountRequest, updateAccountRequest, withdrawAccountRequest, deleteAccountRequest, listAllAccountRequests, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, listUsersAdmin, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, listAccountRequestsPage, createAccountRequest, updateAccountRequest, withdrawAccountRequest, deleteAccountRequest, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 
@@ -616,7 +616,17 @@ const server = http.createServer(async (req, res) => {
         json(res, 403, { ok: false, error: '需要超级管理员权限' })
         return
       }
-      json(res, 200, { ok: true, data: { users: await listUsers() } })
+      if (url.searchParams.get('adminView') === '1') {
+        const data = await listUsersAdmin({
+          query: url.searchParams.get('query') || '',
+          status: url.searchParams.get('status') || 'all',
+          page: url.searchParams.get('page'),
+          pageSize: url.searchParams.get('pageSize'),
+        })
+        json(res, 200, { ok: true, data })
+      } else {
+        json(res, 200, { ok: true, data: { users: await listUsers() } })
+      }
       return
     }
     if (req.method === 'PATCH' && url.pathname === '/api/superadmin/users') {
@@ -644,7 +654,24 @@ const server = http.createServer(async (req, res) => {
         json(res, 403, { ok: false, error: '需要超级管理员权限' })
         return
       }
-      json(res, 200, { ok: true, data: { requests: await listAllAccountRequests() } })
+      const paged = await listAccountRequestsPage({
+        accountId: url.searchParams.get('accountId') || '',
+        status: url.searchParams.get('status') || 'all',
+        dateFrom: url.searchParams.get('dateFrom') || '',
+        dateTo: url.searchParams.get('dateTo') || '',
+        pendingPage: url.searchParams.get('pendingPage'),
+        historyPage: url.searchParams.get('historyPage'),
+        pageSize: url.searchParams.get('pageSize'),
+      })
+      json(res, 200, {
+        ok: true,
+        data: {
+          requests: [...paged.pending.items, ...paged.history.items],
+          pending: paged.pending,
+          history: paged.history,
+          pageSize: paged.pageSize,
+        },
+      })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/superadmin/account-requests/review') {
