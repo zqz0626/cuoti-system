@@ -625,6 +625,12 @@ const server = http.createServer(async (req, res) => {
           approvalAccountId: url.searchParams.get('approvalAccountId') || '',
           approvalStatus: url.searchParams.get('approvalStatus') || 'all',
           status: url.searchParams.get('status') || 'all',
+          registeredFrom: url.searchParams.get('registeredFrom') || '',
+          registeredTo: url.searchParams.get('registeredTo') || '',
+          pendingFrom: url.searchParams.get('pendingFrom') || '',
+          pendingTo: url.searchParams.get('pendingTo') || '',
+          rejectedFrom: url.searchParams.get('rejectedFrom') || '',
+          rejectedTo: url.searchParams.get('rejectedTo') || '',
           page: url.searchParams.get('page'),
           pageSize: url.searchParams.get('pageSize'),
         })

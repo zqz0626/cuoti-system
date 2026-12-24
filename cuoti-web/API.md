@@ -184,7 +184,7 @@ GET /api/superadmin/users
 GET /api/superadmin/users?adminView=1&accountId=2&status=active&page=2&pageSize=20
 ```
 
-`accountId` 按账号 ID 精确筛选已注册账号；`pendingAccountId` 和 `rejectedAccountId` 分别按账号 ID 筛选待审批申请和已拒绝申请；为了兼容旧调用，仍接受 `approvalAccountId` 和 `approvalStatus`（`pending` / `rejected`）；`status` 可为 `active`（正常）、`disabled`（冻结）或省略；`pageSize` 取值 5–50，默认 10。返回 `users`（当前页）、`total`、`page`、`pageSize`、`totalPages`、`registeredTotal`，以及账号审批工作区所需的 `pendingUsers` / `pendingTotal`、`rejectedUsers` / `rejectedTotal`。不传 `adminView=1` 时仍返回全部账号，兼容原有调用。
+`accountId` 按账号 ID 精确筛选已注册账号；`pendingAccountId` 和 `rejectedAccountId` 分别按账号 ID 筛选待审批申请和已拒绝申请；`registeredFrom` / `registeredTo` 按账号注册日期（`YYYY-MM-DD`，含首尾）筛选已注册账号，`pendingFrom` / `pendingTo` 筛选待审批账号的注册日期，`rejectedFrom` / `rejectedTo` 筛选已拒绝账号的注册日期；为了兼容旧调用，仍接受 `approvalAccountId`、`approvalStatus`（`pending` / `rejected`）和 `status`（`active` / `disabled`）。当前账号管理前端只发送账号 ID 和注册时间条件。`pageSize` 取值 5–50，默认 10。返回 `users`（当前页）、`total`、`page`、`pageSize`、`totalPages`、`registeredTotal`，以及账号审批工作区所需的 `pendingUsers` / `pendingTotal`、`rejectedUsers` / `rejectedTotal`。不传 `adminView=1` 时仍返回全部账号，兼容原有调用。
 
 ```http
 PATCH /api/superadmin/users

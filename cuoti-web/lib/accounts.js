@@ -498,8 +498,20 @@ export async function listUsersAdmin(params = {}) {
   const approvalStatus = ['pending', 'rejected'].includes(params.approvalStatus) ? params.approvalStatus : 'all'
   const status = ['active', 'disabled'].includes(params.status) ? params.status : 'all'
   const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
+  const createdAtRange = (fromValue, toValue) => {
+    const from = String(fromValue || '').trim()
+    const to = String(toValue || '').trim()
+    if (!from && !to) return null
+    const range = {}
+    if (from) range.$gte = new Date(`${from}T00:00:00.000+08:00`)
+    if (to) range.$lte = new Date(`${to}T23:59:59.999+08:00`)
+    if (!Number.isFinite(range.$gte?.getTime?.()) && !Number.isFinite(range.$lte?.getTime?.())) return null
+    return range
+  }
   const registeredMatch = { status: status === 'all' ? { $in: ['active', 'disabled'] } : status }
   if (accountId) registeredMatch.accountId = /^\d+$/.test(accountId) ? Number(accountId) : accountId
+  const registeredRange = createdAtRange(params.registeredFrom ?? params.createdFrom, params.registeredTo ?? params.createdTo)
+  if (registeredRange) registeredMatch.createdAt = registeredRange
   const total = await users.countDocuments(registeredMatch)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(Math.max(1, Number(params.page) || 1), totalPages)
@@ -508,8 +520,12 @@ export async function listUsersAdmin(params = {}) {
   const rejectedAllowed = approvalStatus === 'all' || approvalStatus === 'rejected'
   const pendingMatch = { status: 'pending' }
   if (pendingAccountId) pendingMatch.accountId = /^\d+$/.test(pendingAccountId) ? Number(pendingAccountId) : pendingAccountId
+  const pendingRange = createdAtRange(params.pendingFrom, params.pendingTo)
+  if (pendingRange) pendingMatch.createdAt = pendingRange
   const rejectedMatch = { status: 'rejected' }
   if (rejectedAccountId) rejectedMatch.accountId = /^\d+$/.test(rejectedAccountId) ? Number(rejectedAccountId) : rejectedAccountId
+  const rejectedRange = createdAtRange(params.rejectedFrom, params.rejectedTo)
+  if (rejectedRange) rejectedMatch.createdAt = rejectedRange
   const [pendingTotal, rejectedTotal, registeredTotal, pending, rejected] = await Promise.all([
     pendingAllowed ? users.countDocuments(pendingMatch) : 0,
     rejectedAllowed ? users.countDocuments(rejectedMatch) : 0,

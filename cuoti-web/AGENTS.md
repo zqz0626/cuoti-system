@@ -358,6 +358,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 28. 数据审计（超级管理员）：`state.dataAuditTab` 仍为 `accounts/archives/events`；新前端使用 `state.auditList/auditListFilter`、`auditGlobalLogs/auditGlobalFilter`、`auditArchiveFilter`、`auditSection/auditSectionData/auditSectionFilters/auditSectionLoading`、`auditItem/auditItemLoading`。账号详情按 `overview/students/cards/papers/documents/importedFiles/snapshots/communityPosts/communityComments/ai/logs` 分区，筛选/搜索/分页由服务端 `lib/data-audit.js` 的 `queryAccountAuditSection()` 处理；点击行 `data-audit-item-open` 通过 `GET /api/superadmin/audit/account-item` 查看完整原始字段（去掉 ownerId）。归档详情对应 `queryArchiveAuditSection()` / `getArchiveAuditItem()`，归档区没有导入 PDF、社区和 AI。AI 分类只显示配置元信息和提示词/标准/大纲，`getAccountAiAuditSummary()` 不返回 apiKey；页面文案和测试不得要求明文密钥。账号操作日志合并 `account_audit` 与 `data_audit_log`；密码登录成功新增 `login_success` 记录，社区发布/评论/审核/设置写入数据审计日志。旧的 `GET /api/superadmin/data-audits`（含旧 `preview`）与 `legacyDataAuditPageHtml` 保留用于兼容，不要删除。
 
+29. 账号管理（信息变更 / 账号审批 / 账号状态）每个页面内部都有「操作区 / 信息区」内嵌导航（`data-admin-account-pane`，`state.adminAccountsPane = operations|information`）；点击只在当前页面切换，不再把两个区域上下同时渲染，切换时重置批量模式、选择和编辑状态。筛选条件按页面分别只有：信息变更=账号 ID + 提交时间（待处理/已处理各有独立 filter）；账号审批=账号 ID + 注册时间（待审批/已拒绝各有独立 filter）；账号状态=账号 ID + 注册时间。后端 `listUsersAdmin` 支持 `registeredFrom/registeredTo`、`pendingFrom/pendingTo`、`rejectedFrom/rejectedTo`；旧的类型/状态/角色下拉筛选不再出现在账号管理 UI，但后端兼容参数保留。批量操作是模式：`state.adminHistoryBatchMode` / `state.superUserBatchMode` 默认 false，普通列表不显示勾选框，也不显示全选/批量按钮组；点击「批量删除」或「批量注销」后才进入模式、显示勾选框与「全选本页」「退出批量」，并隐藏单条删除/编辑；`data-super-user-batch-enter` 会从操作区切到信息区并开启模式。确认删除/注销成功或退出模式后清除选择并退出模式。列表刷新仍通过 `refreshAdminRequestLists()` / `refreshSuperUserDataViews()` 局部更新当前 host。
+
 ## 8. 修改后的验证清单
 
 没有自动化测试框架；以下是项目实际使用的验证方式。
