@@ -74,7 +74,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
-  navCollapsed: { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true, community: true },
+  navCollapsed: { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true },
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -310,31 +310,6 @@ const state = {
   auditItem: null,
   auditItemLoading: false,
   auditItemError: '',
-  communityFeed: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1 },
-  communityFeedFilter: { kind: 'all', sort: 'latest', pageSize: 6 },
-  communityMine: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1 },
-  communityMineFilter: { kind: 'all', status: 'all', pageSize: 6 },
-  communityAdmin: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1, counts: null },
-  communityAdminFilter: { status: 'pending', kind: 'all', authorAccountId: '', pageSize: 10 },
-  communitySettings: null,
-  communitySettingsLoading: false,
-  communitySettingsError: '',
-  communityGuidelinesDraft: '',
-  communityReviewRequiredDraft: true,
-  communitySettingsSaving: false,
-  communitySettingsMessage: null,
-  communityComposerOpen: false,
-  communityComposer: { kind: 'help', title: '', content: '', media: [] },
-  communityComposerBusy: false,
-  communityComposerError: '',
-  communityComments: {},
-  communityCommentsOpen: {},
-  communityCommentDrafts: {},
-  communityCommentBusy: '',
-  communityCommentError: {},
-  communityNotice: null,
-  communityFocusId: '',
-  communityDeepLinkHandled: false,
   exportCatalog: null,
   exportCatalogLoading: false,
   exportCatalogError: '',
@@ -2705,575 +2680,6 @@ function helpHtml() {
       </div>
     </div>
   </div>`
-}
-
-function communityKindText(kind) { return kind === 'share' ? '分享' : '求助' }
-function communityStatusText(status) {
-  if (status === 'pending') return '审核中'
-  if (status === 'removed') return '已撤下'
-  if (status === 'rejected') return '未通过'
-  return '已发布'
-}
-function communityStatusBadgeHtml(status) {
-  return `<span class="cuoti-community-status" data-status="${esc(status)}">${esc(communityStatusText(status))}</span>`
-}
-function communityTimeText(value) { return accountDateText(value) || '刚刚' }
-function communityMentionHtml(text) {
-  return esc(text || '')
-    .replace(/\n/g, '<br>')
-    .replace(/@([^\s@<，,。.！!？?：:；;、()（）\[\]【】]{1,40})/g, '<span class="cuoti-community-mention">@$1</span>')
-}
-function communityAvatarHtml(author) {
-  return `<span class="cuoti-community-avatar" aria-hidden="true">${esc(String(author?.displayName || '?').slice(0, 1))}</span>`
-}
-function communityNoticeHtml() {
-  if (!state.communityNotice) return ''
-  return `<div class="cuoti-community-notice"><span>${esc(state.communityNotice)}</span><button type="button" data-community-notice-close aria-label="关闭提示">×</button></div>`
-}
-function communityRulesHtml() {
-  const guidelines = state.communitySettings?.guidelines || '社区公约正在读取中…'
-  return `<details class="cuoti-community-rules">
-    <summary><span>社区公约</span><small>发帖前请阅读，管理员可定制并维护社区秩序</small></summary>
-    <div class="cuoti-community-rules-body">${esc(guidelines)}</div>
-  </details>`
-}
-function communityMediaItemsHtml(media = []) {
-  if (!Array.isArray(media) || !media.length) return ''
-  return `<div class="cuoti-community-media">${media.map(item => item.type === 'video'
-    ? `<video class="cuoti-community-video" src="${esc(item.url || item.dataUrl || '')}" controls preload="metadata" playsinline></video>`
-    : `<img class="cuoti-community-image" src="${esc(item.url || item.dataUrl || '')}" alt="${esc(item.name || '帖子图片')}" loading="lazy">`).join('')}</div>`
-}
-function communityComposerHtml() {
-  if (!state.communityComposerOpen) return ''
-  const draft = state.communityComposer || { kind: 'help', title: '', content: '', media: [] }
-  const review = state.communitySettings?.reviewRequired !== false
-  return `<section class="cuoti-community-composer">
-    <div class="cuoti-community-composer-head"><h3>发布新帖子</h3><button type="button" class="cuoti-btn" data-community-compose-close>收起</button></div>
-    <div class="cuoti-community-compose-row">
-      <label class="cuoti-community-field cuoti-community-field-kind"><span>帖子分类</span><select data-community-compose-kind><option value="help"${draft.kind !== 'share' ? ' selected' : ''}>求助</option><option value="share"${draft.kind === 'share' ? ' selected' : ''}>分享</option></select></label>
-      <label class="cuoti-community-field cuoti-community-field-title"><span>标题</span><input type="text" data-community-compose-title value="${esc(draft.title || '')}" maxlength="100" placeholder="一句话说清你想求助或分享什么"></label>
-    </div>
-    <label class="cuoti-community-field"><span>内容</span><textarea data-community-compose-content rows="5" maxlength="5000" placeholder="详细说说背景、已经尝试过什么，或者你的经验与收获。用 @昵称 或 @账号ID 可以提及同学和老师。">${esc(draft.content || '')}</textarea></label>
-    <div class="cuoti-community-upload-row">
-      <label class="cuoti-community-upload-button"><input type="file" data-community-compose-media accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/ogg" multiple hidden>＋ 添加图片 / 视频</label>
-      <small>最多 8 个；图片不超过 8MB，视频不超过 20MB，支持 PNG / JPEG / WebP / GIF / MP4 / WebM / OGG</small>
-    </div>
-    ${(draft.media || []).length ? `<div class="cuoti-community-compose-media">${draft.media.map((item, index) => `<div class="cuoti-community-compose-media-item">
-      ${item.type === 'video' ? `<video src="${esc(item.dataUrl || '')}" controls preload="metadata" playsinline></video>` : `<img src="${esc(item.dataUrl || '')}" alt="${esc(item.name || '待上传图片')}">`}
-      <div class="cuoti-community-compose-media-meta"><span>${esc(item.name || item.type)}</span><button type="button" data-community-compose-media-remove="${index}">移除</button></div>
-    </div>`).join('')}</div>` : ''}
-    <div class="cuoti-community-composer-foot">
-      <small>${review ? '提交后需要管理员审核，通过后会在社区广场显示。' : '发布后会立即在社区广场显示。'}</small>
-      <div><span>${state.communityComposerError ? `<span class="cuoti-community-error">${esc(state.communityComposerError)}</span>` : ''}</span><button type="button" class="cuoti-btn cuoti-primary" data-community-compose-submit${state.communityComposerBusy ? ' disabled' : ''}>${state.communityComposerBusy ? '发布中…' : '发布帖子'}</button></div>
-    </div>
-  </section>`
-}
-function communityFilterBarHtml() {
-  const filter = state.communityFeedFilter || {}
-  const sizes = [5, 10, 20].map(size => `<option value="${size}"${Number(filter.pageSize) === size ? ' selected' : ''}>${size} 条</option>`).join('')
-  return `<div class="cuoti-community-filters">
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>帖子分类</span><select data-community-feed-kind><option value="all"${filter.kind === 'all' ? ' selected' : ''}>全部</option><option value="help"${filter.kind === 'help' ? ' selected' : ''}>求助</option><option value="share"${filter.kind === 'share' ? ' selected' : ''}>分享</option></select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>排序</span><select data-community-feed-sort><option value="latest"${filter.sort !== 'hot' ? ' selected' : ''}>最新发布</option><option value="hot"${filter.sort === 'hot' ? ' selected' : ''}>最多点赞</option></select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-page"><span>每页显示</span><select data-community-feed-page-size>${sizes}</select></label>
-    <button class="cuoti-btn" type="button" data-community-feed-refresh>刷新</button>
-  </div>`
-}
-function communityPaginationHtml(target, attr) {
-  if (!target || (target.totalPages || 1) <= 1) return target?.total ? `<span class="cuoti-community-total">共 ${target.total} 条</span>` : ''
-  const pages = target.totalPages || 1
-  const page = target.page || 1
-  return `<div class="cuoti-community-pagination"><span>第 ${page} / ${pages} 页 · 共 ${target.total} 条</span><div>
-    <button class="cuoti-btn" type="button" data-community-page="${attr}" data-community-page-value="first"${page <= 1 ? ' disabled' : ''}>首页</button>
-    <button class="cuoti-btn" type="button" data-community-page="${attr}" data-community-page-value="prev"${page <= 1 ? ' disabled' : ''}>上一页</button>
-    <button class="cuoti-btn" type="button" data-community-page="${attr}" data-community-page-value="next"${page >= pages ? ' disabled' : ''}>下一页</button>
-    <button class="cuoti-btn" type="button" data-community-page="${attr}" data-community-page-value="last"${page >= pages ? ' disabled' : ''}>末页</button>
-  </div></div>`
-}
-async function loadCommunitySettings(force = false) {
-  if (state.communitySettingsLoading) return
-  if (state.communitySettings && !force) return
-  state.communitySettingsLoading = true
-  state.communitySettingsError = ''
-  try {
-    const response = await fetch('/api/community/settings', { cache: 'no-store' })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.communitySettings = body.data || {}
-    state.communityGuidelinesDraft = state.communitySettings.guidelines || ''
-    state.communityReviewRequiredDraft = state.communitySettings.reviewRequired !== false
-  } catch (error) {
-    state.communitySettingsError = error.message || String(error)
-  } finally {
-    state.communitySettingsLoading = false
-    if (['community', 'communityMine', 'communityAdmin'].includes(state.view)) render()
-  }
-}
-async function loadCommunityPosts(view = state.view, force = false) {
-  if (!state.account) return
-  const target = view === 'community' ? state.communityFeed : view === 'communityMine' ? state.communityMine : view === 'communityAdmin' ? state.communityAdmin : null
-  if (!target) return
-  if (target.loading) return
-  if (target.items && !force) return
-  target.loading = true
-  target.error = ''
-  if (state.view === view) render()
-  try {
-    const filter = view === 'community' ? state.communityFeedFilter : view === 'communityMine' ? state.communityMineFilter : state.communityAdminFilter
-    const params = new URLSearchParams({
-      view: view === 'community' ? 'feed' : view === 'communityMine' ? 'mine' : 'admin',
-      kind: filter.kind || 'all',
-      page: String(target.page || 1),
-      pageSize: String(filter.pageSize || 6),
-    })
-    if (view === 'community' && filter.sort === 'hot') params.set('sort', 'hot')
-    if (view === 'community' && state.communityFocusId) params.set('postId', state.communityFocusId)
-    if (view !== 'community' && filter.status && filter.status !== 'all') params.set('status', filter.status)
-    if (view === 'communityAdmin' && filter.authorAccountId) params.set('authorAccountId', filter.authorAccountId)
-    const response = await fetch(`/api/community/posts?${params.toString()}`, { cache: 'no-store' })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const data = body.data || {}
-    target.items = data.items || []
-    target.page = data.page || 1
-    target.total = data.total || 0
-    target.totalPages = data.totalPages || 1
-    if (view === 'communityAdmin') target.counts = data.counts || null
-  } catch (error) {
-    target.error = error.message || String(error)
-    if (target.items === null) target.items = []
-  } finally {
-    target.loading = false
-    if (state.view === view) render()
-  }
-}
-async function loadCommunityComments(postId, force = false) {
-  const current = state.communityComments[postId]
-  if (current?.loading) return
-  if (current?.items && !force) return
-  state.communityComments[postId] = { ...(current || {}), loading: true, error: '' }
-  if (state.view === 'community' || state.view === 'communityMine') render()
-  try {
-    const response = await fetch(`/api/community/comments?postId=${encodeURIComponent(postId)}&pageSize=50`, { cache: 'no-store' })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.communityComments[postId] = { items: body.data?.items || [], loading: false, error: '' }
-  } catch (error) {
-    state.communityComments[postId] = { ...(state.communityComments[postId] || {}), items: [], loading: false, error: error.message || String(error) }
-  } finally {
-    if (state.view === 'community' || state.view === 'communityMine') render()
-  }
-}
-function updateCommunityPostEverywhere(postId, updater) {
-  for (const target of [state.communityFeed, state.communityMine, state.communityAdmin]) {
-    for (const post of target.items || []) {
-      if (post.id === postId) updater(post)
-    }
-  }
-}
-function communityCommentItemHtml(postId, comment) {
-  const own = comment.author?.id === state.account?.id
-  const canDelete = isSuperAdmin() || own
-  return `<div class="cuoti-community-comment" data-community-comment-row="${esc(comment.id)}">
-    ${communityAvatarHtml(comment.author)}
-    <div class="cuoti-community-comment-body">
-      <div class="cuoti-community-comment-meta"><strong>${esc(comment.author?.displayName || '未知用户')}</strong><small>ID ${esc(String(comment.author?.accountId ?? ''))} · ${esc(communityTimeText(comment.createdAt))}</small></div>
-      <div class="cuoti-community-comment-text">${communityMentionHtml(comment.content)}</div>
-      <div class="cuoti-community-comment-actions"><button type="button" class="cuoti-community-text-btn${comment.liked ? ' is-liked' : ''}" data-community-comment-like="${esc(comment.id)}" data-community-comment-post="${esc(postId)}">${comment.liked ? '已赞' : '赞'} ${Number(comment.likesCount) || 0}</button>${canDelete ? `<button type="button" class="cuoti-community-text-btn cuoti-community-danger-text" data-community-comment-delete="${esc(comment.id)}" data-community-comment-post="${esc(postId)}">删除</button>` : ''}</div>
-    </div>
-  </div>`
-}
-function communityCommentsSectionHtml(post) {
-  const data = state.communityComments[post.id] || { items: null, loading: false, error: '' }
-  const draft = state.communityCommentDrafts[post.id] || ''
-  const busy = state.communityCommentBusy === post.id
-  const error = state.communityCommentError[post.id] || ''
-  let body = ''
-  if (data.loading && data.items === null) body = '<div class="cuoti-community-comment-empty">正在读取评论…</div>'
-  else if (data.error) body = `<div class="cuoti-community-comment-empty cuoti-community-error">${esc(data.error)}</div>`
-  else if (!data.items?.length) body = '<div class="cuoti-community-comment-empty">还没有评论，来说两句吧。</div>'
-  else body = data.items.map(comment => communityCommentItemHtml(post.id, comment)).join('')
-  return `<section class="cuoti-community-comments" data-community-comments="${esc(post.id)}">
-    <div class="cuoti-community-comment-list">${body}</div>
-    <div class="cuoti-community-comment-compose">
-      <textarea data-community-comment-input="${esc(post.id)}" rows="2" maxlength="1500" placeholder="写评论…… 用 @昵称 或 @账号ID 可以提及他人">${esc(draft)}</textarea>
-      <div class="cuoti-community-comment-compose-foot"><small>友善交流，评论会自动展示。</small><div>${error ? `<span class="cuoti-community-error">${esc(error)}</span>` : ''}<button type="button" class="cuoti-btn cuoti-primary" data-community-comment-submit="${esc(post.id)}"${busy ? ' disabled' : ''}>${busy ? '发送中…' : '发送评论'}</button></div></div>
-    </div>
-  </section>`
-}
-function communityPostCardHtml(post, context = 'community') {
-  const adminView = context === 'admin'
-  const active = post.status === 'published'
-  const mediaHtml = communityMediaItemsHtml(post.media || [])
-  const commentsOpen = Boolean(state.communityCommentsOpen[post.id])
-  const commentsSection = !adminView && active && commentsOpen ? communityCommentsSectionHtml(post) : ''
-  const moderationActions = adminView ? `<div class="cuoti-community-moderation-actions">
-    ${post.status === 'pending' ? `<button class="cuoti-btn cuoti-primary" type="button" data-community-review="${esc(post.id)}" data-community-review-action="approve">通过</button><button class="cuoti-btn" type="button" data-community-review="${esc(post.id)}" data-community-review-action="reject">拒绝</button>` : ''}
-    ${post.status === 'published' ? `<button class="cuoti-btn cuoti-danger" type="button" data-community-remove="${esc(post.id)}">撤下稿件</button>` : ''}
-    ${post.status === 'removed' || post.status === 'rejected' ? `<button class="cuoti-btn" type="button" data-community-restore="${esc(post.id)}">恢复发布</button>` : ''}
-  </div>` : ''
-  const interactions = !adminView && active ? `<div class="cuoti-community-actions">
-    <button type="button" class="cuoti-community-action${post.liked ? ' is-liked' : ''}" data-community-like="${esc(post.id)}" aria-pressed="${post.liked ? 'true' : 'false'}">${post.liked ? '已赞' : '赞'} ${Number(post.likesCount) || 0}</button>
-    <button type="button" class="cuoti-community-action" data-community-comments-toggle="${esc(post.id)}">评论 ${Number(post.commentCount) || 0}</button>
-    <button type="button" class="cuoti-community-action" data-community-share="${esc(post.id)}">分享</button>
-  </div>` : ''
-  const statusLine = post.status !== 'published' ? `<div class="cuoti-community-review-note">${post.status === 'removed' && post.removedReason ? `撤下原因：${esc(post.removedReason)}` : post.status === 'rejected' && post.reviewNote ? `审核说明：${esc(post.reviewNote)}` : post.status === 'pending' ? '帖子正在等待管理员审核。' : '该帖子当前不在社区广场展示。'}</div>` : ''
-  return `<article class="cuoti-community-post" data-community-post="${esc(post.id)}" data-status="${esc(post.status)}">
-    <div class="cuoti-community-post-head">
-      <div class="cuoti-community-author">${communityAvatarHtml(post.author)}<div><div class="cuoti-community-author-line"><strong>${esc(post.author?.displayName || '未知用户')}</strong><small>ID ${esc(String(post.author?.accountId ?? ''))}</small></div><small>${esc(communityTimeText(post.createdAt))}</small></div></div>
-      <div class="cuoti-community-post-tags"><span class="cuoti-community-kind" data-kind="${esc(post.kind)}">${esc(communityKindText(post.kind))}</span>${communityStatusBadgeHtml(post.status)}</div>
-    </div>
-    <h3 class="cuoti-community-post-title">${esc(post.title)}</h3>
-    ${post.content ? `<div class="cuoti-community-post-content">${communityMentionHtml(post.content)}</div>` : ''}
-    ${mediaHtml}
-    ${statusLine}
-    ${moderationActions}
-    ${interactions}
-    ${commentsSection}
-  </article>`
-}function communityPageHtml() {
-  const feed = state.communityFeed
-  const focus = state.communityFocusId
-  const filter = state.communityFeedFilter || {}
-  let body = ''
-  if (feed.loading && feed.items === null) body = '<div class="cuoti-loading">正在读取社区帖子…</div>'
-  else if (feed.error) body = `<div class="cuoti-community-error-box"><div class="cuoti-community-error">${esc(feed.error)}</div><button class="cuoti-btn" type="button" data-community-feed-refresh>重试</button></div>`
-  else if (!feed.items?.length) body = `<div class="cuoti-community-empty"><strong>${focus ? '找不到这条分享的帖子' : '社区里还没有帖子'}</strong><p>${focus ? '它可能已被撤下，或者暂时不在社区广场。' : '来发布第一条求助或分享，让同学和老师一起帮忙。'}</p>${focus ? '<button class="cuoti-btn" type="button" data-community-focus-clear>返回社区广场</button>' : '<button class="cuoti-btn cuoti-primary" type="button" data-community-compose-toggle>发布第一条帖子</button>'}</div>`
-  else body = `<div class="cuoti-community-feed">${feed.items.map(post => communityPostCardHtml(post, 'community')).join('')}</div>${communityPaginationHtml(feed, 'feed')}`
-  return `<div class="cuoti-community-page">
-    ${communityNoticeHtml()}
-    <div class="cuoti-community-top">
-      <div><p>遇到问题可以求助，有好的方法或经验可以分享；发帖和评论时用 @昵称 或 @账号 ID 可以提及他人。</p></div>
-      <div class="cuoti-community-top-actions"><button class="cuoti-btn cuoti-primary" type="button" data-community-compose-toggle>${state.communityComposerOpen ? '收起发布区' : '发布帖子'}</button></div>
-    </div>
-    ${communityRulesHtml()}
-    ${focus ? `<div class="cuoti-community-focus"><span>正在查看分享的帖子</span><button class="cuoti-btn" type="button" data-community-focus-clear>返回社区广场</button></div>` : ''}
-    ${communityComposerHtml()}
-    ${communityFilterBarHtml()}
-    ${body}
-  </div>`
-}
-function communityMineFilterBarHtml() {
-  const filter = state.communityMineFilter || {}
-  const sizes = [5, 10, 20].map(size => `<option value="${size}"${Number(filter.pageSize) === size ? ' selected' : ''}>${size} 条</option>`).join('')
-  const statusOptions = [['all', '全部状态'], ['pending', '审核中'], ['published', '已发布'], ['removed', '已撤下'], ['rejected', '未通过']].map(([value, label]) => `<option value="${value}"${filter.status === value ? ' selected' : ''}>${label}</option>`).join('')
-  return `<div class="cuoti-community-filters">
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>帖子分类</span><select data-community-mine-kind><option value="all"${filter.kind === 'all' ? ' selected' : ''}>全部</option><option value="help"${filter.kind === 'help' ? ' selected' : ''}>求助</option><option value="share"${filter.kind === 'share' ? ' selected' : ''}>分享</option></select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>帖子状态</span><select data-community-mine-status>${statusOptions}</select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-page"><span>每页显示</span><select data-community-mine-page-size>${sizes}</select></label>
-    <button class="cuoti-btn" type="button" data-community-mine-refresh>刷新</button>
-  </div>`
-}
-function communityMinePageHtml() {
-  const mine = state.communityMine
-  let body = ''
-  if (mine.loading && mine.items === null) body = '<div class="cuoti-loading">正在读取我的帖子…</div>'
-  else if (mine.error) body = `<div class="cuoti-community-error-box"><div class="cuoti-community-error">${esc(mine.error)}</div><button class="cuoti-btn" type="button" data-community-mine-refresh>重试</button></div>`
-  else if (!mine.items?.length) body = '<div class="cuoti-community-empty"><strong>还没有符合条件的帖子</strong><p>可以到社区广场发布一条求助或分享。</p><button class="cuoti-btn cuoti-primary" type="button" data-community-compose-toggle>发布帖子</button></div>'
-  else body = `<div class="cuoti-community-feed">${mine.items.map(post => communityPostCardHtml(post, 'mine')).join('')}</div>${communityPaginationHtml(mine, 'mine')}`
-  return `<div class="cuoti-community-page">
-    ${communityNoticeHtml()}
-    <div class="cuoti-community-top">
-      <div><p>这里可以看到自己发布的求助和分享，以及每条帖子的审核、展示和撤下状态。</p></div>
-      <div class="cuoti-community-top-actions"><button class="cuoti-btn cuoti-primary" type="button" data-community-compose-toggle>${state.communityComposerOpen ? '收起发布区' : '发布帖子'}</button></div>
-    </div>
-    ${communityRulesHtml()}
-    ${communityComposerHtml()}
-    ${communityMineFilterBarHtml()}
-    ${body}
-  </div>`
-}
-function communityAdminFilterBarHtml() {
-  const filter = state.communityAdminFilter || {}
-  const sizes = [10, 20, 50].map(size => `<option value="${size}"${Number(filter.pageSize) === size ? ' selected' : ''}>${size} 条</option>`).join('')
-  const statusOptions = [['pending', '待审核'], ['published', '已发布'], ['removed', '已撤下'], ['rejected', '未通过'], ['all', '全部状态']].map(([value, label]) => `<option value="${value}"${filter.status === value ? ' selected' : ''}>${label}</option>`).join('')
-  return `<div class="cuoti-community-filters">
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>审核状态</span><select data-community-admin-status>${statusOptions}</select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-status"><span>帖子分类</span><select data-community-admin-kind><option value="all"${filter.kind === 'all' ? ' selected' : ''}>全部</option><option value="help"${filter.kind === 'help' ? ' selected' : ''}>求助</option><option value="share"${filter.kind === 'share' ? ' selected' : ''}>分享</option></select></label>
-    <label class="cuoti-export-filter-field cuoti-filter-id"><span>作者账号 ID</span><input type="search" data-community-admin-author value="${esc(filter.authorAccountId || '')}" placeholder="输入账号 ID"></label>
-    <label class="cuoti-export-filter-field cuoti-filter-page"><span>每页显示</span><select data-community-admin-page-size>${sizes}</select></label>
-    <button class="cuoti-btn" type="button" data-community-admin-reset>重置筛选</button>
-  </div>`
-}
-function communityAdminPageHtml() {
-  if (!isSuperAdmin()) return '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
-  const admin = state.communityAdmin
-  const filter = state.communityAdminFilter || {}
-  const settingsMessage = state.communitySettingsMessage ? `<span class="cuoti-community-settings-message" data-error="${state.communitySettingsMessage.error ? 'true' : 'false'}">${esc(state.communitySettingsMessage.text)}</span>` : ''
-  let body = ''
-  if (admin.loading && admin.items === null) body = '<div class="cuoti-loading">正在读取社区帖子…</div>'
-  else if (admin.error) body = `<div class="cuoti-community-error-box"><div class="cuoti-community-error">${esc(admin.error)}</div><button class="cuoti-btn" type="button" data-community-admin-refresh>重试</button></div>`
-  else if (!admin.items?.length) body = '<div class="cuoti-community-empty"><strong>当前筛选下没有帖子</strong><p>可以调整审核状态或分类后再查看。</p></div>'
-  else body = `<div class="cuoti-community-feed cuoti-community-admin-feed">${admin.items.map(post => communityPostCardHtml(post, 'admin')).join('')}</div>${communityPaginationHtml(admin, 'admin')}`
-  const counts = admin.counts || {}
-  return `<div class="cuoti-community-page cuoti-community-admin-page">
-    ${communityNoticeHtml()}
-    <div class="cuoti-community-top">
-      <div><p>审查帖子、撤下或恢复所有人的稿件，定制社区公约，并决定发帖是否需要管理员审核。</p></div>
-      <div class="cuoti-community-top-actions"><button class="cuoti-btn" type="button" data-community-admin-refresh>刷新</button></div>
-    </div>
-    <section class="cuoti-community-guidelines-card">
-      <div class="cuoti-community-guidelines-head"><div><h3>社区公约</h3><small>会在社区广场和发帖区展示，所有用户都能看到最新内容。</small></div></div>
-      <textarea data-community-guidelines-draft rows="7" maxlength="6000" placeholder="写下社区公约……">${esc(state.communityGuidelinesDraft || '')}</textarea>
-      <div class="cuoti-community-settings-row">
-        <label class="cuoti-community-check"><input type="checkbox" data-community-review-required${state.communityReviewRequiredDraft !== false ? ' checked' : ''}><span>发帖需要管理员审核（关闭后发帖立即展示）</span></label>
-        <div><span>${settingsMessage}</span><button class="cuoti-btn cuoti-primary" type="button" data-community-settings-save${state.communitySettingsSaving ? ' disabled' : ''}>${state.communitySettingsSaving ? '保存中…' : '保存设置'}</button></div>
-      </div>
-    </section>
-    <section class="cuoti-community-admin-posts">
-      <div class="cuoti-community-section-head"><div><h3>帖子审核与稿件管理</h3><small>待审核 ${esc(String(counts.pending || 0))} · 已发布 ${esc(String(counts.published || 0))} · 已撤下 ${esc(String(counts.removed || 0))} · 未通过 ${esc(String(counts.rejected || 0))} · 全部 ${esc(String(counts.all || 0))}</small></div></div>
-      ${communityAdminFilterBarHtml()}
-      ${body}
-    </section>
-  </div>`
-}function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('读取文件失败'))
-    reader.readAsDataURL(file)
-  })
-}
-async function handleCommunityMediaFiles(files) {
-  const list = [...files]
-  state.communityComposerError = ''
-  if (!list.length) return
-  const media = state.communityComposer.media || []
-  for (const file of list) {
-    if (media.length >= 8) { state.communityComposerError = '最多上传 8 个图片或视频'; break }
-    const type = String(file.type || '')
-    const isImage = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(type)
-    const isVideo = ['video/mp4', 'video/webm', 'video/ogg'].includes(type)
-    if (!isImage && !isVideo) { state.communityComposerError = '只能上传 PNG / JPEG / WebP / GIF 图片或 MP4 / WebM / OGG 视频'; continue }
-    const limit = isVideo ? 20 * 1024 * 1024 : 8 * 1024 * 1024
-    if (file.size > limit) { state.communityComposerError = `${isVideo ? '视频' : '图片'}不能超过 ${isVideo ? 20 : 8}MB`; continue }
-    try {
-      const dataUrl = await readFileAsDataUrl(file)
-      media.push({ type: isVideo ? 'video' : 'image', name: file.name || (isVideo ? '视频' : '图片'), mime: type, size: file.size, dataUrl })
-    } catch (error) {
-      state.communityComposerError = error.message || '读取文件失败'
-    }
-  }
-  state.communityComposer.media = media
-  render()
-}
-async function submitCommunityPost() {
-  if (state.communityComposerBusy) return
-  const draft = state.communityComposer || {}
-  const title = String(draft.title || '').trim()
-  const content = String(draft.content || '').trim()
-  const media = Array.isArray(draft.media) ? draft.media : []
-  if (!title) { state.communityComposerError = '请填写帖子标题'; render(); return }
-  if (!content && !media.length) { state.communityComposerError = '请填写内容，或上传至少一张图片 / 一个视频'; render(); return }
-  state.communityComposerBusy = true
-  state.communityComposerError = ''
-  render()
-  try {
-    const response = await fetch('/api/community/posts', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind: draft.kind === 'share' ? 'share' : 'help', title, content, media: media.map(item => ({ name: item.name || '', dataUrl: item.dataUrl || '' })) }),
-    })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const post = body.data || {}
-    state.communityComposer = { kind: 'help', title: '', content: '', media: [] }
-    state.communityComposerOpen = false
-    state.communityNotice = post.status === 'pending' ? '帖子已提交，等待管理员审核。' : '发布成功！'
-    state.communityComposerBusy = false
-    if (state.view === 'community') {
-      state.communityFeed.items = null
-      state.communityFeed.page = 1
-      await loadCommunityPosts('community', true)
-    } else if (state.view === 'communityMine') {
-      state.communityMine.items = null
-      state.communityMine.page = 1
-      await loadCommunityPosts('communityMine', true)
-    } else {
-      render()
-    }
-  } catch (error) {
-    state.communityComposerError = error.message || '发布失败'
-    state.communityComposerBusy = false
-    render()
-  } finally {
-    state.communityComposerBusy = false
-  }
-}
-async function toggleCommunityPostLike(postId) {
-  try {
-    const response = await fetch('/api/community/posts/like', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: postId }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    updateCommunityPostEverywhere(postId, post => { post.liked = Boolean(body.data?.liked); post.likesCount = Number(body.data?.likesCount) || 0 })
-    render()
-  } catch (error) {
-    state.communityNotice = error.message || '操作失败'
-    render()
-  }
-}
-function toggleCommunityComments(postId) {
-  const opening = !state.communityCommentsOpen[postId]
-  state.communityCommentsOpen[postId] = opening
-  if (opening && !state.communityComments[postId]?.items) {
-    loadCommunityComments(postId)
-  } else {
-    render()
-  }
-}
-async function shareCommunityPost(postId) {
-  const all = [...(state.communityFeed.items || []), ...(state.communityMine.items || [])]
-  const post = all.find(item => item.id === postId)
-  if (!post) return
-  const url = new URL(location.href)
-  url.search = ''
-  url.hash = ''
-  url.searchParams.set('post', postId)
-  const excerpt = String(post.content || '').replace(/\s+/g, ' ').slice(0, 120)
-  const text = `【${communityKindText(post.kind)}】${post.title}${excerpt ? `\n${excerpt}${String(post.content || '').length > 120 ? '…' : ''}` : ''}\n${url.toString()}`
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
-    else {
-      const area = document.createElement('textarea')
-      area.value = text
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      if (!document.execCommand('copy')) throw new Error('复制失败')
-      area.remove()
-    }
-    state.communityNotice = '分享内容已复制，可以粘贴发送给同学或老师。'
-  } catch {
-    state.communityNotice = `分享链接：${url.toString()}`
-  }
-  render()
-}
-async function submitCommunityComment(postId) {
-  if (state.communityCommentBusy) return
-  const content = String(state.communityCommentDrafts[postId] || '').trim()
-  if (!content) { state.communityCommentError[postId] = '请填写评论内容'; render(); return }
-  state.communityCommentBusy = postId
-  state.communityCommentError[postId] = ''
-  render()
-  try {
-    const response = await fetch('/api/community/comments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ postId, content }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const comment = body.data
-    const current = state.communityComments[postId] || { items: [] }
-    state.communityComments[postId] = { ...current, items: [...(current.items || []), comment], loading: false, error: '' }
-    state.communityCommentDrafts[postId] = ''
-    updateCommunityPostEverywhere(postId, post => { post.commentCount = (Number(post.commentCount) || 0) + 1 })
-  } catch (error) {
-    state.communityCommentError[postId] = error.message || '发送失败'
-  } finally {
-    state.communityCommentBusy = ''
-    if (state.view === 'community' || state.view === 'communityMine') render()
-  }
-}
-async function toggleCommunityCommentLike(commentId, postId) {
-  try {
-    const response = await fetch('/api/community/comments/like', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: commentId }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    const comment = (state.communityComments[postId]?.items || []).find(item => item.id === commentId)
-    if (comment) { comment.liked = Boolean(body.data?.liked); comment.likesCount = Number(body.data?.likesCount) || 0 }
-    render()
-  } catch (error) {
-    state.communityCommentError[postId] = error.message || '操作失败'
-    render()
-  }
-}
-function requestCommunityCommentDelete(commentId, postId) {
-  openConfirmDialog({
-    title: '删除评论',
-    message: '确定删除这条评论吗？删除后无法恢复。',
-    confirmLabel: '删除评论',
-    onConfirm: async () => {
-      const response = await fetch(`/api/community/comments?id=${encodeURIComponent(commentId)}`, { method: 'DELETE' })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-      const current = state.communityComments[postId]
-      if (current?.items) current.items = current.items.filter(item => item.id !== commentId)
-      updateCommunityPostEverywhere(postId, post => { post.commentCount = Math.max(0, (Number(post.commentCount) || 0) - 1) })
-      state.communityNotice = '评论已删除。'
-      render()
-    },
-  })
-}
-async function reviewCommunityPostAction(postId, action) {
-  try {
-    const response = await fetch('/api/community/posts/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: postId, action, note: action === 'reject' ? '不符合社区公约' : '' }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.communityNotice = action === 'approve' ? '帖子已通过审核并发布。' : '已拒绝该帖子。'
-    state.communityAdmin.items = null
-    await loadCommunityPosts('communityAdmin', true)
-  } catch (error) {
-    state.communityNotice = error.message || '操作失败'
-    render()
-  }
-}
-function requestCommunityReview(postId, action) {
-  if (action === 'approve') { reviewCommunityPostAction(postId, 'approve'); return }
-  openConfirmDialog({
-    title: '拒绝帖子',
-    message: '确定拒绝这条帖子吗？帖子会进入未通过列表，之后可以恢复发布。',
-    confirmLabel: '拒绝帖子',
-    onConfirm: async () => { await reviewCommunityPostAction(postId, 'reject') },
-  })
-}
-function requestCommunityRemove(postId) {
-  openConfirmDialog({
-    title: '撤下帖子',
-    message: '确定撤下这条帖子吗？所有用户都将不再看到它，之后可以从已撤下列表恢复发布。',
-    confirmLabel: '撤下稿件',
-    onConfirm: async () => {
-      const response = await fetch('/api/community/posts/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: postId, reason: '管理员撤下' }) })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-      state.communityNotice = '帖子已撤下。'
-      state.communityAdmin.items = null
-      await loadCommunityPosts('communityAdmin', true)
-    },
-  })
-}
-async function restoreCommunityPostAction(postId) {
-  try {
-    const response = await fetch('/api/community/posts/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: postId }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.communityNotice = '帖子已恢复发布。'
-    state.communityAdmin.items = null
-    await loadCommunityPosts('communityAdmin', true)
-  } catch (error) {
-    state.communityNotice = error.message || '操作失败'
-    render()
-  }
-}
-async function saveCommunitySettingsForm() {
-  if (state.communitySettingsSaving) return
-  state.communitySettingsSaving = true
-  state.communitySettingsMessage = null
-  render()
-  try {
-    const response = await fetch('/api/community/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guidelines: state.communityGuidelinesDraft, reviewRequired: state.communityReviewRequiredDraft !== false }) })
-    const body = await response.json().catch(() => ({}))
-    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
-    state.communitySettings = body.data || state.communitySettings
-    state.communityGuidelinesDraft = state.communitySettings.guidelines || ''
-    state.communityReviewRequiredDraft = state.communitySettings.reviewRequired !== false
-    state.communitySettingsMessage = { text: '社区设置已保存。', error: false }
-  } catch (error) {
-    state.communitySettingsMessage = { text: error.message || '保存失败', error: true }
-  } finally {
-    state.communitySettingsSaving = false
-    if (state.view === 'communityAdmin' || state.view === 'community' || state.view === 'communityMine') render()
-  }
-}function emptyHtml() {
-  return `<div class="cuoti-empty"><div class="cuoti-empty-icon">${icon('book')}</div><h2>还没有连接到错题库</h2><p>先确认 MongoDB 和后端已经启动，再回来刷新。</p>
-    <div class="cuoti-steps"><div class="cuoti-step"><b>1</b><span>双击 <code>桌面\\启动错题系统.cmd</code></span></div><div class="cuoti-step"><b>2</b><span>确认启动窗口没有报错</span></div><div class="cuoti-step"><b>3</b><span>回到页面点右上角「刷新」</span></div></div>
-    <button class="cuoti-btn cuoti-primary" type="button" data-help>先看帮助</button></div>`
 }
 
 async function loadAiSettings() {
@@ -5803,7 +5209,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: isSuperAdmin() ? '管理概览' : '总览', adminOverview: '管理概览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: isSuperAdmin() ? '超级管理员帮助' : '帮助', account: '账号与个人资料', adminAccounts: ({ changes: '信息变更', approval: '账号审批', status: '账号状态' }[state.adminAccountsTab] || '信息变更'), community: '社区广场', communityMine: '我的帖子', communityAdmin: '社区管理', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: ({ accounts: '账号数据', archives: '注销归档', events: '操作记录' }[state.dataAuditTab] || '账号数据') }[state.view] || '总览')
+    : ({ overview: isSuperAdmin() ? '管理概览' : '总览', adminOverview: '管理概览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: isSuperAdmin() ? '超级管理员帮助' : '帮助', account: '账号与个人资料', adminAccounts: ({ changes: '信息变更', approval: '账号审批', status: '账号状态' }[state.adminAccountsTab] || '信息变更'), dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: ({ accounts: '账号数据', archives: '注销归档', events: '操作记录' }[state.dataAuditTab] || '账号数据') }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5871,21 +5277,6 @@ function render() {
       loadDataAudits()
     }
     content.innerHTML = dataAuditPageHtml()
-    return
-  }
-  if (state.view === 'community' || state.view === 'communityMine' || state.view === 'communityAdmin') {
-    if (!state.account) {
-      content.innerHTML = '<div class="cuoti-community-page"><div class="cuoti-community-empty"><strong>请先登录后使用社区</strong></div></div>'
-      return
-    }
-    if (state.view === 'communityAdmin' && !isSuperAdmin()) {
-      content.innerHTML = '<div class="cuoti-community-page"><div class="cuoti-community-empty"><strong>需要超级管理员权限</strong></div></div>'
-      return
-    }
-    if (state.communitySettings === null && !state.communitySettingsLoading && !state.communitySettingsError) loadCommunitySettings()
-    const target = state.view === 'community' ? state.communityFeed : state.view === 'communityMine' ? state.communityMine : state.communityAdmin
-    if (!target.items && !target.loading && !target.error) loadCommunityPosts(state.view)
-    content.innerHTML = state.view === 'community' ? communityPageHtml() : state.view === 'communityMine' ? communityMinePageHtml() : communityAdminPageHtml()
     return
   }
   if ((state.view === 'report' || state.view === 'reportHistory') && state.savedReports === null && !state.savedReportsLoading && !state.savedReportsError) loadSavedReports()
@@ -5973,7 +5364,7 @@ async function loadDashboard() {
 }
 
 function collapseNavGroups() {
-  state.navCollapsed = { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true, community: true }
+  state.navCollapsed = { intake: true, compose: true, report: true, export: true, accounts: true, dataAudit: true }
 }
 
 function showHelp() {
@@ -6093,17 +5484,6 @@ async function loadAccount() {
   } finally {
     state.accountLoading = false
     updateAdminAccountsNav()
-    if (!state.communityDeepLinkHandled) {
-      state.communityDeepLinkHandled = true
-      const linkedPost = new URLSearchParams(location.search).get('post')
-      if (linkedPost) {
-        state.view = 'community'
-        state.communityFocusId = linkedPost
-        state.navCollapsed.community = false
-        render()
-        return
-      }
-    }
     if (state.view === 'account') render()
   }
 }
@@ -6254,7 +5634,6 @@ function adminOverviewPageHtml() {
         <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="accounts">账号数据</button>
         <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="archives">注销归档</button>
         <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="events">操作记录</button>
-        <button class="cuoti-btn" type="button" data-admin-goto="communityAdmin">社区管理</button>
         <button class="cuoti-btn" type="button" data-admin-goto="help">超管帮助</button>
       </div>
     </div>
@@ -7318,8 +6697,6 @@ function defaultAuditSectionFilter(section) {
   if (section === 'documents') return { ...base, q: '', type: 'all', student: 'all', dateFrom: '', dateTo: '', sort: 'createdDesc' }
   if (section === 'importedFiles') return { ...base, q: '', kind: 'all', student: 'all', dateFrom: '', dateTo: '' }
   if (section === 'snapshots') return { ...base, q: '', dateFrom: '', dateTo: '' }
-  if (section === 'communityPosts') return { ...base, q: '', kind: 'all', status: 'all', dateFrom: '', dateTo: '' }
-  if (section === 'communityComments') return { ...base, q: '', dateFrom: '', dateTo: '' }
   if (section === 'logs') return { ...base, q: '', category: 'all', event: 'all', direction: 'all', dateFrom: '', dateTo: '' }
   return { ...base }
 }
@@ -7397,7 +6774,7 @@ async function loadAuditSection(section = 'overview') {
   const isAccount = Boolean(state.dataAuditAccountView)
   const targetId = isAccount ? state.dataAuditAccountView : state.dataAuditView
   if (!targetId || state.auditSectionLoading) return
-  const nextSection = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'snapshots', 'communityPosts', 'communityComments', 'logs', 'ai'].includes(section) ? section : 'overview'
+  const nextSection = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'snapshots', 'logs', 'ai'].includes(section) ? section : 'overview'
   state.auditSection = nextSection
   state.auditSectionLoading = true
   state.auditSectionError = ''
@@ -7525,7 +6902,7 @@ function closeAuditItem() {
 function auditSectionLabel(section) {
   return ({
     overview: '账号概览', students: '学生', cards: '题库', papers: '组卷', documents: '报告与文档',
-    importedFiles: '导入 PDF', snapshots: '快照', communityPosts: '社区帖子', communityComments: '社区评论',
+    importedFiles: '导入 PDF', snapshots: '快照',
     ai: 'AI 设置', logs: '操作日志',
   }[section] || section)
 }
@@ -7620,16 +6997,16 @@ function auditAccountsPageHtml() {
       <div class="cuoti-audit-row-title"><strong>${esc(account.displayName || '未命名账号')}</strong><span class="cuoti-account-handle">ID ${esc(String(account.accountId ?? ''))}</span><span class="cuoti-audit-pill" data-role="${esc(account.role || 'user')}">${esc(auditRoleText(account.role || 'user'))}</span><span class="cuoti-audit-pill" data-status="${esc(account.status || 'active')}">${esc(auditStatusText(account.status || 'active'))}</span></div>
       <div class="cuoti-audit-row-meta"><span>${account.email ? `邮箱 ${esc(account.email)}` : '未填写邮箱'}</span><span>注册 ${esc(accountDateText(account.createdAt) || '未知')}</span><span>最近登录 ${esc(accountDateText(account.lastLoginAt) || '从未登录')}</span></div>
       <div class="cuoti-audit-count-chips">${[
-        ['students', '学生'], ['wrongCards', '错题'], ['similarCards', '同类型题'], ['papers', '组卷'], ['reports', '报告'], ['profiles', '画像'], ['documents', '文档'], ['importedFiles', '导入 PDF'], ['snapshots', '快照'], ['communityPosts', '社区帖子'], ['communityComments', '社区评论'],
+        ['students', '学生'], ['wrongCards', '错题'], ['similarCards', '同类型题'], ['papers', '组卷'], ['reports', '报告'], ['profiles', '画像'], ['documents', '文档'], ['importedFiles', '导入 PDF'], ['snapshots', '快照'],
       ].map(([key, label]) => `<span class="cuoti-audit-count-chip${Number(account.counts?.[key]) ? '' : ' is-empty'}">${label} ${Number(account.counts?.[key]) || 0}</span>`).join('')}</div>
     </div>
     <div class="cuoti-audit-row-actions"><button class="cuoti-btn cuoti-primary" type="button" data-data-audit-account="${esc(account.id)}">查看全部数据</button></div>
   </div>`).join('')}</div>${auditPaginationHtml(list, 'list')}`
   const tiles = [
-    ['accounts', '账号总数', totalAuditNumber(totals.accounts ?? list.total)], ['students', '学生总数', totals.students], ['cards', '错题与同类型题', totals.cards], ['papers', '组卷', totals.papers], ['documents', '报告与文档', totals.documents], ['communityPosts', '社区帖子', totals.communityPosts],
+    ['accounts', '账号总数', totalAuditNumber(totals.accounts ?? list.total)], ['students', '学生总数', totals.students], ['cards', '错题与同类型题', totals.cards], ['papers', '组卷', totals.papers], ['documents', '报告与文档', totals.documents],
   ]
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
-    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">只读查看每个账号的全部业务数据、报告与文档、社区内容、AI 设置和操作日志；筛选和搜索都在服务端完成，不修改任何数据。</p></div><div><button class="cuoti-btn" type="button" data-audit-list-refresh>刷新</button></div></div>
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">只读查看每个账号的全部业务数据、报告与文档、AI 设置和操作日志；筛选和搜索都在服务端完成，不修改任何数据。</p></div><div><button class="cuoti-btn" type="button" data-audit-list-refresh>刷新</button></div></div>
     <div class="cuoti-audit-stat-grid">${tiles.map(([key, label, value]) => `<div class="cuoti-audit-stat"><span>${esc(label)}</span><strong>${esc(String(Number(value) || 0))}</strong></div>`).join('')}</div>
     <section class="cuoti-account-card cuoti-audit-panel">
       <div class="cuoti-audit-panel-head"><h3>账号列表</h3><small>${list.totalAll ? `全部 ${list.totalAll} 个账号 · 当前筛选 ${list.total || 0} 个` : '可按账号 ID、姓名、邮箱、状态、角色和数据情况筛选'}</small></div>
@@ -7715,7 +7092,7 @@ function auditGlobalFiltersHtml() {
 }
 function accountAuditLabel(event) {
   const known = {
-    login_success: '密码登录成功', login_code: '验证码登录', logout: '退出登录', registration_created: '提交注册申请', registration_approved: '注册申请通过', registration_rejected: '注册申请未通过', profile_updated: '修改个人资料', password_changed: '修改密码', password_reset: '邮箱重置密码', email_verified: '验证邮箱', verification_sent: '发送验证码', account_request_created: '提交账号申请', account_request_updated: '修改账号申请', account_request_withdrawn: '撤回账号申请', account_request_deleted: '删除账号申请', account_request_deleted_batch: '批量删除账号申请', account_request_rejected: '拒绝账号申请', account_request_approved: '通过账号申请', superadmin_user_updated: '管理员修改账号信息', superadmin_user_deleted: '管理员注销账号并归档', superadmin_users_deleted_batch: '管理员批量注销账号', data_exported: '导出数据包', data_imported: '导入数据包', data_transferred: '复制数据给账号', account_deleted_archive: '注销账号并归档', community_post_created: '发布社区帖子', community_post_reviewed: '审核社区帖子', community_post_removed: '撤下社区帖子', community_post_restored: '恢复社区帖子', community_comment_created: '发表社区评论', community_comment_deleted: '删除社区评论', community_settings_updated: '更新社区公约与审核设置',
+    login_success: '密码登录成功', login_code: '验证码登录', logout: '退出登录', registration_created: '提交注册申请', registration_approved: '注册申请通过', registration_rejected: '注册申请未通过', profile_updated: '修改个人资料', password_changed: '修改密码', password_reset: '邮箱重置密码', email_verified: '验证邮箱', verification_sent: '发送验证码', account_request_created: '提交账号申请', account_request_updated: '修改账号申请', account_request_withdrawn: '撤回账号申请', account_request_deleted: '删除账号申请', account_request_deleted_batch: '批量删除账号申请', account_request_rejected: '拒绝账号申请', account_request_approved: '通过账号申请', superadmin_user_updated: '管理员修改账号信息', superadmin_user_deleted: '管理员注销账号并归档', superadmin_users_deleted_batch: '管理员批量注销账号', data_exported: '导出数据包', data_imported: '导入数据包', data_transferred: '复制数据给账号', account_deleted_archive: '注销账号并归档',
   }
   return known[event] || event
 }
@@ -7727,7 +7104,7 @@ function auditGlobalEventsPageHtml() {
   else if (!logs.items?.length) body = '<div class="cuoti-audit-empty"><strong>没有符合条件的操作日志</strong><p>可以清空账号 ID、关键字或日期范围后重试。</p></div>'
   else body = `<div class="cuoti-audit-log-list">${logs.items.map(item => auditLogItemHtml(item)).join('')}</div>${auditPaginationHtml(logs, 'global')}`
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
-    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">集中查看账号登录、资料修改、注册审批、管理员操作、数据导入导出、数据转移、社区发布与审核等操作轨迹，可按账号、事件、日期和关键词筛选。</p></div><div><button class="cuoti-btn" type="button" data-audit-global-refresh>刷新</button></div></div>
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">集中查看账号登录、资料修改、注册审批、管理员操作、数据导入导出、数据转移等操作轨迹，可按账号、事件、日期和关键词筛选。</p></div><div><button class="cuoti-btn" type="button" data-audit-global-refresh>刷新</button></div></div>
     <section class="cuoti-account-card cuoti-audit-panel">
       <div class="cuoti-audit-panel-head"><h3>操作记录</h3><small>${logs.total ? `当前筛选 ${logs.total} 条` : '账号操作与数据操作统一时间线'}</small></div>
       ${auditGlobalFiltersHtml()}
@@ -7738,8 +7115,6 @@ function auditGlobalEventsPageHtml() {
 
 
 function auditImportedKindText(kind) { return kind === 'paper_pdf' ? '组卷 PDF' : kind === 'report_pdf' ? '报告 PDF' : (kind || '导入文件') }
-function auditCommunityKindText(kind) { return kind === 'share' ? '分享' : '求助' }
-function auditCommunityStatusText(status) { return ({ pending: '审核中', published: '已发布', removed: '已撤下', rejected: '未通过' }[status] || status || '未知') }
 function auditItemButtonHtml(section, id, label = '查看全部字段') {
   return `<button class="cuoti-btn" type="button" data-audit-item-open="${esc(id)}" data-audit-item-section="${esc(section)}">${esc(label)}</button>`
 }
@@ -7810,20 +7185,6 @@ function auditSectionFiltersControlsHtml(overview) {
   } else if (section === 'snapshots') {
     fields = [
       input('q', '搜索', '类型 / 创建时间'),
-      date('dateFrom', '日期从'), date('dateTo', '日期到'),
-      pageSize,
-    ]
-  } else if (section === 'communityPosts') {
-    fields = [
-      input('q', '搜索', '帖子标题 / 正文 / 审核说明 / 撤下原因'),
-      sel('kind', '帖子分类', [['help', '求助'], ['share', '分享']]),
-      sel('status', '帖子状态', [['pending', '审核中'], ['published', '已发布'], ['removed', '已撤下'], ['rejected', '未通过']]),
-      date('dateFrom', '日期从'), date('dateTo', '日期到'),
-      pageSize,
-    ]
-  } else if (section === 'communityComments') {
-    fields = [
-      input('q', '搜索', '评论正文'),
       date('dateFrom', '日期从'), date('dateTo', '日期到'),
       pageSize,
     ]
@@ -7902,27 +7263,6 @@ function auditSnapshotsRowsHtml(items) {
     <div class="cuoti-audit-row-actions">${auditItemButtonHtml('snapshots', item.id, '查看快照内容')}</div>
   </div>`).join('')
 }
-function auditCommunityPostsRowsHtml(items) {
-  return items.map(item => `<div class="cuoti-audit-row">
-    <div class="cuoti-audit-row-mark">${item.kind === 'share' ? '享' : '求'}</div>
-    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.title || '未命名帖子')}</strong><span class="cuoti-audit-pill" data-kind="${item.kind}">${esc(auditCommunityKindText(item.kind))}</span><span class="cuoti-audit-pill" data-status="${esc(item.status)}">${esc(auditCommunityStatusText(item.status))}</span></div>
-      <p class="cuoti-audit-row-text">${esc(item.excerpt || '（无正文）')}</p>
-      <div class="cuoti-audit-row-meta"><span>${esc(accountDateText(item.createdAt) || '未知')} · 赞 ${Number(item.likesCount) || 0} · 评论 ${Number(item.commentCount) || 0} · 附件 ${Number(item.mediaCount) || 0} 个</span>${item.reviewNote ? `<span>审核说明：${esc(item.reviewNote)}</span>` : ''}${item.removedReason ? `<span>撤下原因：${esc(item.removedReason)}</span>` : ''}</div>
-    </div>
-    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('communityPosts', item.id, '查看帖子全文')}</div>
-  </div>`).join('')
-}
-function auditCommunityCommentsRowsHtml(items) {
-  return items.map(item => `<div class="cuoti-audit-row">
-    <div class="cuoti-audit-row-mark">评</div>
-    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.postTitle || '未命名帖子')}</strong><span class="cuoti-audit-pill" data-status="${esc(item.status)}">${esc(auditCommunityStatusText(item.status))}</span></div>
-      <p class="cuoti-audit-row-text">${esc(item.content || '')}</p>
-      <div class="cuoti-audit-row-meta"><span>${esc(accountDateText(item.createdAt) || '未知')} · 赞 ${Number(item.likesCount) || 0}</span><span>帖子 ${esc(item.postId)}</span></div>
-    </div>
-    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('communityComments', item.id, '查看评论详情')}</div>
-  </div>`).join('')
-}
-
 function auditAiHtml(summary) {
   if (!summary) return '<div class="cuoti-audit-empty"><strong>没有可读取的 AI 设置</strong><p>该账号没有本地 AI 配置文件。</p></div>'
   const configs = Array.isArray(summary.configs) ? summary.configs : []
@@ -7944,8 +7284,6 @@ function auditSectionRowsHtml(section, items) {
   if (section === 'documents') return auditDocumentsRowsHtml(items)
   if (section === 'importedFiles') return auditImportedRowsHtml(items)
   if (section === 'snapshots') return auditSnapshotsRowsHtml(items)
-  if (section === 'communityPosts') return auditCommunityPostsRowsHtml(items)
-  if (section === 'communityComments') return auditCommunityCommentsRowsHtml(items)
   return ''
 }
 
@@ -7990,7 +7328,7 @@ function auditTabDefinitions(isArchive = false) {
   const all = [
     ['overview', '账号概览', null], ['students', '学生', 'students'], ['cards', '题库', 'cards'], ['papers', '组卷', 'papers'],
     ['documents', '报告与文档', 'documents'], ['importedFiles', '导入 PDF', 'importedFiles'], ['snapshots', '快照', 'snapshots'],
-    ['communityPosts', '社区帖子', 'communityPosts'], ['communityComments', '社区评论', 'communityComments'], ['ai', 'AI 设置', 'aiConfigs'], ['logs', '操作日志', 'logs'],
+    ['ai', 'AI 设置', 'aiConfigs'], ['logs', '操作日志', 'logs'],
   ]
   if (!isArchive) return all
   return all.filter(([key]) => ['overview', 'students', 'cards', 'papers', 'documents', 'snapshots', 'logs'].includes(key))
@@ -8009,7 +7347,7 @@ function auditOverviewTilesHtml(detail, isArchive = false) {
   const tiles = [
     ['students', '学生', counts.students], ['cards', '错题与同类型题', counts.cards], ['papers', '组卷', counts.papers],
     ['documents', '报告与文档', counts.documents], ['importedFiles', '导入 PDF', counts.importedFiles], ['snapshots', '快照', counts.snapshots],
-    ...(isArchive ? [] : [['communityPosts', '社区帖子', counts.communityPosts], ['communityComments', '社区评论', counts.communityComments], ['ai', 'AI 模型配置', counts.aiConfigs]]),
+    ...(isArchive ? [] : [['ai', 'AI 模型配置', counts.aiConfigs]]),
     ['logs', '操作日志', counts.logs],
   ]
   return `<div class="cuoti-audit-overview-grid">${tiles.map(([section, label, value]) => `<button class="cuoti-audit-overview-tile" type="button" data-audit-section="${section}"><span>${esc(label)}</span><strong>${Number(value) || 0}</strong><small>点击查看全部</small></button>`).join('')}</div>`
@@ -8053,8 +7391,6 @@ function dataAuditItemTitleHtml(section, item) {
   if (section === 'students') return item.name || '未命名学生'
   if (section === 'snapshots') return item.type || '数据快照'
   if (section === 'importedFiles') return item.title || item.name || '导入文件'
-  if (section === 'communityPosts') return item.title || '未命名帖子'
-  if (section === 'communityComments') return item.postTitle || '评论详情'
   return item.id || section
 }
 function auditItemDetailBodyHtml(section, item) {
@@ -8099,15 +7435,6 @@ function auditItemDetailBodyHtml(section, item) {
     const content = item.data || item.snapshot || item
     return `${auditFactsGridHtml(facts)}<section class="cuoti-audit-item-block"><h4>快照内容</h4>${auditJsonBlockHtml(content)}</section>`
   }
-  if (section === 'communityPosts') {
-    const facts = [['帖子标题', item.title], ['分类', auditCommunityKindText(item.kind)], ['状态', auditCommunityStatusText(item.status)], ['发布时间', accountDateText(item.createdAt) || ''], ['点赞数', item.likesCount ?? 0], ['评论数', item.commentCount ?? 0], ['审核说明', item.reviewNote || ''], ['撤下原因', item.removedReason || ''], ['帖子 ID', item.id]]
-    const media = (item.media || []).map(media => media.type === 'video' ? `<video src="${esc(media.url || '')}" controls preload="metadata" playsinline></video>` : `<img src="${esc(media.url || '')}" alt="${esc(media.name || '帖子图片')}" loading="lazy">`).join('')
-    return `${auditFactsGridHtml(facts)}${auditTextBlockHtml('正文', item.content)}${media ? `<section class="cuoti-audit-item-block"><h4>图片与视频附件（${(item.media || []).length} 个）</h4><div class="cuoti-audit-images">${media}</div></section>` : ''}<details class="cuoti-audit-json-details"><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item, ['media'])}</details>`
-  }
-  if (section === 'communityComments') {
-    const facts = [['所属帖子', item.postTitle || ''], ['帖子 ID', item.postId], ['评论 ID', item.id], ['点赞数', item.likesCount ?? 0], ['状态', auditCommunityStatusText(item.status)], ['发布时间', accountDateText(item.createdAt) || '']]
-    return `${auditFactsGridHtml(facts)}${auditTextBlockHtml('评论正文', item.content)}<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
-  }
   return `<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
 }
 function auditItemPageHtml() {
@@ -8125,7 +7452,7 @@ function auditItemPageHtml() {
 
 function auditAccountDetailHtml(detail) {
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
-    <div class="cuoti-audit-detail-top"><div><h2>账号数据 · ${esc(detail.displayName || '未命名账号')}（ID ${esc(String(detail.accountId ?? ''))}）</h2><p class="cuoti-account-note">只读查看这个账号的全部内容。账号状态 ${esc(auditStatusText(detail.status || 'active'))}${detail.email ? ` · 邮箱 ${esc(detail.email)}` : ''} · 包含业务数据、社区内容、AI 设置和操作日志；API Key 不显示。</p></div><div class="cuoti-audit-detail-actions"><button class="cuoti-btn" type="button" data-audit-detail-refresh>刷新</button><button class="cuoti-btn" type="button" data-data-audit-back>返回账号列表</button></div></div>
+    <div class="cuoti-audit-detail-top"><div><h2>账号数据 · ${esc(detail.displayName || '未命名账号')}（ID ${esc(String(detail.accountId ?? ''))}）</h2><p class="cuoti-account-note">只读查看这个账号的全部内容。账号状态 ${esc(auditStatusText(detail.status || 'active'))}${detail.email ? ` · 邮箱 ${esc(detail.email)}` : ''} · 包含业务数据、AI 设置和操作日志；API Key 不显示。</p></div><div class="cuoti-audit-detail-actions"><button class="cuoti-btn" type="button" data-audit-detail-refresh>刷新</button><button class="cuoti-btn" type="button" data-data-audit-back>返回账号列表</button></div></div>
     ${auditAccountInfoHtml(detail)}
     ${auditTabsHtml(detail, false)}
     <section class="cuoti-account-card cuoti-audit-panel">${auditActiveSectionHtml(detail, false)}</section>
@@ -9782,8 +9109,6 @@ function updateAdminAccountsNav() {
   if (exportNav) exportNav.hidden = !state.account || isSuperAdmin()
   const auditNav = document.getElementById('data-audit-nav')
   if (auditNav) auditNav.hidden = !isSuperAdmin()
-  const communityAdminNav = document.getElementById('community-admin-nav')
-  if (communityAdminNav) communityAdminNav.hidden = !isSuperAdmin()
   const teacherOnly = document.querySelectorAll('.cuoti-side-nav [data-view="students"], .cuoti-side-nav [data-view="recent"], .cuoti-side-nav [data-view="settings"], .cuoti-side-nav [data-nav-group="intake"], .cuoti-side-nav [data-nav-group="compose"], .cuoti-side-nav [data-nav-group="report"]')
   for (const item of teacherOnly) item.hidden = isSuperAdmin()
   const reportExport = document.querySelector('.cuoti-side-nav [data-view="dataExport"][data-export-tab="reports"]')
@@ -11956,11 +11281,6 @@ refreshButton.addEventListener('click', async () => {
     } else if (state.view === 'adminOverview') {
       await loadAdminOverview(true)
       failed = Boolean(state.adminOverviewError)
-    } else if (state.view === 'community' || state.view === 'communityMine' || state.view === 'communityAdmin') {
-      await loadCommunitySettings(true)
-      await loadCommunityPosts(state.view, true)
-      const target = state.view === 'community' ? state.communityFeed : state.view === 'communityMine' ? state.communityMine : state.communityAdmin
-      failed = Boolean(state.communitySettingsError) || Boolean(target.error)
     } else if (state.view === 'dataExport') {
       await loadExportCatalog(true)
       failed = Boolean(state.exportCatalogError)
@@ -12031,22 +11351,6 @@ content.addEventListener('input', event => {
   }
   if (event.target.matches('[data-audit-filter]')) {
     auditSectionFilter(state.auditSection)[event.target.dataset.auditFilter] = event.target.value
-    return
-  }
-  if (event.target.matches('[data-community-compose-title]')) {
-    state.communityComposer.title = event.target.value
-    return
-  }
-  if (event.target.matches('[data-community-compose-content]')) {
-    state.communityComposer.content = event.target.value
-    return
-  }
-  if (event.target.matches('[data-community-comment-input]')) {
-    state.communityCommentDrafts[event.target.dataset.communityCommentInput] = event.target.value
-    return
-  }
-  if (event.target.matches('[data-community-guidelines-draft]')) {
-    state.communityGuidelinesDraft = event.target.value
     return
   }
   if (event.target.matches('[data-admin-request-pending-account]')) {
@@ -12355,88 +11659,6 @@ content.addEventListener('change', event => {
     filter.page = 1
     state.auditSectionData = null
     loadAuditSection(state.auditSection)
-    return
-  }
-  if (event.target.matches('[data-community-compose-kind]')) {
-    state.communityComposer.kind = event.target.value === 'share' ? 'share' : 'help'
-    return
-  }
-  if (event.target.matches('[data-community-compose-media]')) {
-    if (event.target.files?.length) handleCommunityMediaFiles(event.target.files)
-    return
-  }
-  if (event.target.matches('[data-community-feed-kind]')) {
-    state.communityFeedFilter.kind = event.target.value
-    state.communityFeed.page = 1
-    state.communityFeed.items = null
-    loadCommunityPosts('community', true)
-    return
-  }
-  if (event.target.matches('[data-community-feed-sort]')) {
-    state.communityFeedFilter.sort = event.target.value === 'hot' ? 'hot' : 'latest'
-    state.communityFeed.page = 1
-    state.communityFeed.items = null
-    loadCommunityPosts('community', true)
-    return
-  }
-  if (event.target.matches('[data-community-feed-page-size]')) {
-    state.communityFeedFilter.pageSize = Number(event.target.value) || 6
-    state.communityFeed.page = 1
-    state.communityFeed.items = null
-    loadCommunityPosts('community', true)
-    return
-  }
-  if (event.target.matches('[data-community-mine-kind]')) {
-    state.communityMineFilter.kind = event.target.value
-    state.communityMine.page = 1
-    state.communityMine.items = null
-    loadCommunityPosts('communityMine', true)
-    return
-  }
-  if (event.target.matches('[data-community-mine-status]')) {
-    state.communityMineFilter.status = event.target.value
-    state.communityMine.page = 1
-    state.communityMine.items = null
-    loadCommunityPosts('communityMine', true)
-    return
-  }
-  if (event.target.matches('[data-community-mine-page-size]')) {
-    state.communityMineFilter.pageSize = Number(event.target.value) || 6
-    state.communityMine.page = 1
-    state.communityMine.items = null
-    loadCommunityPosts('communityMine', true)
-    return
-  }
-  if (event.target.matches('[data-community-admin-status]')) {
-    state.communityAdminFilter.status = event.target.value
-    state.communityAdmin.page = 1
-    state.communityAdmin.items = null
-    loadCommunityPosts('communityAdmin', true)
-    return
-  }
-  if (event.target.matches('[data-community-admin-kind]')) {
-    state.communityAdminFilter.kind = event.target.value
-    state.communityAdmin.page = 1
-    state.communityAdmin.items = null
-    loadCommunityPosts('communityAdmin', true)
-    return
-  }
-  if (event.target.matches('[data-community-admin-author]')) {
-    state.communityAdminFilter.authorAccountId = event.target.value.trim()
-    state.communityAdmin.page = 1
-    state.communityAdmin.items = null
-    loadCommunityPosts('communityAdmin', true)
-    return
-  }
-  if (event.target.matches('[data-community-admin-page-size]')) {
-    state.communityAdminFilter.pageSize = Number(event.target.value) || 10
-    state.communityAdmin.page = 1
-    state.communityAdmin.items = null
-    loadCommunityPosts('communityAdmin', true)
-    return
-  }
-  if (event.target.matches('[data-community-review-required]')) {
-    state.communityReviewRequiredDraft = event.target.checked
     return
   }
   if (event.target.matches('[data-admin-history-select]')) {
@@ -12871,85 +12093,8 @@ content.addEventListener('click', event => {
       state.auditItemError = ''
       state.auditItemLoading = false
       state.navCollapsed.dataAudit = false
-    } else if (target === 'communityAdmin') {
-      state.view = 'communityAdmin'
-      state.navCollapsed.community = false
     }
     render()
-    return
-  }
-  const communityNoticeClose = event.target.closest('[data-community-notice-close]')
-  if (communityNoticeClose) { state.communityNotice = null; render(); return }
-  const communityComposeToggle = event.target.closest('[data-community-compose-toggle]')
-  if (communityComposeToggle) { state.communityComposerOpen = !state.communityComposerOpen; state.communityComposerError = ''; render(); return }
-  const communityComposeClose = event.target.closest('[data-community-compose-close]')
-  if (communityComposeClose) { state.communityComposerOpen = false; state.communityComposerError = ''; render(); return }
-  const communityMediaRemove = event.target.closest('[data-community-compose-media-remove]')
-  if (communityMediaRemove) {
-    const index = Number(communityMediaRemove.dataset.communityComposeMediaRemove)
-    if (Number.isInteger(index)) state.communityComposer.media.splice(index, 1)
-    render()
-    return
-  }
-  const communityComposeSubmit = event.target.closest('[data-community-compose-submit]')
-  if (communityComposeSubmit) { submitCommunityPost(); return }
-  const communityLike = event.target.closest('[data-community-like]')
-  if (communityLike) { toggleCommunityPostLike(communityLike.dataset.communityLike); return }
-  const communityCommentsToggle = event.target.closest('[data-community-comments-toggle]')
-  if (communityCommentsToggle) { toggleCommunityComments(communityCommentsToggle.dataset.communityCommentsToggle); return }
-  const communityShare = event.target.closest('[data-community-share]')
-  if (communityShare) { shareCommunityPost(communityShare.dataset.communityShare); return }
-  const communityCommentLike = event.target.closest('[data-community-comment-like]')
-  if (communityCommentLike) { toggleCommunityCommentLike(communityCommentLike.dataset.communityCommentLike, communityCommentLike.dataset.communityCommentPost); return }
-  const communityCommentDelete = event.target.closest('[data-community-comment-delete]')
-  if (communityCommentDelete) { requestCommunityCommentDelete(communityCommentDelete.dataset.communityCommentDelete, communityCommentDelete.dataset.communityCommentPost); return }
-  const communityCommentSubmit = event.target.closest('[data-community-comment-submit]')
-  if (communityCommentSubmit) { submitCommunityComment(communityCommentSubmit.dataset.communityCommentSubmit); return }
-  const communityReview = event.target.closest('[data-community-review]')
-  if (communityReview) { requestCommunityReview(communityReview.dataset.communityReview, communityReview.dataset.communityReviewAction); return }
-  const communityRemove = event.target.closest('[data-community-remove]')
-  if (communityRemove) { requestCommunityRemove(communityRemove.dataset.communityRemove); return }
-  const communityRestore = event.target.closest('[data-community-restore]')
-  if (communityRestore) { restoreCommunityPostAction(communityRestore.dataset.communityRestore); return }
-  const communityFeedRefresh = event.target.closest('[data-community-feed-refresh]')
-  if (communityFeedRefresh) { state.communityFeed.items = null; loadCommunityPosts('community', true); return }
-  const communityMineRefresh = event.target.closest('[data-community-mine-refresh]')
-  if (communityMineRefresh) { state.communityMine.items = null; loadCommunityPosts('communityMine', true); return }
-  const communityAdminRefresh = event.target.closest('[data-community-admin-refresh]')
-  if (communityAdminRefresh) { state.communityAdmin.items = null; loadCommunityPosts('communityAdmin', true); return }
-  const communityPageButton = event.target.closest('[data-community-page]')
-  if (communityPageButton) {
-    const viewMap = { feed: 'community', mine: 'communityMine', admin: 'communityAdmin' }
-    const view = viewMap[communityPageButton.dataset.communityPage]
-    const target = view === 'community' ? state.communityFeed : view === 'communityMine' ? state.communityMine : state.communityAdmin
-    const pages = target.totalPages || 1
-    const current = target.page || 1
-    const action = communityPageButton.dataset.communityPageValue
-    const next = action === 'first' ? 1 : action === 'last' ? pages : action === 'prev' ? Math.max(1, current - 1) : Math.min(pages, current + 1)
-    target.page = next
-    target.items = null
-    loadCommunityPosts(view, true)
-    return
-  }
-  const communityFocusClear = event.target.closest('[data-community-focus-clear]')
-  if (communityFocusClear) {
-    state.communityFocusId = ''
-    const url = new URL(location.href)
-    url.searchParams.delete('post')
-    history.replaceState(null, '', url.toString())
-    state.communityFeed.page = 1
-    state.communityFeed.items = null
-    loadCommunityPosts('community', true)
-    return
-  }
-  const communitySettingsSave = event.target.closest('[data-community-settings-save]')
-  if (communitySettingsSave) { saveCommunitySettingsForm(); return }
-  const communityAdminReset = event.target.closest('[data-community-admin-reset]')
-  if (communityAdminReset) {
-    state.communityAdminFilter = { status: 'pending', kind: 'all', authorAccountId: '', pageSize: state.communityAdminFilter?.pageSize || 10 }
-    state.communityAdmin.page = 1
-    state.communityAdmin.items = null
-    loadCommunityPosts('communityAdmin', true)
     return
   }
   const accountAvatarPreview = event.target.closest('[data-account-avatar-preview]')
