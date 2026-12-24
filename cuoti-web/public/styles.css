@@ -5023,3 +5023,17 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-admin-request-filters, .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr); }
   .cuoti-admin-request-filters > .cuoti-btn, .cuoti-registered-filters > .cuoti-btn { width: 100%; }
 }
+
+/* Admin operation/information zones */
+.cuoti-admin-view-stack { display: grid; gap: 18px; }
+.cuoti-admin-zone-heading { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+.cuoti-admin-zone-heading h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.cuoti-admin-zone-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 30%, var(--cuoti-border)); border-radius: 999px; background: color-mix(in srgb, var(--cuoti-accent) 8%, transparent); color: var(--cuoti-accent); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cuoti-admin-operation-card .cuoti-account-note { margin-bottom: 10px; }
+.cuoti-admin-operation-card .cuoti-admin-request-filters { margin: 12px 0 0; }
+.cuoti-admin-operation-divider { margin: 18px 0 14px; border-top: 1px solid var(--cuoti-border); }
+.cuoti-admin-operation-card .cuoti-approval-zone-head { margin: 0 0 8px; }
+.cuoti-admin-operation-card .cuoti-account-approval-workspace .cuoti-account-note { margin-bottom: 10px; }
+.cuoti-admin-operation-card .cuoti-registered-filters { margin: 10px 0 0; }
+.cuoti-admin-requests-card .cuoti-admin-request-zones { margin-top: 12px; }
+.cuoti-super-edit .cuoti-admin-zone-heading { margin-bottom: 12px; }
