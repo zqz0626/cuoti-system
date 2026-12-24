@@ -181,10 +181,10 @@ GET /api/superadmin/users
 管理页大量账号使用分页查询接口：
 
 ```http
-GET /api/superadmin/users?adminView=1&query=张&status=active&page=2&pageSize=20
+GET /api/superadmin/users?adminView=1&accountId=2&status=active&page=2&pageSize=20
 ```
 
-`query` 匹配已注册账号的显示名、账号 ID、邮箱或联系方式；`approvalQuery` 匹配待审批和已拒绝注册申请（显示名、账号 ID、邮箱）；`status` 可为 `active`（正常）、`disabled`（冻结）或省略；`pageSize` 取值 5–50，默认 10。返回 `users`（当前页）、`total`、`page`、`pageSize`、`totalPages`、`registeredTotal`，以及账号审批工作区所需的 `pendingUsers` / `pendingTotal`、`rejectedUsers` / `rejectedTotal`。不传 `adminView=1` 时仍返回全部账号，兼容原有调用。
+`accountId` 按账号 ID 精确筛选已注册账号；`approvalAccountId` 按账号 ID 筛选审批/已拒绝申请；`approvalStatus` 可为 `pending`、`rejected` 或省略；`status` 可为 `active`（正常）、`disabled`（冻结）或省略；`pageSize` 取值 5–50，默认 10。返回 `users`（当前页）、`total`、`page`、`pageSize`、`totalPages`、`registeredTotal`，以及账号审批工作区所需的 `pendingUsers` / `pendingTotal`、`rejectedUsers` / `rejectedTotal`。不传 `adminView=1` 时仍返回全部账号，兼容原有调用。
 
 ```http
 PATCH /api/superadmin/users
@@ -205,10 +205,10 @@ DELETE /api/superadmin/users?id=账号内部id
 GET /api/superadmin/account-requests
 ```
 
-分页返回邮箱修改和注销账号申请，待处理申请与已处理记录分别统计；支持 `accountId`（精确账号 ID）、`status`（`pending` / `approved` / `rejected` / `withdrawn`）和 `dateFrom` / `dateTo`（提交日期，格式 `YYYY-MM-DD`）筛选，`pendingQuery` 只搜索待处理申请（账号 ID、姓名、邮箱、原因、类型），`historyQuery` 只搜索已处理记录；以及 `pendingPage`、`historyPage`、`pageSize`（5–50，默认 10）分页。
+分页返回邮箱修改和注销账号申请，待处理申请与已处理记录分别统计，各自使用筛选条件。待处理区支持 `pendingAccountId`、`pendingType`（`email_change` / `account_delete`）、`pendingDateFrom` / `pendingDateTo`；已处理区支持 `historyAccountId`、`historyStatus`（`approved` / `rejected` / `withdrawn`）、`historyType`、`historyDateFrom` / `historyDateTo`。`pendingPage`、`historyPage`、`pageSize`（5–50，默认 10）分页；旧的 `accountId` / `status` / `dateFrom` / `dateTo` 参数仍可作为两块的回退条件。
 
 ```http
-GET /api/superadmin/account-requests?status=pending&accountId=2&dateFrom=2026-12-01&dateTo=2026-12-31&pageSize=10
+GET /api/superadmin/account-requests?pendingAccountId=2&pendingType=email_change&historyStatus=withdrawn&historyType=account_delete&pageSize=10
 ```
 
 返回 `pending` 和 `history` 两个分页块，每块含 `items`、`total`、`page`、`pageSize`、`totalPages`；`requests` 为当前页两块合并后的数组，兼容原有调用。每条申请附带当前账号 `user`（`id/accountId/displayName/email/status`，账号已注销时为 `null`）。

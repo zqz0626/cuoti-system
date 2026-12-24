@@ -490,48 +490,38 @@ export async function listUsers() {
 
 export async function listUsersAdmin(params = {}) {
   const users = usersCollection()
-  const query = String(params.query || '').trim()
-  const approvalQuery = String(params.approvalQuery || '').trim()
+  const accountId = String(params.accountId || '').trim()
+  const approvalAccountId = String(params.approvalAccountId || '').trim()
+  const approvalStatus = ['pending', 'rejected'].includes(params.approvalStatus) ? params.approvalStatus : 'all'
   const status = ['active', 'disabled'].includes(params.status) ? params.status : 'all'
   const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
   const registeredMatch = { status: status === 'all' ? { $in: ['active', 'disabled'] } : status }
-  if (query) {
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const rx = new RegExp(escaped, 'i')
-    const or = [{ displayName: rx }, { username: rx }, { email: rx }, { emailKey: rx }, { 'profile.contact': rx }]
-    if (/^\d+$/.test(query)) or.push({ accountId: Number(query) })
-    registeredMatch.$or = or
-  }
+  if (accountId) registeredMatch.accountId = /^\d+$/.test(accountId) ? Number(accountId) : accountId
   const total = await users.countDocuments(registeredMatch)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(Math.max(1, Number(params.page) || 1), totalPages)
   const registered = await users.find(registeredMatch).sort({ accountId: 1 }).skip((page - 1) * pageSize).limit(pageSize).toArray()
   const approvalMatch = {}
-  if (approvalQuery) {
-    const escaped = approvalQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const rx = new RegExp(escaped, 'i')
-    const or = [{ displayName: rx }, { email: rx }, { emailKey: rx }, { username: rx }]
-    if (/^\d+$/.test(approvalQuery)) or.push({ accountId: Number(approvalQuery) })
-    approvalMatch.$or = or
-  }
+  if (approvalAccountId) approvalMatch.accountId = /^\d+$/.test(approvalAccountId) ? Number(approvalAccountId) : approvalAccountId
+  const pendingAllowed = approvalStatus === 'all' || approvalStatus === 'pending'
+  const rejectedAllowed = approvalStatus === 'all' || approvalStatus === 'rejected'
   const pendingMatch = { ...approvalMatch, status: 'pending' }
   const rejectedMatch = { ...approvalMatch, status: 'rejected' }
   const [pendingTotal, rejectedTotal, registeredTotal, pending, rejected] = await Promise.all([
-    users.countDocuments(pendingMatch),
-    users.countDocuments(rejectedMatch),
+    pendingAllowed ? users.countDocuments(pendingMatch) : 0,
+    rejectedAllowed ? users.countDocuments(rejectedMatch) : 0,
     users.countDocuments({ status: { $in: ['active', 'disabled'] } }),
-    users.find(pendingMatch).sort({ createdAt: 1, accountId: 1 }).limit(100).toArray(),
-    users.find(rejectedMatch).sort({ createdAt: -1 }).limit(50).toArray(),
+    pendingAllowed ? users.find(pendingMatch).sort({ createdAt: 1, accountId: 1 }).limit(100).toArray() : [],
+    rejectedAllowed ? users.find(rejectedMatch).sort({ createdAt: -1 }).limit(50).toArray() : [],
   ])
   return {
     users: registered.map(publicUser),
     total, page, pageSize, totalPages, registeredTotal,
     pendingUsers: pending.map(publicUser), pendingTotal,
     rejectedUsers: rejected.map(publicUser), rejectedTotal,
-    query, approvalQuery, status,
+    accountId, approvalAccountId, approvalStatus, status,
   }
 }
-
 export async function sendRegistrationEmailCode(emailInput, ip = '') {
   if (registrationMode() === 'disabled') throw httpError(403, '当前未开放注册，请联系管理员')
   const email = normalizeEmail(emailInput)
@@ -683,45 +673,35 @@ export async function listAccountRequestsPage(params = {}) {
   const requests = accountRequestsCollection()
   const users = usersCollection()
   const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
-  const status = ['pending', 'approved', 'rejected', 'withdrawn'].includes(params.status) ? params.status : 'all'
-  const accountId = String(params.accountId || '').trim()
-  const base = {}
-  if (accountId) base.accountId = /^\d+$/.test(accountId) ? Number(accountId) : accountId
-  if (params.dateFrom || params.dateTo) {
+  const normalizeType = value => ['email_change', 'account_delete'].includes(value) ? value : 'all'
+  const dateRange = (from, to) => {
+    if (!from && !to) return null
     const range = {}
-    if (params.dateFrom) range.$gte = new Date(`${params.dateFrom}T00:00:00`)
-    if (params.dateTo) range.$lte = new Date(`${params.dateTo}T23:59:59.999`)
-    if (Number.isFinite(range.$gte?.getTime?.()) || Number.isFinite(range.$lte?.getTime?.())) base.createdAt = range
+    if (from) range.$gte = new Date(`${from}T00:00:00`)
+    if (to) range.$lte = new Date(`${to}T23:59:59.999`)
+    if (!Number.isFinite(range.$gte?.getTime?.()) && !Number.isFinite(range.$lte?.getTime?.())) return null
+    return range
   }
   const makeMatch = scope => {
-    const match = { ...base }
-    if (scope === 'pending') {
+    const isPending = scope === 'pending'
+    const accountId = String(params[`${scope}AccountId`] || params.accountId || '').trim()
+    const type = normalizeType(params[`${scope}Type`] || params.type || 'all')
+    const status = isPending ? 'pending' : (params[`${scope}Status`] || params.status || 'all')
+    const from = params[`${scope}DateFrom`] || params.dateFrom || ''
+    const to = params[`${scope}DateTo`] || params.dateTo || ''
+    if (isPending) {
       if (status !== 'all' && status !== 'pending') return null
-      match.status = 'pending'
-    } else {
-      if (status === 'pending') return null
-      match.status = status === 'all' ? { $ne: 'pending' } : status
-    }
+    } else if (status === 'pending') return null
+    const match = {}
+    if (accountId) match.accountId = /^\d+$/.test(accountId) ? Number(accountId) : accountId
+    if (type !== 'all') match.type = type
+    const range = dateRange(from, to)
+    if (range) match.createdAt = range
+    match.status = isPending ? 'pending' : (status === 'all' ? { $ne: 'pending' } : status)
     return match
   }
-  const makeSearchMatch = async (scope, rawQuery) => {
+  const loadScope = async (scope, page) => {
     const match = makeMatch(scope)
-    if (!match) return null
-    const query = String(rawQuery || '').trim()
-    if (!query) return match
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const rx = new RegExp(escaped, 'i')
-    const or = [{ reason: rx }, { newEmail: rx }, { reviewNote: rx }]
-    if (/^\d+$/.test(query)) or.push({ accountId: Number(query) })
-    if (/邮箱|email/i.test(query)) or.push({ type: 'email_change' })
-    if (/注销|delete/i.test(query)) or.push({ type: 'account_delete' })
-    const matchedUsers = await users.find({ $or: [{ displayName: rx }, { email: rx }, { emailKey: rx }] }).project({ id: 1 }).toArray()
-    if (matchedUsers.length) or.push({ userId: { $in: matchedUsers.map(user => user.id) } })
-    match.$or = or
-    return match
-  }
-  const loadScope = async (scope, page, query) => {
-    const match = await makeSearchMatch(scope, query)
     if (!match) return { docs: [], total: 0, page: 1, pageSize, totalPages: 1 }
     const total = await requests.countDocuments(match)
     const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -730,8 +710,8 @@ export async function listAccountRequestsPage(params = {}) {
     return { docs, total, page: currentPage, totalPages, pageSize }
   }
   const [pendingData, historyData] = await Promise.all([
-    loadScope('pending', params.pendingPage, params.pendingQuery),
-    loadScope('history', params.historyPage, params.historyQuery),
+    loadScope('pending', params.pendingPage),
+    loadScope('history', params.historyPage),
   ])
   const docs = [...pendingData.docs, ...historyData.docs]
   const userIds = [...new Set(docs.map(doc => String(doc.userId)))]
@@ -753,7 +733,6 @@ export async function listAccountRequestsPage(params = {}) {
     pageSize,
   }
 }
-
 export async function createAccountRequest(userId, input = {}) {
   const users = usersCollection()
   const user = await users.findOne({ id: userId, status: 'active' })

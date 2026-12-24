@@ -5095,3 +5095,28 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-admin-actions-panel { padding: 16px; }
   .cuoti-admin-search-box input { height: 38px; }
 }
+
+/* Admin filter bars: ID and dropdown filtering only, no general search */
+.cuoti-admin-request-filters { grid-template-columns: minmax(140px, 1fr) 125px 130px minmax(135px, 1fr) minmax(135px, 1fr) 105px auto; }
+.cuoti-admin-pending-filters { grid-template-columns: minmax(150px, 1fr) 140px minmax(135px, 1fr) minmax(135px, 1fr) auto; }
+.cuoti-admin-approval-filters { grid-template-columns: minmax(150px, 1fr) 140px auto; max-width: 640px; }
+.cuoti-registered-filters { grid-template-columns: 140px 105px 105px auto; max-width: 620px; }
+.cuoti-admin-approval-filters > .cuoti-btn, .cuoti-admin-pending-filters > .cuoti-btn { justify-self: start; }
+@media (max-width: 1180px) {
+  .cuoti-admin-request-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cuoti-admin-request-filters > .cuoti-btn { justify-self: start; }
+  .cuoti-admin-pending-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-admin-approval-filters { grid-template-columns: minmax(150px, 1fr) 140px auto; }
+  .cuoti-registered-filters { grid-template-columns: 140px 140px 105px auto; max-width: none; }
+}
+@media (max-width: 900px) {
+  .cuoti-admin-request-filters, .cuoti-admin-pending-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-admin-approval-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+  .cuoti-admin-approval-filters > .cuoti-btn { grid-column: 1 / -1; }
+  .cuoti-registered-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-registered-filters > .cuoti-btn { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .cuoti-admin-request-filters, .cuoti-admin-pending-filters, .cuoti-admin-approval-filters, .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-admin-request-filters > .cuoti-btn, .cuoti-admin-pending-filters > .cuoti-btn, .cuoti-admin-approval-filters > .cuoti-btn, .cuoti-registered-filters > .cuoti-btn { grid-column: auto; justify-self: stretch; width: 100%; }
+}

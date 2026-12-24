@@ -237,7 +237,8 @@ const state = {
   adminAccountRequestsLoading: false,
   adminAccountRequestsError: '',
   adminAccountRequestReviewing: '',
-  adminRequestFilter: { accountId: '', status: 'all', dateFrom: '', dateTo: '' },
+  adminRequestPendingFilter: { accountId: '', type: 'all', dateFrom: '', dateTo: '' },
+  adminRequestHistoryFilter: { accountId: '', status: 'all', type: 'all', dateFrom: '', dateTo: '' },
   adminRequestPendingItems: [],
   adminRequestHistoryItems: [],
   adminRequestPendingTotal: 0,
@@ -249,14 +250,12 @@ const state = {
   adminRequestPageSize: 10,
   adminRequestSearchTimer: 0,
   adminRequestReloadPending: false,
-  adminRequestPendingQuery: '',
-  adminRequestHistoryQuery: '',
   adminAccountsTab: 'changes',
   adminReviewing: '',
   superUsers: null,
   superUsersLoading: false,
   superUsersError: '',
-  superUserFilter: { query: '', status: 'all' },
+  superUserFilter: { accountId: '', status: 'all' },
   superUserPage: 1,
   superUserPageSize: 10,
   superUserTotal: 0,
@@ -268,7 +267,7 @@ const state = {
   superRejectedTotal: 0,
   superUserSearchTimer: 0,
   superUserReloadPending: false,
-  superApprovalQuery: '',
+  superApprovalFilter: { accountId: '', status: 'all' },
   superApprovalSearchTimer: 0,
   superEditUser: '',
   superEditForm: null,
@@ -5552,9 +5551,11 @@ async function loadSuperUsers(force = false, options = {}) {
       pageSize: String(state.superUserPageSize || 10),
     })
     const filter = state.superUserFilter || {}
-    if (filter.query) params.set('query', filter.query)
+    if (filter.accountId) params.set('accountId', filter.accountId)
     if (filter.status && filter.status !== 'all') params.set('status', filter.status)
-    if (state.superApprovalQuery) params.set('approvalQuery', state.superApprovalQuery)
+    const approval = state.superApprovalFilter || {}
+    if (approval.accountId) params.set('approvalAccountId', approval.accountId)
+    if (approval.status && approval.status !== 'all') params.set('approvalStatus', approval.status)
     const response = await fetch(`/api/superadmin/users?${params.toString()}`, { cache: 'no-store' })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json().catch(() => ({}))
@@ -5604,13 +5605,17 @@ async function loadAdminAccountRequests(force = false, options = {}) {
       historyPage: String(state.adminRequestHistoryPage || 1),
       pageSize: String(state.adminRequestPageSize || 10),
     })
-    const filter = state.adminRequestFilter || {}
-    if (filter.accountId) params.set('accountId', filter.accountId)
-    if (filter.status && filter.status !== 'all') params.set('status', filter.status)
-    if (filter.dateFrom) params.set('dateFrom', filter.dateFrom)
-    if (filter.dateTo) params.set('dateTo', filter.dateTo)
-    if (state.adminRequestPendingQuery) params.set('pendingQuery', state.adminRequestPendingQuery)
-    if (state.adminRequestHistoryQuery) params.set('historyQuery', state.adminRequestHistoryQuery)
+    const pending = state.adminRequestPendingFilter || {}
+    const history = state.adminRequestHistoryFilter || {}
+    if (pending.accountId) params.set('pendingAccountId', pending.accountId)
+    if (pending.type && pending.type !== 'all') params.set('pendingType', pending.type)
+    if (pending.dateFrom) params.set('pendingDateFrom', pending.dateFrom)
+    if (pending.dateTo) params.set('pendingDateTo', pending.dateTo)
+    if (history.accountId) params.set('historyAccountId', history.accountId)
+    if (history.status && history.status !== 'all') params.set('historyStatus', history.status)
+    if (history.type && history.type !== 'all') params.set('historyType', history.type)
+    if (history.dateFrom) params.set('historyDateFrom', history.dateFrom)
+    if (history.dateTo) params.set('historyDateTo', history.dateTo)
     const response = await fetch(`/api/superadmin/account-requests?${params.toString()}`, { cache: 'no-store' })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json().catch(() => ({}))
@@ -5679,10 +5684,17 @@ function adminRequestPaginationHtml(scope, page, pages, total) {
   </div>`
 }
 
+function adminRequestTypeOptions(selected) {
+  return [['all', '全部类型'], ['email_change', '邮箱变更'], ['account_delete', '注销账号']]
+    .map(([value, label]) => `<option value="${value}"${selected === value ? ' selected' : ''}>${label}</option>`).join('')
+}
+
 function adminAccountRequestPendingHtml(overrideNote = '') {
   const pending = state.adminRequestPendingItems || []
-  const empty = state.adminRequestPendingQuery
-    ? '<div class="cuoti-admin-request-empty">没有符合搜索条件的待处理申请。</div>'
+  const filter = state.adminRequestPendingFilter || {}
+  const filtered = Boolean(filter.accountId || filter.type !== 'all' || filter.dateFrom || filter.dateTo)
+  const empty = filtered
+    ? '<div class="cuoti-admin-request-empty">没有符合筛选条件的待处理申请。</div>'
     : '<div class="cuoti-admin-request-empty">当前没有待处理的账号变更申请。</div>'
   return `<div class="cuoti-admin-request-zone cuoti-admin-request-pending">
     <div class="cuoti-admin-request-zone-head"><div><h3>待处理申请 <span>${state.adminRequestPendingTotal || 0}</span></h3></div></div>
@@ -5693,8 +5705,10 @@ function adminAccountRequestPendingHtml(overrideNote = '') {
 
 function adminAccountRequestHistoryHtml(overrideNote = '') {
   const history = state.adminRequestHistoryItems || []
-  const empty = state.adminRequestHistoryQuery
-    ? '<div class="cuoti-admin-request-empty">没有符合搜索条件的已处理记录。</div>'
+  const filter = state.adminRequestHistoryFilter || {}
+  const filtered = Boolean(filter.accountId || filter.status !== 'all' || filter.type !== 'all' || filter.dateFrom || filter.dateTo)
+  const empty = filtered
+    ? '<div class="cuoti-admin-request-empty">没有符合筛选条件的已处理记录。</div>'
     : '<div class="cuoti-admin-request-empty">当前没有已处理的账号变更申请。</div>'
   return `<div class="cuoti-admin-request-zone cuoti-admin-request-history">
     <div class="cuoti-admin-request-zone-head"><div><h3>已处理记录 <span>${state.adminRequestHistoryTotal || 0}</span></h3></div></div>
@@ -5702,6 +5716,7 @@ function adminAccountRequestHistoryHtml(overrideNote = '') {
     ${overrideNote ? '' : adminRequestPaginationHtml('history', state.adminRequestHistoryPage || 1, state.adminRequestHistoryPages || 1, state.adminRequestHistoryTotal || 0)}
   </div>`
 }
+
 function refreshAdminRequestLists() {
   const pending = document.getElementById('admin-request-pending-zone')
   if (pending) pending.innerHTML = adminAccountRequestPendingHtml()
@@ -5711,32 +5726,41 @@ function refreshAdminRequestLists() {
 
 function adminAccountRequestsHtml() {
   if (!isSuperAdmin()) return ''
-  const filter = state.adminRequestFilter || {}
+  const pendingFilter = state.adminRequestPendingFilter || {}
+  const historyFilter = state.adminRequestHistoryFilter || {}
   const initialLoading = state.adminAccountRequestsLoading && state.adminAccountRequests === null
   const errorNote = `<div class="cuoti-account-note" data-error="true">${esc(state.adminAccountRequestsError || '读取失败')}</div>`
   const loadingNote = '<div class="cuoti-account-note">正在读取账号变更申请…</div>'
   const pendingNote = initialLoading ? loadingNote : state.adminAccountRequestsError ? errorNote : ''
   const historyNote = initialLoading ? loadingNote : state.adminAccountRequestsError ? errorNote : ''
-  const statusOptions = [['all', '全部状态'], ['pending', '审核中'], ['approved', '已通过'], ['rejected', '未通过'], ['withdrawn', '已撤回']]
-    .map(([value, label]) => `<option value="${value}"${filter.status === value ? ' selected' : ''}>${label}</option>`).join('')
+  const typeOptionsPending = adminRequestTypeOptions(pendingFilter.type || 'all')
+  const statusOptions = [['all', '全部状态'], ['approved', '已通过'], ['rejected', '未通过'], ['withdrawn', '已撤回']]
+    .map(([value, label]) => `<option value="${value}"${historyFilter.status === value ? ' selected' : ''}>${label}</option>`).join('')
+  const typeOptionsHistory = adminRequestTypeOptions(historyFilter.type || 'all')
   const pageSize = Number(state.adminRequestPageSize) || 10
   const pageSizeOptions = [10, 20, 50].map(value => `<option value="${value}"${value === pageSize ? ' selected' : ''}>${value} 条</option>`).join('')
   return `<div class="cuoti-admin-view-stack cuoti-admin-redesign">
     <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel">
       <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">操作区</span><h2>待处理申请</h2></div>
-      <p class="cuoti-account-note">正在走流程的申请不能删除，请先通过或拒绝；审核完成后会自动移到下方“信息区”的已处理记录。</p>
-      <label class="cuoti-admin-search-box cuoti-admin-operation-search"><span>操作搜索</span><input type="search" data-admin-request-pending-query value="${esc(state.adminRequestPendingQuery || '')}" placeholder="搜索待处理申请：账号 ID / 姓名 / 邮箱 / 原因"></label>
+      <p class="cuoti-account-note">正在走流程的申请不能删除，请先通过或拒绝；审核完成后会自动移到下方“信息区”的已处理记录。账号 ID 可直接输入，其他条件使用下拉筛选。</p>
+      <div class="cuoti-admin-request-filters cuoti-admin-pending-filters">
+        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-pending-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+        <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-pending-type>${typeOptionsPending}</select></label>
+        <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-pending-date-from value="${esc(pendingFilter.dateFrom || '')}"></label>
+        <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-pending-date-to value="${esc(pendingFilter.dateTo || '')}"></label>
+        <button class="cuoti-btn" type="button" data-admin-request-pending-reset>重置筛选</button>
+      </div>
       <div id="admin-request-pending-zone" class="cuoti-admin-request-zones">${adminAccountRequestPendingHtml(pendingNote)}</div>
     </section>
     <section class="cuoti-account-card cuoti-admin-requests-card cuoti-admin-info-panel">
       <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">信息区</span><h2>已处理记录</h2></div>
-      <p class="cuoti-account-note">已撤回、已通过或未通过的记录可以删除。筛选和搜索只查询服务端匹配的数据，数据量大时自动分页。</p>
-      <label class="cuoti-admin-search-box cuoti-admin-info-search"><span>信息搜索</span><input type="search" data-admin-request-history-query value="${esc(state.adminRequestHistoryQuery || '')}" placeholder="搜索已处理记录：账号 ID / 姓名 / 邮箱 / 原因"></label>
+      <p class="cuoti-account-note">已撤回、已通过或未通过的记录可以删除。支持按账号 ID、状态、变更类型和提交日期筛选，数据量大时自动分页。</p>
       <div class="cuoti-admin-request-filters">
-        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(filter.accountId || '')}" placeholder="输入账号 ID 筛选"></label>
+        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(historyFilter.accountId || '')}" placeholder="输入账号 ID"></label>
         <label class="cuoti-export-filter-field"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
-        <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(filter.dateFrom || '')}"></label>
-        <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(filter.dateTo || '')}"></label>
+        <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-type>${typeOptionsHistory}</select></label>
+        <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(historyFilter.dateFrom || '')}"></label>
+        <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(historyFilter.dateTo || '')}"></label>
         <label class="cuoti-export-filter-field"><span>每页显示</span><select data-admin-request-page-size>${pageSizeOptions}</select></label>
         <button class="cuoti-btn" type="button" data-admin-request-reset>重置筛选</button>
       </div>
@@ -5826,7 +5850,9 @@ function refreshSuperUserDataViews() {
 
 function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
   const busy = Boolean(state.adminReviewing)
-  const pendingEmptyText = state.superApprovalQuery ? '没有符合搜索条件的待审批注册申请。' : '当前没有待审批的注册申请。'
+  const approvalFilter = state.superApprovalFilter || {}
+  const approvalFiltered = Boolean(approvalFilter.accountId || (approvalFilter.status && approvalFilter.status !== 'all'))
+  const pendingEmptyText = approvalFiltered ? '没有符合筛选条件的待审批注册申请。' : '当前没有待审批的注册申请。'
   const pendingRows = pendingUsers.length ? pendingUsers.map(user => {
     const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
     const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
@@ -5863,6 +5889,7 @@ function registeredAccountsFilterHtml() {
   const pageSize = Number(state.superUserPageSize) || 10
   const pageSizeOptions = [10, 20, 50].map(value => `<option value="${value}"${value === pageSize ? ' selected' : ''}>${value} 条</option>`).join('')
   return `<div class="cuoti-registered-filters">
+    <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-user-account value="${esc(filter.accountId || '')}" placeholder="输入账号 ID"></label>
     <label class="cuoti-export-filter-field"><span>状态</span><select data-super-user-status>${statusOptions}</select></label>
     <label class="cuoti-export-filter-field"><span>每页显示</span><select data-super-user-page-size>${pageSizeOptions}</select></label>
     <button class="cuoti-btn" type="button" data-super-user-reset>重置筛选</button>
@@ -5879,19 +5906,25 @@ function adminAccountStatusPageHtml() {
   const rejectedUsers = state.superRejectedUsers || []
   const editing = state.superEditUser ? (state.superUsers || []).find(user => user.id === state.superEditUser) : null
   const filter = state.superUserFilter || {}
+  const approvalFilter = state.superApprovalFilter || {}
+  const approvalOptions = [['all', '全部审批状态'], ['pending', '待审批'], ['rejected', '已拒绝']]
+    .map(([value, label]) => `<option value="${value}"${approvalFilter.status === value ? ' selected' : ''}>${label}</option>`).join('')
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page cuoti-admin-redesign">
     <div class="cuoti-admin-view-stack">
     <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel">
       <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">操作区</span><h2>待审批账号</h2></div>
-      <p class="cuoti-account-note">在这里通过或不通过新注册账号的申请；通过后账号进入下方“信息区”，不通过后进入已拒绝记录。</p>
-      <label class="cuoti-admin-search-box cuoti-admin-operation-search"><span>操作搜索</span><input type="search" data-super-approval-query value="${esc(state.superApprovalQuery || '')}" placeholder="搜索待审批注册申请：姓名 / 账号 ID / 邮箱"></label>
+      <p class="cuoti-account-note">在这里通过或不通过新注册账号的申请；通过后账号进入下方“信息区”，不通过后进入已拒绝记录。账号 ID 可直接输入，审批状态使用下拉筛选。</p>
+      <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
+        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+        <label class="cuoti-export-filter-field"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
+        <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
+      </div>
       <div id="approval-workspace-host">${accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers)}</div>
     </section>
     ${editing ? superEditFormHtml(editing) : ''}
     <section class="cuoti-account-card cuoti-registered-card cuoti-admin-info-panel">
       <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">信息区</span><h2>已注册账号</h2></div>
       <p class="cuoti-account-note" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
-      <label class="cuoti-admin-search-box cuoti-admin-info-search"><span>信息搜索</span><input type="search" data-super-user-query value="${esc(filter.query || '')}" placeholder="搜索已注册账号：用户名 / 账号 ID / 邮箱 / 联系方式"></label>
       ${registeredAccountsFilterHtml()}
       <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
       <div id="super-user-pagination" class="cuoti-admin-pagination">${superUserPaginationHtml()}</div>
@@ -10132,47 +10165,50 @@ content.addEventListener('submit', event => {
 })
 
 content.addEventListener('input', event => {
-  if (event.target.matches('[data-admin-request-pending-query]')) {
-    state.adminRequestPendingQuery = event.target.value
+  if (event.target.matches('[data-admin-request-pending-account]')) {
+    state.adminRequestPendingFilter.accountId = event.target.value
     state.adminRequestPendingPage = 1
     scheduleAdminRequestLoad()
     return
   }
-  if (event.target.matches('[data-admin-request-history-query]')) {
-    state.adminRequestHistoryQuery = event.target.value
-    state.adminRequestHistoryPage = 1
+  if (event.target.matches('[data-admin-request-pending-date-from]')) {
+    state.adminRequestPendingFilter.dateFrom = event.target.value
+    state.adminRequestPendingPage = 1
+    scheduleAdminRequestLoad()
+    return
+  }
+  if (event.target.matches('[data-admin-request-pending-date-to]')) {
+    state.adminRequestPendingFilter.dateTo = event.target.value
+    state.adminRequestPendingPage = 1
     scheduleAdminRequestLoad()
     return
   }
   if (event.target.matches('[data-admin-request-account]')) {
-    state.adminRequestFilter.accountId = event.target.value
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter.accountId = event.target.value
     state.adminRequestHistoryPage = 1
     scheduleAdminRequestLoad()
     return
   }
   if (event.target.matches('[data-admin-request-date-from]')) {
-    state.adminRequestFilter.dateFrom = event.target.value
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter.dateFrom = event.target.value
     state.adminRequestHistoryPage = 1
     scheduleAdminRequestLoad()
     return
   }
   if (event.target.matches('[data-admin-request-date-to]')) {
-    state.adminRequestFilter.dateTo = event.target.value
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter.dateTo = event.target.value
     state.adminRequestHistoryPage = 1
     scheduleAdminRequestLoad()
     return
   }
-  if (event.target.matches('[data-super-user-query]')) {
-    state.superUserFilter.query = event.target.value
+  if (event.target.matches('[data-super-user-account]')) {
+    state.superUserFilter.accountId = event.target.value
     state.superUserPage = 1
     scheduleSuperUserLoad()
     return
   }
-  if (event.target.matches('[data-super-approval-query]')) {
-    state.superApprovalQuery = event.target.value
+  if (event.target.matches('[data-super-approval-account]')) {
+    state.superApprovalFilter.accountId = event.target.value
     scheduleSuperApprovalLoad()
     return
   }
@@ -10379,23 +10415,44 @@ content.addEventListener('change', event => {
     if (file) handleAccountAvatarFile(file)
     return
   }
-  if (event.target.matches('[data-admin-request-status]')) {
-    state.adminRequestFilter.status = event.target.value
+  if (event.target.matches('[data-admin-request-pending-type]')) {
+    state.adminRequestPendingFilter.type = event.target.value
     state.adminRequestPendingPage = 1
+    loadAdminAccountRequests(true, { soft: true })
+    return
+  }
+  if (event.target.matches('[data-admin-request-pending-date-from]')) {
+    state.adminRequestPendingFilter.dateFrom = event.target.value
+    state.adminRequestPendingPage = 1
+    loadAdminAccountRequests(true, { soft: true })
+    return
+  }
+  if (event.target.matches('[data-admin-request-pending-date-to]')) {
+    state.adminRequestPendingFilter.dateTo = event.target.value
+    state.adminRequestPendingPage = 1
+    loadAdminAccountRequests(true, { soft: true })
+    return
+  }
+  if (event.target.matches('[data-admin-request-status]')) {
+    state.adminRequestHistoryFilter.status = event.target.value
+    state.adminRequestHistoryPage = 1
+    loadAdminAccountRequests(true, { soft: true })
+    return
+  }
+  if (event.target.matches('[data-admin-request-type]')) {
+    state.adminRequestHistoryFilter.type = event.target.value
     state.adminRequestHistoryPage = 1
     loadAdminAccountRequests(true, { soft: true })
     return
   }
   if (event.target.matches('[data-admin-request-date-from]')) {
-    state.adminRequestFilter.dateFrom = event.target.value
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter.dateFrom = event.target.value
     state.adminRequestHistoryPage = 1
     loadAdminAccountRequests(true, { soft: true })
     return
   }
   if (event.target.matches('[data-admin-request-date-to]')) {
-    state.adminRequestFilter.dateTo = event.target.value
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter.dateTo = event.target.value
     state.adminRequestHistoryPage = 1
     loadAdminAccountRequests(true, { soft: true })
     return
@@ -10416,6 +10473,11 @@ content.addEventListener('change', event => {
   if (event.target.matches('[data-super-user-page-size]')) {
     state.superUserPageSize = Number(event.target.value) || 10
     state.superUserPage = 1
+    loadSuperUsers(true, { soft: true })
+    return
+  }
+  if (event.target.matches('[data-super-approval-status]')) {
+    state.superApprovalFilter.status = event.target.value
     loadSuperUsers(true, { soft: true })
     return
   }
@@ -10817,17 +10879,28 @@ content.addEventListener('click', event => {
   }
   const adminRequestReset = event.target.closest('[data-admin-request-reset]')
   if (adminRequestReset) {
-    state.adminRequestFilter = { accountId: '', status: 'all', dateFrom: '', dateTo: '' }
-    state.adminRequestHistoryQuery = ''
-    state.adminRequestPendingPage = 1
+    state.adminRequestHistoryFilter = { accountId: '', status: 'all', type: 'all', dateFrom: '', dateTo: '' }
     state.adminRequestHistoryPage = 1
+    loadAdminAccountRequests(true)
+    return
+  }
+  const adminRequestPendingReset = event.target.closest('[data-admin-request-pending-reset]')
+  if (adminRequestPendingReset) {
+    state.adminRequestPendingFilter = { accountId: '', type: 'all', dateFrom: '', dateTo: '' }
+    state.adminRequestPendingPage = 1
     loadAdminAccountRequests(true)
     return
   }
   const superUserReset = event.target.closest('[data-super-user-reset]')
   if (superUserReset) {
-    state.superUserFilter = { query: '', status: 'all' }
+    state.superUserFilter = { accountId: '', status: 'all' }
     state.superUserPage = 1
+    loadSuperUsers(true)
+    return
+  }
+  const superApprovalReset = event.target.closest('[data-super-approval-reset]')
+  if (superApprovalReset) {
+    state.superApprovalFilter = { accountId: '', status: 'all' }
     loadSuperUsers(true)
     return
   }
