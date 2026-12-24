@@ -567,7 +567,7 @@ function barsHtml(title, hint, items, color) {
   const total = items.reduce((sum, item) => sum + item.count, 0) || 1
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3><span>${esc(hint)}</span></div>
-    ${items.length === 0 ? '<div class="cuoti-stat-note">还没有数据</div>' : items.map((item, index) => `<div class="cuoti-rank-row">
+    ${items.length === 0 ? '<div class="cuoti-empty-mini">还没有数据</div>' : items.map((item, index) => `<div class="cuoti-rank-row">
       <div class="cuoti-rank">${String(index + 1).padStart(2, '0')}</div>
       <div>
         <div class="cuoti-rank-label"><span title="${esc(item.name)}">${esc(item.name)}</span><span>${item.count} · ${Math.round(item.count / total * 100)}%</span></div>
@@ -606,7 +606,7 @@ function recentHtml(cards, limit, title = '最近错题', options = {}) {
     : '日期'
   return `<div class="cuoti-panel">
     <div class="cuoti-panel-head"><h3>${esc(title)}</h3>${headActions}</div>
-    ${list.length === 0 ? `<div class="cuoti-stat-note">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
+    ${list.length === 0 ? `<div class="cuoti-empty-mini">${esc(options.empty || '还没有错题卡')}</div>` : `<div class="cuoti-table-wrap"><table class="cuoti-table">
       <thead><tr><th>${dateHeading}</th>${options.showType ? '<th>类型</th>' : ''}<th>学生</th><th>专题</th><th>知识点</th><th>错因</th>${options.showType ? '<th>标签</th>' : ''}<th>难度</th><th class="cuoti-review-head">复习</th><th>状态</th></tr></thead>
       <tbody>${list.map(card => cardRow(card, options)).join('')}</tbody>
     </table></div>`}
@@ -7887,13 +7887,16 @@ function accountPageHtml() {
           <span>账号 ID</span><strong>${esc(String(user.accountId ?? ''))}</strong>
         </div>
       </div>
-      <button class="cuoti-btn cuoti-profile-edit-btn" type="button" ${editing ? 'data-account-edit-cancel' : 'data-account-edit'}>${editing ? '取消编辑' : '编辑资料'}</button>
+      <div class="cuoti-profile-hero-actions">
+        ${editing ? '<button class="cuoti-btn cuoti-profile-cancel-btn" type="button" data-account-edit-cancel>取消</button>' : ''}
+        <button class="cuoti-btn cuoti-profile-edit-btn${editing ? ' cuoti-primary' : ''}" type="${editing ? 'submit' : 'button'}"${editing ? ' form="account-profile-form"' : ' data-account-edit'}${editing && state.accountSaving ? ' disabled' : ''}>${editing ? (state.accountSaving ? '保存中…' : '保存资料') : '编辑资料'}</button>
+      </div>
     </section>
     <section class="cuoti-account-card cuoti-profile-info-card">
       <div class="cuoti-profile-section-head">
         <div><span class="cuoti-profile-kicker">PROFILE</span><h2>基本信息</h2></div>
       </div>
-      ${editing ? `<form data-account-profile-form>
+      ${editing ? `<form id="account-profile-form" data-account-profile-form>
         <div class="cuoti-profile-form-grid">
           ${field('displayName', '用户名', 40, '例如：张老师')}
           ${field('birthday', '生日', 10, '', { type: 'date' })}
@@ -7903,10 +7906,7 @@ function accountPageHtml() {
           <label class="cuoti-account-field"><span>邮箱 <small>在账户安全中修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
           <label class="cuoti-account-field full"><span>个人简介</span><textarea data-account-field="bio" rows="4" maxlength="400" placeholder="选填，例如：负责初三数学错题整理">${esc(form.bio || '')}</textarea></label>
         </div>
-        <div class="cuoti-account-form-foot">
-          <button class="cuoti-btn cuoti-primary" type="submit"${state.accountSaving ? ' disabled' : ''}>${state.accountSaving ? '保存中…' : '保存资料'}</button>
-          ${notice}
-        </div>
+        ${notice ? `<div class="cuoti-profile-save-note">${notice}</div>` : ''}
       </form>` : `${profileFacts}${notice ? `<div class="cuoti-profile-view-notice">${notice}</div>` : ''}`}
     </section>
     <section class="cuoti-account-card cuoti-profile-security">

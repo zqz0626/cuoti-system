@@ -4948,3 +4948,23 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-imported-file-row { flex-direction: column; align-items: stretch; }
   .cuoti-imported-file-row > .cuoti-btn { width: 100%; }
 }
+
+/* Profile view/edit unified header actions */
+.cuoti-profile-hero-actions { flex: none; margin-left: auto; align-self: flex-start; display: flex; align-items: center; gap: 8px; }
+.cuoti-profile-hero-actions .cuoti-profile-edit-btn { margin-left: 0; align-self: auto; min-height: 34px; padding: 0 15px; border-radius: 10px; font-size: 12px; }
+.cuoti-profile-cancel-btn { flex: none; min-height: 34px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
+.cuoti-profile-save-note { margin-top: 12px; }
+.cuoti-profile-save-note .cuoti-account-message { display: block; }
+
+/* Empty states: centered and decorated */
+.cuoti-empty-mini { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 146px; padding: 28px 18px; border: 1px dashed color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border)); border-radius: 14px; background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--cuoti-accent) 7%, transparent), transparent 72%), color-mix(in srgb, var(--cuoti-surface-2) 36%, var(--cuoti-surface)); color: var(--cuoti-muted); font-size: 13px; line-height: 1.7; text-align: center; }
+.cuoti-empty-mini::before { content: "空"; flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 18%, var(--cuoti-border)); border-radius: 11px; background: color-mix(in srgb, var(--cuoti-accent) 8%, var(--cuoti-surface)); color: var(--cuoti-accent); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.cuoti-help-layout .cuoti-empty-mini { padding: 30px 16px; }
+.cuoti-empty { max-width: 720px; margin: 0 auto; padding: 38px 30px; display: flex; flex-direction: column; align-items: center; text-align: center; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 15%, var(--cuoti-border)); border-radius: 18px; background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--cuoti-accent) 8%, transparent), transparent 70%), var(--cuoti-surface); box-shadow: 0 10px 28px rgba(0,0,0,.04); }
+.cuoti-empty-icon { width: 50px; height: 50px; margin: 0 auto 14px; border-radius: 15px; }
+.cuoti-empty h2 { margin: 0 0 6px; }
+.cuoti-empty p { margin: 6px auto; }
+.cuoti-empty .cuoti-steps { text-align: left; }
+@media (max-width: 920px) {
+  .cuoti-profile-hero-actions { margin-left: 0; }
+}
