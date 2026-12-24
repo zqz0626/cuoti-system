@@ -855,6 +855,25 @@ DELETE /api/students/profile-analyses?id=<画像分析编号>
 
 `PATCH` 可改已保存画像的内容或名称，请求体带 `id`。带 `result`（结构与 `POST` 的 `result` 相同）时整份替换 `result`，并更新 `summary`、`confidence` 和 `updatedAt`；若同时带 `title`，会标记 `titleCustomized: true`，否则未自定义名称的记录会按新置信度自动更新默认名称，自定义名称保持不变。只带 `title` 时只重命名并标记 `titleCustomized: true`。返回更新后的文档。`DELETE` 只匹配 `type: "学生画像分析"` 的文档。画像历史需要 MongoDB，文件模式返回 409；缺少学生姓名、画像内容、编号，或名称为空/编号不存在时返回错误。
 
+## 社区
+
+社区接口都需要登录。帖子状态：`pending`（待审核）、`published`（已发布）、`removed`（已撤下）、`rejected`（未通过）。
+
+- `GET /api/community/settings`：返回 `guidelines` 和 `reviewRequired`。
+- `PATCH /api/community/settings`：超级管理员更新 `{guidelines, reviewRequired}`。
+- `GET /api/community/posts?view=feed&kind=all&sort=latest&page=1&pageSize=6`：社区广场，只返回 `published` 帖子；`kind` 可为 `all/help/share`，`sort` 可为 `latest/hot`，`postId=...` 可查看指定已发布帖子用于分享链接。
+- `GET /api/community/posts?view=mine&status=...`：自己的帖子，可按状态和分类筛选。
+- `GET /api/community/posts?view=admin&status=pending&kind=...&authorAccountId=...`：超级管理员审核列表，额外返回 `counts`。
+- `POST /api/community/posts`：发布帖子。请求体 `{kind:'help'|'share', title, content, media:[{name, dataUrl}]}`；`media` 支持图片（`data:image/png|jpeg|webp|gif;base64,...`）和视频（`data:video/mp4|webm|ogg;base64,...`），最多 8 个。开启审核时返回 `status:'pending'`。
+- `POST /api/community/posts/like`：`{id}`，切换当前用户点赞并返回 `{liked, likesCount}`。
+- `POST /api/community/posts/review`：超级管理员 `{id, action:'approve'|'reject', note}` 审查待审核帖子。
+- `POST /api/community/posts/remove`：超级管理员 `{id, reason}` 撤下任意帖子；`POST /api/community/posts/restore`：超级管理员 `{id}` 恢复发布。
+- `GET /api/community/comments?postId=...&page=...&pageSize=...`：帖子评论列表。
+- `POST /api/community/comments`：`{postId, content}` 发布评论；正文中的 `@昵称` 或 `@账号ID` 会解析并写入 `mentions`。
+- `POST /api/community/comments/like`：`{id}` 切换评论点赞。
+- `DELETE /api/community/comments?id=...`：删除评论（作者本人或超级管理员）。
+- `GET /api/community/media/:id`：读取帖子中的图片或视频，需要登录且帖子已发布（作者和超级管理员可查看自己/管理范围内的未发布帖子媒体）。
+
 ## 其他已有接口
 
 ```text

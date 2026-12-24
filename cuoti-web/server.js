@@ -13,6 +13,7 @@ import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, recordExportHistory, listExportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
+import { getCommunitySettings, saveCommunitySettings, listCommunityPosts, createCommunityPost, toggleCommunityPostLike, reviewCommunityPost, removeCommunityPost, restoreCommunityPost, listCommunityComments, createCommunityComment, toggleCommunityCommentLike, deleteCommunityComment, getCommunityMedia } from './lib/community.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, listUsersAdmin, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, deleteUsersBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, listAccountRequestsPage, createAccountRequest, updateAccountRequest, withdrawAccountRequest, deleteAccountRequest, deleteAccountRequestsBatch, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
@@ -748,6 +749,113 @@ const server = http.createServer(async (req, res) => {
         return
       }
       json(res, 200, { ok: true, data: { accounts: await listAccountAuditSummaries(), archives: await listDataAudits(), events: await listDataAuditLog(80) } })
+      return
+    }
+    const communityMediaMatch = url.pathname.match(/^\/api\/community\/media\/([a-f0-9]{24})$/i)
+    if (req.method === 'GET' && communityMediaMatch) {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const media = await getCommunityMedia(current, communityMediaMatch[1])
+      if (!media) { json(res, 404, { ok: false, error: '图片或视频不存在' }); return }
+      res.writeHead(200, {
+        'content-type': media.contentType,
+        'content-length': String(media.length),
+        'cache-control': 'private, max-age=3600',
+      })
+      media.stream.on('error', () => { try { res.end() } catch {} })
+      media.stream.pipe(res)
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/community/settings') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: await getCommunitySettings() })
+      return
+    }
+    if (req.method === 'PATCH' && url.pathname === '/api/community/settings') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await saveCommunitySettings(current, payload) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/community/posts') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, {
+        ok: true,
+        data: await listCommunityPosts(current, {
+          view: url.searchParams.get('view') || 'feed',
+          postId: url.searchParams.get('postId') || '',
+          kind: url.searchParams.get('kind') || 'all',
+          sort: url.searchParams.get('sort') || 'latest',
+          status: url.searchParams.get('status') || '',
+          authorAccountId: url.searchParams.get('authorAccountId') || '',
+          page: url.searchParams.get('page'),
+          pageSize: url.searchParams.get('pageSize'),
+        }),
+      })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/posts') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req, 40 * 1024 * 1024)
+      json(res, 201, { ok: true, data: await createCommunityPost(current, payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/posts/like') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await toggleCommunityPostLike(current, payload.id) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/posts/review') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await reviewCommunityPost(current, payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/posts/remove') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await removeCommunityPost(current, payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/posts/restore') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await restoreCommunityPost(current, payload.id) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/community/comments') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: await listCommunityComments(current, url.searchParams.get('postId'), { page: url.searchParams.get('page'), pageSize: url.searchParams.get('pageSize') }) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/comments') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 201, { ok: true, data: await createCommunityComment(current, payload) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/community/comments/like') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await toggleCommunityCommentLike(current, payload.id) })
+      return
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/community/comments') {
+      const current = await sessionUser(req)
+      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
+      json(res, 200, { ok: true, data: await deleteCommunityComment(current, url.searchParams.get('id')) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/data/export/catalog') {
