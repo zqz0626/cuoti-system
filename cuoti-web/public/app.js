@@ -6726,19 +6726,10 @@ function dataExportPageHtml() {
       : active === 'papers' ? exportPdfPickTabHtml(catalog, 'papers')
         : active === 'reports' ? exportPdfPickTabHtml(catalog, 'reports')
           : importHistoryTabHtml()
-  const historyCount = Array.isArray(state.importHistory) ? state.importHistory.length : null
   return `<div class="cuoti-account-page cuoti-super-page cuoti-export-page">
-    <section class="cuoti-export-hero">
-      <div class="cuoti-export-hero-copy">
-        <span class="cuoti-profile-kicker">IMPORT &amp; EXPORT</span>
-        <h2>导入导出</h2>
-        <p>按学生、题目、组卷或报告筛选并导出；也可以上传已有数据包，预览后导入当前账号。</p>
-      </div>
-      <div class="cuoti-export-hero-actions">
-        <button class="cuoti-btn cuoti-primary" type="button" data-export-import-pick${state.exportImportBusy ? ' disabled' : ''}>${state.exportImportBusy ? '正在读取…' : '上传数据包'}</button>
-        <button class="cuoti-btn" type="button" data-export-history-open>导入历史${historyCount ? `<span class="cuoti-export-history-count">${historyCount}</span>` : ''}</button>
-      </div>
-    </section>
+    <div class="cuoti-export-toolbar">
+      <button class="cuoti-btn" type="button" data-export-import-pick${state.exportImportBusy ? ' disabled' : ''}>${state.exportImportBusy ? '正在读取…' : '上传数据包'}</button>
+    </div>
     <input id="export-import-file" type="file" accept=".zip,application/zip" hidden>
     ${message ? `<div class="cuoti-export-message-row">${message}</div>` : ''}
     ${tabBody}
@@ -10360,8 +10351,6 @@ content.addEventListener('click', event => {
   if (transferStart) { startDirectTransfer(); return }
   const exportImportPick = event.target.closest('[data-export-import-pick]')
   if (exportImportPick) { document.getElementById('export-import-file')?.click(); return }
-  const exportHistoryOpen = event.target.closest('[data-export-history-open]')
-  if (exportHistoryOpen) { state.exportTab = 'history'; state.exportMessage = null; render(); return }
   const importHistoryRefresh = event.target.closest('[data-import-history-refresh]')
   if (importHistoryRefresh) { loadImportHistory(true); return }
   const exportRetry = event.target.closest('[data-export-retry]')

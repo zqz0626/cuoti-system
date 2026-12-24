@@ -4968,3 +4968,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 @media (max-width: 920px) {
   .cuoti-profile-hero-actions { margin-left: 0; }
 }
+
+/* Compact export page action toolbar */
+.cuoti-export-toolbar { display: flex; justify-content: flex-end; margin-bottom: -8px; }
+.cuoti-export-toolbar .cuoti-btn { height: 34px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
