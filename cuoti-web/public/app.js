@@ -5705,7 +5705,6 @@ function adminAccountRequestPendingHtml(overrideNote = '') {
     ? '<div class="cuoti-admin-request-empty">没有符合筛选条件的待处理申请。</div>'
     : '<div class="cuoti-admin-request-empty">当前没有待处理的账号变更申请。</div>'
   return `<div class="cuoti-admin-request-zone cuoti-admin-request-pending">
-    <div class="cuoti-admin-request-zone-head"><div><h3>待处理申请 <span>${state.adminRequestPendingTotal || 0}</span></h3></div></div>
     <div class="cuoti-admin-request-list">${overrideNote ? overrideNote : pending.length ? pending.map(adminAccountRequestCardHtml).join('') : empty}</div>
     ${overrideNote ? '' : adminRequestPaginationHtml('pending', state.adminRequestPendingPage || 1, state.adminRequestPendingPages || 1, state.adminRequestPendingTotal || 0)}
   </div>`
@@ -5724,7 +5723,6 @@ function adminAccountRequestHistoryHtml(overrideNote = '') {
   const selectedCount = selected.length
   return `<div class="cuoti-admin-request-zone cuoti-admin-request-history">
     <div class="cuoti-admin-request-zone-head">
-      <div><h3>已处理记录 <span>${state.adminRequestHistoryTotal || 0}</span></h3></div>
       <div class="cuoti-batch-toolbar">
         <label class="cuoti-batch-all"><input type="checkbox" data-admin-history-select-all${allSelected ? ' checked' : ''}${visibleIds.length && !overrideNote ? '' : ' disabled'}><span>全选本页</span></label>
         <button class="cuoti-btn cuoti-danger" type="button" data-admin-history-delete-selected${selectedCount && !overrideNote ? '' : ' disabled'}>批量删除${selectedCount ? `（${selectedCount}）` : ''}</button>
@@ -5743,6 +5741,42 @@ function refreshAdminRequestLists() {
   if (history) history.innerHTML = adminAccountRequestHistoryHtml()
 }
 
+function adminZoneIcon(kind) {
+  if (kind === 'action') {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6.2v5.1c0 4.4 3.1 7.8 7.5 9.4 4.4-1.6 7.5-5 7.5-9.4V6.2z"/><path d="m8.7 12.1 2.2 2.2 4.5-4.7"/></svg>'
+  }
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/><circle cx="18" cy="17" r="2.2"/><path d="m19.7 18.7 1.3 1.3"/></svg>'
+}
+
+function adminHeroHtml({ kicker, title, description, metrics = [] }) {
+  return `<div class="cuoti-admin-hero">
+    <div class="cuoti-admin-hero-copy">
+      <span class="cuoti-admin-kicker">${esc(kicker)}</span>
+      <h2>${esc(title)}</h2>
+      <p>${esc(description)}</p>
+    </div>
+    <div class="cuoti-admin-hero-stats">
+      ${metrics.map(item => `<div class="cuoti-admin-stat">
+        <strong>${esc(String(item.value ?? 0))}</strong>
+        <span>${esc(item.label)}</span>
+      </div>`).join('')}
+    </div>
+  </div>`
+}
+
+function adminPanelHeadHtml(kind, label, title, countText) {
+  return `<div class="cuoti-admin-zone-heading cuoti-admin-panel-head">
+    <div class="cuoti-admin-panel-title">
+      <span class="cuoti-admin-panel-icon cuoti-admin-icon-${kind}">${adminZoneIcon(kind)}</span>
+      <div class="cuoti-admin-panel-titles">
+        <span class="cuoti-admin-zone-badge">${esc(label)}</span>
+        <h2>${esc(title)}</h2>
+      </div>
+    </div>
+    <span class="cuoti-admin-count-pill">${esc(countText)}</span>
+  </div>`
+}
+
 function adminAccountRequestsHtml() {
   if (!isSuperAdmin()) return ''
   const pendingFilter = state.adminRequestPendingFilter || {}
@@ -5758,30 +5792,46 @@ function adminAccountRequestsHtml() {
   const typeOptionsHistory = adminRequestTypeOptions(historyFilter.type || 'all')
   const pageSize = Number(state.adminRequestPageSize) || 10
   const pageSizeOptions = [10, 20, 50].map(value => `<option value="${value}"${value === pageSize ? ' selected' : ''}>${value} 条</option>`).join('')
-  return `<div class="cuoti-admin-view-stack cuoti-admin-redesign">
-    <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel">
-      <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">操作区</span><h2>待处理申请</h2></div>
-      <p class="cuoti-account-note">正在走流程的申请不能删除，请先通过或拒绝；审核完成后会自动移到下方“信息区”的已处理记录。账号 ID 可直接输入，其他条件使用下拉筛选。</p>
-      <div class="cuoti-admin-request-filters cuoti-admin-pending-filters">
-        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-pending-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-        <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-pending-type>${typeOptionsPending}</select></label>
-        <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-pending-date-from value="${esc(pendingFilter.dateFrom || '')}"></label>
-        <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-pending-date-to value="${esc(pendingFilter.dateTo || '')}"></label>
-        <button class="cuoti-btn" type="button" data-admin-request-pending-reset>重置筛选</button>
+  const hero = adminHeroHtml({
+    kicker: 'ACCOUNT CHANGES',
+    title: '信息变更工作台',
+    description: '审核邮箱修改与账号注销申请，筛选、分页和批量清理都在一个工作台完成。',
+    metrics: [
+      { value: state.adminRequestPendingTotal || 0, label: '待处理申请' },
+      { value: state.adminRequestHistoryTotal || 0, label: '已处理记录' },
+    ],
+  })
+  return `<div class="cuoti-admin-view-stack cuoti-admin-redesign cuoti-admin-v2">
+    ${hero}
+    <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel cuoti-admin-panel-action">
+      ${adminPanelHeadHtml('action', '操作区', '待处理申请', `${state.adminRequestPendingTotal || 0} 条待处理`)}
+      <p class="cuoti-account-note cuoti-admin-panel-desc">正在走流程的申请不能删除，请先通过或拒绝；审核完成后会自动移到下方“信息区”的已处理记录。账号 ID 可直接输入，其他条件使用下拉筛选。</p>
+      <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
+        <div class="cuoti-admin-filter-caption"><span>筛选条件</span><small>账号 ID 可直接输入</small></div>
+        <div class="cuoti-admin-request-filters cuoti-admin-pending-filters">
+          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-pending-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-pending-type>${typeOptionsPending}</select></label>
+          <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-pending-date-from value="${esc(pendingFilter.dateFrom || '')}"></label>
+          <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-pending-date-to value="${esc(pendingFilter.dateTo || '')}"></label>
+          <button class="cuoti-btn" type="button" data-admin-request-pending-reset>重置筛选</button>
+        </div>
       </div>
       <div id="admin-request-pending-zone" class="cuoti-admin-request-zones">${adminAccountRequestPendingHtml(pendingNote)}</div>
     </section>
-    <section class="cuoti-account-card cuoti-admin-requests-card cuoti-admin-info-panel">
-      <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">信息区</span><h2>已处理记录</h2></div>
-      <p class="cuoti-account-note">已撤回、已通过或未通过的记录可以删除。支持按账号 ID、状态、变更类型和提交日期筛选，数据量大时自动分页。</p>
-      <div class="cuoti-admin-request-filters">
-        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(historyFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-        <label class="cuoti-export-filter-field"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
-        <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-type>${typeOptionsHistory}</select></label>
-        <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(historyFilter.dateFrom || '')}"></label>
-        <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(historyFilter.dateTo || '')}"></label>
-        <label class="cuoti-export-filter-field"><span>每页显示</span><select data-admin-request-page-size>${pageSizeOptions}</select></label>
-        <button class="cuoti-btn" type="button" data-admin-request-reset>重置筛选</button>
+    <section class="cuoti-account-card cuoti-admin-requests-card cuoti-admin-info-panel cuoti-admin-panel-info">
+      ${adminPanelHeadHtml('info', '信息区', '已处理记录', `${state.adminRequestHistoryTotal || 0} 条记录`)}
+      <p class="cuoti-account-note cuoti-admin-panel-desc">已撤回、已通过或未通过的记录可以删除。支持按账号 ID、状态、变更类型和提交日期筛选，数据量大时自动分页。</p>
+      <div class="cuoti-admin-filter-shell">
+        <div class="cuoti-admin-filter-caption"><span>筛选记录</span><small>可按状态、类型和日期组合筛选</small></div>
+        <div class="cuoti-admin-request-filters">
+          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(historyFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
+          <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-type>${typeOptionsHistory}</select></label>
+          <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(historyFilter.dateFrom || '')}"></label>
+          <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(historyFilter.dateTo || '')}"></label>
+          <label class="cuoti-export-filter-field"><span>每页显示</span><select data-admin-request-page-size>${pageSizeOptions}</select></label>
+          <button class="cuoti-btn" type="button" data-admin-request-reset>重置筛选</button>
+        </div>
       </div>
       <div id="admin-request-history-zone" class="cuoti-admin-request-zones">${adminAccountRequestHistoryHtml(historyNote)}</div>
     </section>
@@ -5796,7 +5846,7 @@ function superEditFormHtml(user) {
     ? `<span class="cuoti-account-message" data-error="${state.superEditMessage.error ? 'true' : 'false'}">${esc(state.superEditMessage.text)}</span>`
     : ''
   return `<section class="cuoti-account-card cuoti-super-edit">
-    <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">操作区</span><h2>编辑账号 · ID ${esc(String(user.accountId ?? ''))}</h2></div>
+    ${adminPanelHeadHtml('action', '操作区', `编辑账号 · ID ${String(user.accountId ?? '')}`, '编辑中')}
     <form data-super-user-form>
       <div class="cuoti-super-edit-grid">
         <label class="cuoti-account-field"><span>显示名 / 姓名</span><input data-super-user-field="displayName" value="${esc(form.displayName || '')}" maxlength="40" required></label>
@@ -5832,7 +5882,7 @@ function superUserRegisteredRowsHtml() {
       ${selector}
       <div class="cuoti-super-user-info">
         <div class="cuoti-account-row-title">
-          <strong>${esc(user.displayName)}</strong>
+          <strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong>
           <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>
           ${self ? '<span class="cuoti-account-role">当前登录</span>' : ''}
           <span class="cuoti-account-status" data-status="${esc(status)}">${esc(accountStatusText(status))}</span>
@@ -5895,7 +5945,7 @@ function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
     const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
     return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
       <div class="cuoti-super-user-info">
-        <div class="cuoti-account-row-title"><strong>${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="pending">${esc(accountStatusText('pending'))}</span></div>
+        <div class="cuoti-account-row-title"><strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="pending">${esc(accountStatusText('pending'))}</span></div>
         <small>邮箱：${esc(emailText)}</small>
         <small>注册于 ${esc(accountDateText(user.createdAt) || '未知')}</small>
         ${contact}${bio}
@@ -5906,11 +5956,10 @@ function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
   const pendingMore = state.superPendingTotal > pendingUsers.length
     ? `<div class="cuoti-admin-request-empty">还有 ${state.superPendingTotal - pendingUsers.length} 条待审批申请未显示，请先处理当前列表后刷新。</div>` : ''
   const rejectedTotal = state.superRejectedTotal || rejectedUsers.length
-  const rejectedRows = rejectedUsers.length ? `<details class="cuoti-approval-rejected"><summary>已拒绝的注册申请（${rejectedTotal}）</summary><div class="cuoti-super-list">${rejectedUsers.map(user => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><div class="cuoti-account-row-title"><strong>${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="rejected">${esc(accountStatusText('rejected'))}</span></div><small>${esc(user.email || '邮箱已释放')} · 申请于 ${esc(accountDateText(user.createdAt) || '未知')}</small></div></div>`).join('')}</div></details>` : ''
+  const rejectedRows = rejectedUsers.length ? `<details class="cuoti-approval-rejected"><summary>已拒绝的注册申请（${rejectedTotal}）</summary><div class="cuoti-super-list">${rejectedUsers.map(user => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><div class="cuoti-account-row-title"><strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="rejected">${esc(accountStatusText('rejected'))}</span></div><small>${esc(user.email || '邮箱已释放')} · 申请于 ${esc(accountDateText(user.createdAt) || '未知')}</small></div></div>`).join('')}</div></details>` : ''
   const rejectedMore = rejectedTotal > rejectedUsers.length
     ? `<div class="cuoti-admin-request-empty">仅显示最近 ${rejectedUsers.length} 条已拒绝申请，共 ${rejectedTotal} 条。</div>` : ''
   return `<div class="cuoti-account-approval-workspace">
-    <div class="cuoti-approval-zone-head"><h3>待审批 <span>${state.superPendingTotal || pendingUsers.length}</span></h3></div>
     <div class="cuoti-super-list">${pendingRows}</div>
     ${pendingMore}
     ${rejectedRows}
@@ -5945,23 +5994,40 @@ function adminAccountStatusPageHtml() {
   const approvalFilter = state.superApprovalFilter || {}
   const approvalOptions = [['all', '全部审批状态'], ['pending', '待审批'], ['rejected', '已拒绝']]
     .map(([value, label]) => `<option value="${value}"${approvalFilter.status === value ? ' selected' : ''}>${label}</option>`).join('')
-  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page cuoti-admin-redesign">
+  const hero = adminHeroHtml({
+    kicker: 'ACCOUNT STATUS',
+    title: '状态管理工作台',
+    description: '审批新注册账号，维护正常与冻结状态；批量注销前会自动归档工作区数据。',
+    metrics: [
+      { value: state.superPendingTotal || 0, label: '待审批' },
+      { value: state.superRejectedTotal || 0, label: '已拒绝' },
+      { value: state.superUserRegisteredTotal || 0, label: '正常 / 冻结账号' },
+    ],
+  })
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page cuoti-admin-redesign cuoti-admin-v2">
     <div class="cuoti-admin-view-stack">
-    <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel">
-      <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">操作区</span><h2>待审批账号</h2></div>
-      <p class="cuoti-account-note">在这里通过或不通过新注册账号的申请；通过后账号进入下方“信息区”，不通过后进入已拒绝记录。账号 ID 可直接输入，审批状态使用下拉筛选。</p>
-      <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
-        <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-        <label class="cuoti-export-filter-field"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
-        <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
+    ${hero}
+    <section class="cuoti-account-card cuoti-admin-operation-card cuoti-admin-actions-panel cuoti-admin-panel-action">
+      ${adminPanelHeadHtml('action', '操作区', '待审批账号', `${state.superPendingTotal || 0} 条待审批`)}
+      <p class="cuoti-account-note cuoti-admin-panel-desc">在这里通过或不通过新注册账号的申请；通过后账号进入下方“信息区”，不通过后进入已拒绝记录。账号 ID 可直接输入，审批状态使用下拉筛选。</p>
+      <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
+        <div class="cuoti-admin-filter-caption"><span>筛选待审批账号</span><small>账号 ID 可直接输入</small></div>
+        <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
+          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
+          <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
+        </div>
       </div>
       <div id="approval-workspace-host">${accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers)}</div>
     </section>
     ${editing ? superEditFormHtml(editing) : ''}
-    <section class="cuoti-account-card cuoti-registered-card cuoti-admin-info-panel">
-      <div class="cuoti-admin-zone-heading"><span class="cuoti-admin-zone-badge">信息区</span><h2>已注册账号</h2></div>
-      <p class="cuoti-account-note" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
-      ${registeredAccountsFilterHtml()}
+    <section class="cuoti-account-card cuoti-registered-card cuoti-admin-info-panel cuoti-admin-panel-info">
+      ${adminPanelHeadHtml('info', '信息区', '已注册账号', `${state.superUserTotal || 0} 条结果 · 共 ${state.superUserRegisteredTotal || 0} 个`)}
+      <p class="cuoti-account-note cuoti-admin-panel-desc" id="registered-total-text">共 ${state.superUserRegisteredTotal || 0} 个正常或冻结账号，当前筛选 ${state.superUserTotal || 0} 个。</p>
+      <div class="cuoti-admin-filter-shell">
+        <div class="cuoti-admin-filter-caption"><span>筛选已注册账号</span><small>按账号 ID、正常 / 冻结状态筛选</small></div>
+        ${registeredAccountsFilterHtml()}
+      </div>
       <div id="super-user-batch-toolbar" class="cuoti-batch-toolbar cuoti-batch-toolbar-list">${superUserBatchToolbarHtml()}</div>
       <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
       <div id="super-user-pagination" class="cuoti-admin-pagination">${superUserPaginationHtml()}</div>
@@ -8079,7 +8145,7 @@ function adminUsersHtml() {
     </div>`
   }).join('')
   const memberRows = members.map(user => `<div class="cuoti-account-member">
-    <div><strong>${esc(user.displayName)}</strong> <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
+    <div><strong class="cuoti-admin-name" data-initial="${esc(String(user.displayName || '?').slice(0, 1))}">${esc(user.displayName)}</strong> <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>${user.status === 'rejected' ? `<span class="cuoti-account-role">${esc(accountStatusText(user.status))}</span>` : ''}</div>
     <small>${esc([accountProfileSummary(user), user.email ? `邮箱 ${user.email}` : ''].filter(Boolean).join(' · ') || '未填写补充资料')}</small>
   </div>`).join('')
   let body = ''
