@@ -1,6 +1,6 @@
 # cuoti-web 开发交接指南（给 AI Agent）
 
-本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，涉及功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
+本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，前端样式标准看 [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)，后端书写/接口规范看 [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)，功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
 
 > 本文档按 **2026-12-18** 当前代码梳理。规模参考：`server.js` 约 880 行、`public/app.js` 约 7,700 行、`public/styles.css` 约 4,100 行；行数会变化，定位代码以函数名和章节为准。最后两章是验证清单和快速索引。
 
@@ -16,6 +16,7 @@
 - 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
 - 本机日常启动脚本是 `start-cuoti.ps1 -Port 8788`，它会准备 MongoDB、启动 Web 服务并打开浏览器。**8788 是启动脚本的参数，不一定是所有人固定的端口**；操作前先探测实际端口和 `/api/dashboard`。
 - 工作区里还有 `cuoti-dashboard`、`cuoti-system`、`cuoti-android` 等独立项目，除非用户明确要求，否则不要改动它们。
+- 分支约定：`main` 保持通用稳定功能；当前 `feature/community` 分支承载社区功能，不合并回主分支。其他功能用 `feature/<name>` 分支；提交/分支规范见 `BACKEND-STANDARDS.md`。
 
 ## 2. 启动与调试
 
@@ -88,6 +89,8 @@ cuoti-web/
 其他关键文档：
 
 - [API.md](./API.md)：接口请求示例和字段；
+- [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：颜色、排版、组件和交互标准（浅色/深色 token 唯一说明）；
+- [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由/响应契约、参数校验、安全与文档规范；
 - [lib/docs/HELP.md](./lib/docs/HELP.md)：**应用内帮助**读取的文档；
 - [使用文档.md](./使用文档.md)：给老师看的功能说明；
 - [CLOUD.md](./CLOUD.md)、`Dockerfile`、`docker-compose.yml`：云部署与鉴权。
@@ -303,6 +306,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 6.3 样式
 
+- 颜色、排版、间距、组件与状态的标准见 [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)；`public/styles.css` 顶部是唯一的 canonical theme token 区块（`--cuoti-bg` 等），不要在后面再追加第二套主题变量。状态色用 `--cuoti-success/-warning/-danger/-soft` 等语义 token，不要新增硬编码状态色。
 - 目标主题是暖纸浅色 + 深色两套固定色，不要跟随外部/DSH 主题；变量定义在 `styles.css` 顶部的 `:root` 和 `html[data-theme="light"]`。
 - `styles.css` 已经很大，且**靠文件末尾的后置规则覆盖前面的规则**。新增 UI 修改时优先追加 CSS（或用已有类），不要大范围重排/删除旧样式；同名选择器可能存在多条，改完用浏览器实测 computed style。
 - 常用类：`.cuoti-btn`、`.cuoti-primary`、`.cuoti-ai-*`、`.cuoti-ai-standard-editor`、`.cuoti-ai-outline-editor`、`.cuoti-ai-final-preview`、`.cuoti-ai-select-*`。默认控件外观（`select` 箭头、搜索框图标、滚动条）是全局后置样式，紧凑控件有单独覆盖（例如 `.cuoti-page-size select`）。

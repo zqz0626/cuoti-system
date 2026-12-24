@@ -232,3 +232,11 @@ F:\错题系统样例
 - 后端 `server.js` 是唯一入口，默认经 `lib/mongo-store.js` 读写 MongoDB；未配置 MongoDB 时回退到 `lib/data.js` 读取题卡、`lib/paper.js` 保存组卷和回写复习次数。目录自包含，不依赖 DSH 插件目录。
 - 题卡图片通过 `/api/asset` 按题卡目录读取，只允许图片文件，不能读取目录外文件。
 - 深色/浅色两套都是固定实色、不透明，不跟随 DSH 主题背景。
+
+## 开发文档
+
+- [AGENTS.md](./AGENTS.md)：开发交接总览（启动、架构、数据存储、交互约定、验证清单）。
+- [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：前端颜色、排版、间距、组件与状态标准；`public/styles.css` 顶部 canonical token 区块的唯一说明。
+- [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由与响应契约、参数校验、安全、审计/导出规范、接口文档与分支提交规范。
+- [API.md](./API.md)：HTTP 接口索引与字段说明。
+- 分支：`main` 不包含社区功能；社区功能在 `feature/community` 分支开发，不合并回主分支。
