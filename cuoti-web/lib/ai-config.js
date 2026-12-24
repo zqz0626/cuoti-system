@@ -543,3 +543,34 @@ export async function testAiConfig(configId = '', draft = {}) {
     reply: String(body.choices?.[0]?.message?.content || '').slice(0, 40),
   }
 }
+
+export function getAccountAiAuditSummary(ownerId) {
+  const id = String(ownerId || '').trim()
+  if (!id) return { available: false, configs: [], activeConfigId: '', prompts: null }
+  const file = ownerSettingsFile(id)
+  let raw = {}
+  try {
+    if (fs.existsSync(file)) raw = JSON.parse(fs.readFileSync(file, 'utf8')) || {}
+  } catch {
+    raw = {}
+  }
+  const savedConfigs = Array.isArray(raw.configs) ? raw.configs : []
+  const configs = savedConfigs.map(item => ({
+    id: String(item.id || ''),
+    name: String(item.name || '未命名配置'),
+    baseUrl: String(item.baseUrl || ''),
+    model: String(item.model || ''),
+    hasKey: Boolean(item.apiKey),
+  }))
+  if (!configs.length && (raw.baseUrl || raw.model)) {
+    configs.push({ id: 'default', name: '默认配置', baseUrl: String(raw.baseUrl || ''), model: String(raw.model || ''), hasKey: Boolean(raw.apiKey) })
+  }
+  let prompts = null
+  try { prompts = resolvePromptSettings(raw.prompts || {}) } catch { prompts = null }
+  return {
+    available: fs.existsSync(file),
+    configs,
+    activeConfigId: String(raw.activeConfigId || configs[0]?.id || ''),
+    prompts,
+  }
+}

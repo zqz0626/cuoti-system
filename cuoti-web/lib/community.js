@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { GridFSBucket, ObjectId } from 'mongodb'
 import { mongoDatabase } from './mongo-store.js'
+import { logDataAuditEvent } from './data-audit.js'
 
 const DEFAULT_GUIDELINES = `欢迎来到错题系统社区。
 
@@ -151,6 +152,7 @@ export async function saveCommunitySettings(actor, input = {}) {
     { $set: { guidelines, reviewRequired, updatedAt: new Date(), updatedBy: actor.id } },
     { upsert: true },
   )
+  await logDataAuditEvent('community_settings_updated', actor, { reviewRequired, guidelinesLength: guidelines.length })
   return getCommunitySettings()
 }
 
@@ -250,6 +252,7 @@ export async function createCommunityPost(actor, input = {}) {
     }
     throw error
   }
+  await logDataAuditEvent('community_post_created', actor, { postId, kind, title, postStatus: doc.status, mediaCount: media.length })
   return publicPost(doc, actor)
 }
 
@@ -326,6 +329,7 @@ export async function reviewCommunityPost(actor, input = {}) {
     { $set: { status, reviewNote: cleanText(input.note, 500), reviewedAt: new Date(), reviewedBy: actor.id, updatedAt: new Date() } },
     { returnDocument: 'after' },
   )
+  await logDataAuditEvent('community_post_reviewed', actor, { postId: post.id, title: post.title, postStatus: status, action })
   return publicPost(updated, actor)
 }
 
@@ -338,6 +342,7 @@ export async function removeCommunityPost(actor, input = {}) {
     { $set: { status: 'removed', removedReason: cleanText(input.reason, 300), removedAt: new Date(), removedBy: actor.id, updatedAt: new Date() } },
     { returnDocument: 'after' },
   )
+  await logDataAuditEvent('community_post_removed', actor, { postId: post.id, title: post.title, postStatus: 'removed', reason: cleanText(input.reason, 300) })
   return publicPost(updated, actor)
 }
 
@@ -350,6 +355,7 @@ export async function restoreCommunityPost(actor, postId) {
     { $set: { status: 'published', reviewNote: '', updatedAt: new Date() }, $unset: { removedReason: '', removedAt: '', removedBy: '' } },
     { returnDocument: 'after' },
   )
+  await logDataAuditEvent('community_post_restored', actor, { postId: post.id, title: post.title, postStatus: 'published' })
   return publicPost(updated, actor)
 }
 
@@ -389,6 +395,7 @@ export async function createCommunityComment(actor, input = {}) {
   }
   await comments().insertOne(doc)
   await posts().updateOne({ id: post.id }, { $inc: { commentCount: 1 } })
+  await logDataAuditEvent('community_comment_created', actor, { postId: post.id, commentId: doc.id, title: post.title })
   return publicComment(doc, actor)
 }
 
@@ -410,6 +417,7 @@ export async function deleteCommunityComment(actor, commentId) {
   if (actor?.role !== 'super_admin' && comment.authorId !== actor?.id) throw httpError(403, '只能删除自己的评论')
   await comments().deleteOne({ id: comment.id })
   await posts().updateOne({ id: comment.postId, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } })
+  await logDataAuditEvent('community_comment_deleted', actor, { postId: comment.postId, commentId: comment.id })
   return { deleted: true, id: comment.id, postId: comment.postId }
 }
 

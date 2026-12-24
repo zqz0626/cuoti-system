@@ -339,7 +339,27 @@ GET /api/superadmin/data-audits?ownerId=账号内部ID
 GET /api/superadmin/data-audits?archiveId=归档编号
 ```
 
-第一个返回 `accounts`（每个账号的显示名、账号 ID、状态和当前数据数量）、已注销账号的归档列表以及最近导出/导入/归档事件；第二个返回指定账号当前的只读数据摘要（学生、题库、组卷、报告文档、导入 PDF）；第三个返回指定归档的摘要。三者都只允许超级管理员访问，AI 设置不会返回；注销归档数据保存在独立审计集合中。
+第一个返回 `accounts`（每个账号的显示名、账号 ID、状态和当前数据数量）、已注销账号的归档列表以及最近导出/导入/归档事件；第二个返回指定账号当前的只读数据摘要（学生、题库、组卷、报告文档、导入 PDF）；第三个返回指定归档的摘要。三者都只允许超级管理员访问，兼容旧前端和旧测试；AI 设置不在这三个旧接口中返回。
+
+详细的数据审计接口（仅超级管理员，非管理员返回 403）：
+
+```http
+GET /api/superadmin/audit/accounts?accountId=&keyword=&status=&role=&hasData=&sort=&page=&pageSize=
+GET /api/superadmin/audit/account?ownerId=&section=overview&page=&pageSize=&...
+GET /api/superadmin/audit/account-item?ownerId=&section=&itemId=
+GET /api/superadmin/audit/logs?accountId=&category=&event=&q=&dateFrom=&dateTo=&page=&pageSize=
+GET /api/superadmin/audit/archive?archiveId=&section=overview&page=&pageSize=&...
+GET /api/superadmin/audit/archive-item?archiveId=&section=&itemId=
+```
+
+- `audit/accounts` 返回分页的 `items`，每个账号包含 `role`、`status`、`email`、`createdAt`、`lastLoginAt` 和各类 `counts`；还返回筛选后的 `totals`、`totalAll`、`facets`。`keyword` 搜索显示名、邮箱、内部 ID 和账号 ID；`hasData` 可为 `yes` / `no`；`sort` 支持 `accountId`、`lastLoginDesc`、`createdDesc`、`name`、`studentsDesc`、`cardsDesc`、`papersDesc`、`documentsDesc`。
+- `audit/account?section=overview` 返回账号资料、`counts`（学生、错题、同类型题、组卷、文档、报告、画像、导入文件、快照、社区帖子、社区评论、日志、AI 配置）、`facets`、`ai` 配置元信息和最近 `recentLogs`。
+- `section=students` 支持 `q`、`grade`、`group`、`sort`、`page`、`pageSize`；`section=cards` 支持 `q`、`cardType=wrong|similar`、`student`、`grade`、`topic`、`point`、`cause`、`difficulty`、`status`、`source`、`tag`、`hasImages=yes|no`、`dateFrom`、`dateTo`、`sort`；`section=papers` 支持 `q`、`student`、`scope`、`dateFrom`、`dateTo`、`sort`；`section=documents` 支持 `q`、`type`、`student`、`dateFrom`、`dateTo`、`sort`；`section=importedFiles` 支持 `q`、`kind`、`student`、`dateFrom`、`dateTo`；`section=snapshots` 支持 `q`、`dateFrom`、`dateTo`；`section=communityPosts` 支持 `q`、`kind`、`status`、`dateFrom`、`dateTo`；`section=communityComments` 支持 `q`、`dateFrom`、`dateTo`。`q` 都按该分类的多个文本字段做不区分大小写的正则搜索。
+- `section=logs` 合并 `account_audit`（作为 `userId` 或 `actorId`）和 `data_audit_log`（作为 `actorId` 或 `details.targetAccountId`），支持 `q`、`category=account|data`、`event`、`direction=actor|subject`、`dateFrom`、`dateTo`、`page`、`pageSize`；每条包含 `source`、`event`、`eventLabel`、`description`、`at`、`actor`、`subject`、`direction`、`details`。
+- `section=ai` 只返回脱敏后的 `configs`（名称、模型、API 地址、`hasKey`）、`activeConfigId` 和提示词/标准/大纲配置；任何接口都不会返回 `apiKey` 明文。注销归档不包含 AI 设置。
+- `audit/account-item` 返回该账号某条内容的完整原始字段（学生、题目、组卷、报告文档、快照、社区帖子/评论等），去掉 `ownerId`；题目的图片 Data URL、报告的完整结果等都在详情接口返回。
+- `audit/archive?section=overview` 返回注销归档的元信息、计数、`recentLogs` 和 `facets`；可用 `section=students|cards|papers|documents|snapshots|logs` 分别筛选、搜索、分页；`audit/archive-item` 按归档记录 ID 返回完整归档内容。归档分类的筛选参数与账号审计对应分类一致。
+- `audit/logs` 是全局账号操作 + 数据操作时间线，支持按 `accountId`（可输入已注销账号 ID）、`category`、`event`、`q`、`dateFrom`、`dateTo`、`page`、`pageSize` 筛选，返回 `items`、`total`、`totalPages`、`eventOptions`。
 
 ## 大纲
 
@@ -505,7 +525,7 @@ content-type: application/json
 
 ## AI 设置（模型连接与提示词）
 
-以下模型配置、分析标准和提示词大纲都与当前登录账号绑定，每个账号单独存储在 `ai-settings-accounts/<账号>.json`；其他账号无法读取或使用，数据导出包、导入包和数据审计归档均不包含这些 AI 设置。`CUOTI_AI_*` 环境变量配置只对超级管理员显示。账号注销时会删除该账号的 AI 设置文件。
+以下模型配置、分析标准和提示词大纲都与当前登录账号绑定，每个账号单独存储在 `ai-settings-accounts/<账号>.json`；其他账号无法读取或使用，数据导出包、导入包和注销归档均不包含这些 AI 设置。超级管理员可在数据审计中查看配置元信息、提示词/标准/大纲，但不会返回 API Key 明文。`CUOTI_AI_*` 环境变量配置只对超级管理员显示。账号注销时会删除该账号的 AI 设置文件。
 
 ```http
 GET /api/settings/ai

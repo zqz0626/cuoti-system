@@ -294,6 +294,19 @@ const state = {
   dataAuditAccountLoading: false,
   dataAuditAccountError: '',
   dataAuditTab: 'accounts',
+  auditList: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1, totalAll: 0, totals: null, facets: null },
+  auditListFilter: { accountId: '', status: 'all', role: 'all', keyword: '', hasData: 'all', sort: 'accountId', pageSize: 10 },
+  auditGlobalLogs: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1, eventOptions: [] },
+  auditGlobalFilter: { accountId: '', category: 'all', event: 'all', q: '', dateFrom: '', dateTo: '', pageSize: 20 },
+  auditArchiveFilter: { accountId: '', keyword: '', dateFrom: '', dateTo: '', page: 1, pageSize: 10 },
+  auditSection: 'overview',
+  auditSectionData: null,
+  auditSectionLoading: false,
+  auditSectionError: '',
+  auditSectionFilters: {},
+  auditItem: null,
+  auditItemLoading: false,
+  auditItemError: '',
   communityFeed: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1 },
   communityFeedFilter: { kind: 'all', sort: 'latest', pageSize: 6 },
   communityMine: { items: null, loading: false, error: '', page: 1, total: 0, totalPages: 1 },
@@ -5844,7 +5857,16 @@ function render() {
       content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
       return
     }
-    if (state.dataAudits === null && !state.dataAuditsLoading && !state.dataAuditsError) loadDataAudits()
+    if (state.dataAuditAccountView || state.dataAuditView) {
+      const detail = state.dataAuditAccountView ? state.dataAuditAccountDetail : state.dataAuditDetail
+      if (!detail && !state.auditSectionLoading && !state.auditSectionError && !state.auditSectionData) loadAuditSection('overview')
+    } else if (state.dataAuditTab === 'accounts') {
+      if (state.auditList.items === null && !state.auditList.loading && !state.auditList.error) loadAuditList()
+    } else if (state.dataAuditTab === 'events') {
+      if (state.auditGlobalLogs.items === null && !state.auditGlobalLogs.loading && !state.auditGlobalLogs.error) loadAuditGlobalLogs()
+    } else if (state.dataAudits === null && !state.dataAuditsLoading && !state.dataAuditsError) {
+      loadDataAudits()
+    }
     content.innerHTML = dataAuditPageHtml()
     return
   }
@@ -7149,7 +7171,7 @@ function dataAuditDetailHtml(detail) {
     </section>
   </div>`
 }
-function dataAuditPageHtml() {
+function legacyDataAuditPageHtml() {
   if (state.dataAuditAccountView) {
     if (state.dataAuditAccountDetail && state.dataAuditAccountDetail.id === state.dataAuditAccountView) return dataAuditAccountDetailHtml(state.dataAuditAccountDetail)
     return `<div class="cuoti-account-page cuoti-super-page"><section class="cuoti-account-card"><div class="cuoti-data-audit-head"><button class="cuoti-btn" type="button" data-data-audit-back>返回列表</button></div>${state.dataAuditAccountError ? `<div class="cuoti-account-note" data-error="true">${esc(state.dataAuditAccountError)}</div>` : '<div class="cuoti-account-note">正在读取账号数据…</div>'}</section></div>`
@@ -7214,7 +7236,876 @@ function dataAuditPageHtml() {
       <div class="cuoti-super-list">${eventsBody}</div>
     </section>
   </div></div>`
-}const EXPORT_SELECTION_KEYS = {
+}
+/* ---------- detailed data audit UI (accounts, archives, global logs) ---------- */
+
+function auditRoleText(role) { return role === 'super_admin' ? '超级管理员' : '教师' }
+function auditStatusText(status) { return status === 'deleted' ? '已注销' : accountStatusText(status || 'active') }
+function auditPaginationHtml(target, attr) {
+  if (!target || (target.totalPages || 1) <= 1) return target?.total ? `<span class="cuoti-audit-total">共 ${target.total} 条</span>` : ''
+  const page = target.page || 1
+  const pages = target.totalPages || 1
+  const button = (value, label, disabled) => `<button class="cuoti-btn" type="button" data-audit-page="${attr}" data-audit-page-value="${value}"${disabled ? ' disabled' : ''}>${label}</button>`
+  return `<div class="cuoti-audit-pagination"><span>第 ${page} / ${pages} 页 · 共 ${target.total} 条</span><div>${button('first', '首页', page <= 1)}${button('prev', '上一页', page <= 1)}${button('next', '下一页', page >= pages)}${button('last', '末页', page >= pages)}</div></div>`
+}
+
+function defaultAuditListFilter() {
+  return { accountId: '', status: 'all', role: 'all', keyword: '', hasData: 'all', sort: 'accountId', pageSize: 10 }
+}
+function defaultAuditGlobalFilter() {
+  return { accountId: '', category: 'all', event: 'all', q: '', dateFrom: '', dateTo: '', pageSize: 20 }
+}
+function defaultAuditArchiveFilter() {
+  return { accountId: '', keyword: '', dateFrom: '', dateTo: '', page: 1, pageSize: 10 }
+}
+function defaultAuditSectionFilter(section) {
+  const base = { page: 1, pageSize: section === 'logs' ? 15 : 10 }
+  if (section === 'students') return { ...base, q: '', grade: 'all', group: 'all', sort: 'name' }
+  if (section === 'cards') return { ...base, q: '', cardType: 'all', student: 'all', grade: 'all', topic: 'all', point: 'all', cause: 'all', difficulty: 'all', status: 'all', source: 'all', tag: 'all', hasImages: 'all', dateFrom: '', dateTo: '', sort: 'dateDesc' }
+  if (section === 'papers') return { ...base, q: '', student: 'all', scope: 'all', dateFrom: '', dateTo: '', sort: 'dateDesc' }
+  if (section === 'documents') return { ...base, q: '', type: 'all', student: 'all', dateFrom: '', dateTo: '', sort: 'createdDesc' }
+  if (section === 'importedFiles') return { ...base, q: '', kind: 'all', student: 'all', dateFrom: '', dateTo: '' }
+  if (section === 'snapshots') return { ...base, q: '', dateFrom: '', dateTo: '' }
+  if (section === 'communityPosts') return { ...base, q: '', kind: 'all', status: 'all', dateFrom: '', dateTo: '' }
+  if (section === 'communityComments') return { ...base, q: '', dateFrom: '', dateTo: '' }
+  if (section === 'logs') return { ...base, q: '', category: 'all', event: 'all', direction: 'all', dateFrom: '', dateTo: '' }
+  return { ...base }
+}
+function auditSectionFilter(section) {
+  if (!state.auditSectionFilters[section]) state.auditSectionFilters[section] = defaultAuditSectionFilter(section)
+  return state.auditSectionFilters[section]
+}
+function auditDetailViewing() {
+  return state.view === 'dataAudit' && (state.dataAuditAccountView || state.dataAuditView)
+}
+
+async function loadAuditList(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.auditList.loading || (state.auditList.items && !force)) return
+  state.auditList.loading = true
+  state.auditList.error = ''
+  if (state.view === 'dataAudit' && !auditDetailViewing() && state.dataAuditTab === 'accounts') render()
+  try {
+    const filter = state.auditListFilter || defaultAuditListFilter()
+    const params = new URLSearchParams()
+    for (const key of ['accountId', 'keyword', 'status', 'role', 'hasData', 'sort', 'pageSize']) {
+      const value = String(filter[key] ?? '').trim()
+      if (value && value !== 'all') params.set(key, value)
+    }
+    params.set('page', String(state.auditList.page || 1))
+    const response = await fetch(`/api/superadmin/audit/accounts?${params.toString()}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const data = body.data || {}
+    state.auditList = {
+      ...state.auditList, items: data.items || [], page: data.page || 1, total: data.total || 0, totalPages: data.totalPages || 1,
+      totalAll: data.totalAll || 0, totals: data.totals || null, facets: data.facets || null, loading: false, error: '',
+    }
+  } catch (error) {
+    state.auditList.error = error.message || String(error)
+    if (state.auditList.items === null) state.auditList.items = []
+  } finally {
+    state.auditList.loading = false
+    if (state.view === 'dataAudit' && !auditDetailViewing() && state.dataAuditTab === 'accounts') render()
+  }
+}
+
+async function loadAuditGlobalLogs(force = false) {
+  if (!isSuperAdmin()) return
+  if (state.auditGlobalLogs.loading || (state.auditGlobalLogs.items && !force)) return
+  state.auditGlobalLogs.loading = true
+  state.auditGlobalLogs.error = ''
+  if (state.view === 'dataAudit' && !auditDetailViewing() && state.dataAuditTab === 'events') render()
+  try {
+    const filter = state.auditGlobalFilter || defaultAuditGlobalFilter()
+    const params = new URLSearchParams()
+    for (const key of ['accountId', 'category', 'event', 'q', 'dateFrom', 'dateTo', 'pageSize']) {
+      const value = String(filter[key] ?? '').trim()
+      if (value && value !== 'all') params.set(key, value)
+    }
+    params.set('page', String(state.auditGlobalLogs.page || 1))
+    const response = await fetch(`/api/superadmin/audit/logs?${params.toString()}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const data = body.data || {}
+    state.auditGlobalLogs = { ...state.auditGlobalLogs, items: data.items || [], page: data.page || 1, total: data.total || 0, totalPages: data.totalPages || 1, eventOptions: data.eventOptions || [], loading: false, error: '' }
+  } catch (error) {
+    state.auditGlobalLogs.error = error.message || String(error)
+    if (state.auditGlobalLogs.items === null) state.auditGlobalLogs.items = []
+  } finally {
+    state.auditGlobalLogs.loading = false
+    if (state.view === 'dataAudit' && !auditDetailViewing() && state.dataAuditTab === 'events') render()
+  }
+}
+
+async function loadAuditSection(section = 'overview') {
+  if (!isSuperAdmin()) return
+  const isAccount = Boolean(state.dataAuditAccountView)
+  const targetId = isAccount ? state.dataAuditAccountView : state.dataAuditView
+  if (!targetId || state.auditSectionLoading) return
+  const nextSection = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'snapshots', 'communityPosts', 'communityComments', 'logs', 'ai'].includes(section) ? section : 'overview'
+  state.auditSection = nextSection
+  state.auditSectionLoading = true
+  state.auditSectionError = ''
+  state.auditItem = null
+  state.auditItemError = ''
+  state.auditItemLoading = false
+  if (state.view === 'dataAudit') render()
+  try {
+    const params = new URLSearchParams({ section: nextSection })
+    params.set(isAccount ? 'ownerId' : 'archiveId', targetId)
+    if (nextSection !== 'overview') {
+      const filter = auditSectionFilter(nextSection)
+      for (const [key, value] of Object.entries(filter)) {
+        const text = String(value ?? '').trim()
+        if (text && text !== 'all') params.set(key, text)
+      }
+    }
+    const endpoint = isAccount ? '/api/superadmin/audit/account' : '/api/superadmin/audit/archive'
+    const response = await fetch(`${endpoint}?${params.toString()}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    const data = body.data || {}
+    if (nextSection === 'overview') {
+      if (isAccount) state.dataAuditAccountDetail = data.overview
+      else state.dataAuditDetail = data.overview
+    }
+    state.auditSectionData = data
+  } catch (error) {
+    state.auditSectionError = error.message || String(error)
+  } finally {
+    state.auditSectionLoading = false
+    if (state.view === 'dataAudit') render()
+  }
+}
+
+async function openAuditAccount(ownerId) {
+  if (!isSuperAdmin() || !ownerId) return
+  state.dataAuditView = ''
+  state.dataAuditDetail = null
+  state.dataAuditDetailError = ''
+  state.dataAuditAccountView = ownerId
+  state.dataAuditAccountDetail = null
+  state.dataAuditAccountError = ''
+  state.dataAuditAccountLoading = false
+  state.auditSection = 'overview'
+  state.auditSectionData = null
+  state.auditSectionLoading = false
+  state.auditSectionError = ''
+  state.auditSectionFilters = {}
+  state.auditItem = null
+  state.auditItemLoading = false
+  state.auditItemError = ''
+  render()
+  await loadAuditSection('overview')
+}
+async function openAuditArchive(archiveId) {
+  if (!isSuperAdmin() || !archiveId) return
+  state.dataAuditAccountView = ''
+  state.dataAuditAccountDetail = null
+  state.dataAuditAccountError = ''
+  state.dataAuditView = archiveId
+  state.dataAuditDetail = null
+  state.dataAuditDetailError = ''
+  state.dataAuditDetailLoading = false
+  state.auditSection = 'overview'
+  state.auditSectionData = null
+  state.auditSectionLoading = false
+  state.auditSectionError = ''
+  state.auditSectionFilters = {}
+  state.auditItem = null
+  state.auditItemLoading = false
+  state.auditItemError = ''
+  render()
+  await loadAuditSection('overview')
+}
+function closeAuditDetail() {
+  state.dataAuditAccountView = ''
+  state.dataAuditAccountDetail = null
+  state.dataAuditAccountError = ''
+  state.dataAuditView = ''
+  state.dataAuditDetail = null
+  state.dataAuditDetailError = ''
+  state.auditSection = 'overview'
+  state.auditSectionData = null
+  state.auditSectionLoading = false
+  state.auditSectionError = ''
+  state.auditSectionFilters = {}
+  state.auditItem = null
+  state.auditItemError = ''
+  state.auditItemLoading = false
+  render()
+}
+async function openAuditItem(section, itemId) {
+  if (!isSuperAdmin() || !section || !itemId) return
+  const isAccount = Boolean(state.dataAuditAccountView)
+  const targetId = isAccount ? state.dataAuditAccountView : state.dataAuditView
+  if (!targetId) return
+  state.auditItem = null
+  state.auditItemError = ''
+  state.auditItemLoading = true
+  render()
+  try {
+    const params = new URLSearchParams({ section, itemId })
+    params.set(isAccount ? 'ownerId' : 'archiveId', targetId)
+    const endpoint = isAccount ? '/api/superadmin/audit/account-item' : '/api/superadmin/audit/archive-item'
+    const response = await fetch(`${endpoint}?${params.toString()}`, { cache: 'no-store' })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.auditItem = body.data
+  } catch (error) {
+    state.auditItemError = error.message || String(error)
+  } finally {
+    state.auditItemLoading = false
+    render()
+  }
+}
+function closeAuditItem() {
+  state.auditItem = null
+  state.auditItemError = ''
+  state.auditItemLoading = false
+  render()
+}
+function auditSectionLabel(section) {
+  return ({
+    overview: '账号概览', students: '学生', cards: '题库', papers: '组卷', documents: '报告与文档',
+    importedFiles: '导入 PDF', snapshots: '快照', communityPosts: '社区帖子', communityComments: '社区评论',
+    ai: 'AI 设置', logs: '操作日志',
+  }[section] || section)
+}
+
+function auditLogSourceText(source) { return source === 'data' ? '数据操作' : '账号操作' }
+function auditLogDirectionText(direction) {
+  if (direction === 'actor') return '本账号发起'
+  if (direction === 'subject') return '作用于本账号'
+  return ''
+}
+function auditLogItemHtml(item, options = {}) {
+  const details = item.details && typeof item.details === 'object' ? item.details : null
+  const hasDetails = details && Object.values(details).some(value => value !== '' && value !== null && value !== undefined && !(typeof value === 'object' && !Object.keys(value).length))
+  const actor = item.actor?.displayName ? `操作人 ${item.actor.displayName}${item.actor.accountId != null ? `（ID ${item.actor.accountId}）` : ''}` : ''
+  const subject = item.subject?.displayName ? `关联账号 ${item.subject.displayName}${item.subject.accountId != null ? `（ID ${item.subject.accountId}）` : ''}` : ''
+  const direction = auditLogDirectionText(item.direction)
+  return `<div class="cuoti-audit-log-item">
+    <div class="cuoti-audit-log-mark" data-source="${esc(item.source)}">${item.source === 'data' ? '数' : '账'}</div>
+    <div class="cuoti-audit-log-main">
+      <div class="cuoti-audit-log-title"><strong>${esc(item.eventLabel || item.event)}</strong><span class="cuoti-audit-pill" data-source="${esc(item.source)}">${esc(auditLogSourceText(item.source))}</span>${direction && options.showDirection ? `<span class="cuoti-audit-pill" data-direction="${esc(item.direction)}">${esc(direction)}</span>` : ''}</div>
+      <p class="cuoti-audit-log-desc">${esc(item.description || item.eventLabel || '')}</p>
+      <div class="cuoti-audit-log-meta"><span>${esc([actor, subject, accountDateText(item.at) || item.at].filter(Boolean).join(' · '))}</span><small>${esc(item.event || '')}</small></div>
+      ${hasDetails ? `<details class="cuoti-audit-log-details"><summary>查看详情</summary><pre>${esc(auditJsonString(details))}</pre></details>` : ''}
+    </div>
+  </div>`
+}
+
+function auditLogJsonSafe(value, exclude = []) {
+  const skip = new Set(exclude)
+  const seen = new WeakSet()
+  const redact = /api[-_]?key|authorization|secret|password/i
+  return JSON.stringify(value, (key, item) => {
+    if (key === 'ownerId' || skip.has(key) || redact.test(key)) return undefined
+    if (item && typeof item === 'object') {
+      if (seen.has(item)) return '[重复引用]'
+      seen.add(item)
+    }
+    return item
+  }, 2)
+}
+function auditJsonString(value) { try { return auditLogJsonSafe(value) } catch { return String(value) } }
+function auditJsonBlockHtml(value, exclude = []) {
+  let text = ''
+  try { text = auditLogJsonSafe(value, exclude) } catch { text = String(value) }
+  return `<pre class="cuoti-audit-pre">${esc(text)}</pre>`
+}
+
+function auditOptionHtml(options, current, allLabel = '全部') {
+  const first = allLabel ? `<option value="all"${current === 'all' || current === '' ? ' selected' : ''}>${esc(allLabel)}</option>` : ''
+  return first + (options || []).map(option => {
+    const value = Array.isArray(option) ? option[0] : option
+    const label = Array.isArray(option) ? option[1] : option
+    return `<option value="${esc(String(value))}"${String(current) === String(value) ? ' selected' : ''}>${esc(String(label))}</option>`
+  }).join('')
+}
+function auditFilterFieldHtml(label, inner, cls = '') {
+  return `<label class="cuoti-audit-filter-field ${cls}"><span>${esc(label)}</span>${inner}</label>`
+}
+function auditSelectControl(attr, current, options, allLabel = '全部', auto = true) {
+  return `<select ${attr}${auto ? ' data-audit-auto="1"' : ''}>${auditOptionHtml(options, current, allLabel)}</select>`
+}
+function auditInputControl(attr, value, placeholder = '', enter = '') {
+  return `<input type="text" ${attr}${enter ? ` data-audit-enter="${enter}"` : ''} value="${esc(value || '')}" placeholder="${esc(placeholder)}" autocomplete="off">`
+}
+function auditFilterActionsHtml(attr) {
+  return `<div class="cuoti-audit-filter-actions"><button class="cuoti-btn cuoti-primary" type="button" data-audit-search="${attr}">搜索</button><button class="cuoti-btn" type="button" data-audit-reset="${attr}">重置筛选</button></div>`
+}
+
+function auditListFiltersHtml() {
+  const f = state.auditListFilter || defaultAuditListFilter()
+  const facets = state.auditList.facets || {}
+  return `<div class="cuoti-audit-filter-grid">
+    ${auditFilterFieldHtml('账号 ID', auditInputControl('data-audit-list-filter="accountId"', f.accountId, '输入账号 ID', 'list'))}
+    ${auditFilterFieldHtml('搜索', auditInputControl('data-audit-list-filter="keyword"', f.keyword, '姓名 / 邮箱 / 账号 ID', 'list'))}
+    ${auditFilterFieldHtml('账号状态', auditSelectControl('data-audit-list-filter="status"', f.status, (facets.statuses || ['active', 'disabled', 'pending', 'rejected']).map(status => [status, auditStatusText(status)])))}
+    ${auditFilterFieldHtml('账号角色', auditSelectControl('data-audit-list-filter="role"', f.role, [['super_admin', '超级管理员'], ['user', '教师']]))}
+    ${auditFilterFieldHtml('数据情况', auditSelectControl('data-audit-list-filter="hasData"', f.hasData, [['yes', '有业务数据'], ['no', '暂无业务数据']]))}
+    ${auditFilterFieldHtml('排序', auditSelectControl('data-audit-list-filter="sort"', f.sort, [['accountId', '账号 ID'], ['lastLoginDesc', '最近登录'], ['createdDesc', '最近注册'], ['name', '显示名'], ['studentsDesc', '学生最多'], ['cardsDesc', '题目最多'], ['papersDesc', '组卷最多'], ['documentsDesc', '文档最多']]))}
+    ${auditFilterFieldHtml('每页显示', auditSelectControl('data-audit-list-filter="pageSize"', String(f.pageSize), [['10', '10 条'], ['20', '20 条'], ['50', '50 条']]))}
+    ${auditFilterActionsHtml('list')}
+  </div>`
+}
+function auditAccountsPageHtml() {
+  const list = state.auditList
+  const totals = list.totals || {}
+  let body = ''
+  if (list.loading && list.items === null) body = '<div class="cuoti-loading">正在读取账号数据…</div>'
+  else if (list.error) body = `<div class="cuoti-audit-error">${esc(list.error)}<button class="cuoti-btn" type="button" data-audit-list-refresh>重试</button></div>`
+  else if (!list.items?.length) body = '<div class="cuoti-audit-empty"><strong>没有符合条件的账号</strong><p>可以清空账号 ID 或搜索词，或调整状态、角色和数据情况筛选。</p></div>'
+  else body = `<div class="cuoti-audit-rows">${list.items.map(account => `<div class="cuoti-audit-account-row" data-data-audit-account-row="${esc(account.id)}">
+    <div class="cuoti-audit-row-main">
+      <div class="cuoti-audit-row-title"><strong>${esc(account.displayName || '未命名账号')}</strong><span class="cuoti-account-handle">ID ${esc(String(account.accountId ?? ''))}</span><span class="cuoti-audit-pill" data-role="${esc(account.role || 'user')}">${esc(auditRoleText(account.role || 'user'))}</span><span class="cuoti-audit-pill" data-status="${esc(account.status || 'active')}">${esc(auditStatusText(account.status || 'active'))}</span></div>
+      <div class="cuoti-audit-row-meta"><span>${account.email ? `邮箱 ${esc(account.email)}` : '未填写邮箱'}</span><span>注册 ${esc(accountDateText(account.createdAt) || '未知')}</span><span>最近登录 ${esc(accountDateText(account.lastLoginAt) || '从未登录')}</span></div>
+      <div class="cuoti-audit-count-chips">${[
+        ['students', '学生'], ['wrongCards', '错题'], ['similarCards', '同类型题'], ['papers', '组卷'], ['reports', '报告'], ['profiles', '画像'], ['documents', '文档'], ['importedFiles', '导入 PDF'], ['snapshots', '快照'], ['communityPosts', '社区帖子'], ['communityComments', '社区评论'],
+      ].map(([key, label]) => `<span class="cuoti-audit-count-chip${Number(account.counts?.[key]) ? '' : ' is-empty'}">${label} ${Number(account.counts?.[key]) || 0}</span>`).join('')}</div>
+    </div>
+    <div class="cuoti-audit-row-actions"><button class="cuoti-btn cuoti-primary" type="button" data-data-audit-account="${esc(account.id)}">查看全部数据</button></div>
+  </div>`).join('')}</div>${auditPaginationHtml(list, 'list')}`
+  const tiles = [
+    ['accounts', '账号总数', totalAuditNumber(totals.accounts ?? list.total)], ['students', '学生总数', totals.students], ['cards', '错题与同类型题', totals.cards], ['papers', '组卷', totals.papers], ['documents', '报告与文档', totals.documents], ['communityPosts', '社区帖子', totals.communityPosts],
+  ]
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">只读查看每个账号的全部业务数据、报告与文档、社区内容、AI 设置和操作日志；筛选和搜索都在服务端完成，不修改任何数据。</p></div><div><button class="cuoti-btn" type="button" data-audit-list-refresh>刷新</button></div></div>
+    <div class="cuoti-audit-stat-grid">${tiles.map(([key, label, value]) => `<div class="cuoti-audit-stat"><span>${esc(label)}</span><strong>${esc(String(Number(value) || 0))}</strong></div>`).join('')}</div>
+    <section class="cuoti-account-card cuoti-audit-panel">
+      <div class="cuoti-audit-panel-head"><h3>账号列表</h3><small>${list.totalAll ? `全部 ${list.totalAll} 个账号 · 当前筛选 ${list.total || 0} 个` : '可按账号 ID、姓名、邮箱、状态、角色和数据情况筛选'}</small></div>
+      ${auditListFiltersHtml()}
+      ${body}
+    </section>
+  </div>`
+}
+function totalAuditNumber(value) { return Number(value) || 0 }
+
+function filteredAuditArchives() {
+  const f = state.auditArchiveFilter || defaultAuditArchiveFilter()
+  const accountId = String(f.accountId || '').trim()
+  const keyword = String(f.keyword || '').trim().toLowerCase()
+  return (state.dataAudits || []).filter(archive => {
+    if (accountId && String(archive.targetAccountId ?? '') !== accountId && String(archive._id || '') !== accountId) return false
+    if (f.dateFrom && String(archive.createdAt || '').slice(0, 10) < f.dateFrom) return false
+    if (f.dateTo && String(archive.createdAt || '').slice(0, 10) > f.dateTo) return false
+    if (keyword) {
+      const hay = [archive.targetDisplayName, archive.targetEmail, archive.targetAccountId, archive._id, archive.hostDisplayName].join(' ').toLowerCase()
+      if (!hay.includes(keyword)) return false
+    }
+    return true
+  })
+}
+function auditArchiveFiltersHtml() {
+  const f = state.auditArchiveFilter || defaultAuditArchiveFilter()
+  return `<div class="cuoti-audit-filter-grid">
+    ${auditFilterFieldHtml('原账号 ID', auditInputControl('data-audit-archive-filter="accountId"', f.accountId, '输入原账号 ID', 'archive'))}
+    ${auditFilterFieldHtml('搜索', auditInputControl('data-audit-archive-filter="keyword"', f.keyword, '姓名 / 原邮箱 / 归档 ID', 'archive'))}
+    ${auditFilterFieldHtml('归档日期从', `<input type="date" data-audit-archive-filter="dateFrom" data-audit-auto="1" value="${esc(f.dateFrom || '')}">`)}
+    ${auditFilterFieldHtml('归档日期到', `<input type="date" data-audit-archive-filter="dateTo" data-audit-auto="1" value="${esc(f.dateTo || '')}">`)}
+    ${auditFilterFieldHtml('每页显示', auditSelectControl('data-audit-archive-filter="pageSize"', String(f.pageSize), [['10', '10 条'], ['20', '20 条'], ['50', '50 条']]))}
+    ${auditFilterActionsHtml('archive')}
+  </div>`
+}
+function auditArchivesPageHtml() {
+  const list = state.dataAudits
+  const loading = state.dataAuditsLoading && list === null
+  const error = state.dataAuditsError
+  const filtered = filteredAuditArchives()
+  const filter = state.auditArchiveFilter || defaultAuditArchiveFilter()
+  const pageSize = Number(filter.pageSize) || 10
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const page = Math.min(Math.max(1, Number(filter.page) || 1), pages)
+  filter.page = page
+  const rows = filtered.slice((page - 1) * pageSize, page * pageSize)
+  let body = ''
+  if (loading) body = '<div class="cuoti-loading">正在读取注销归档…</div>'
+  else if (error) body = `<div class="cuoti-audit-error">${esc(error)}</div>`
+  else if (!rows.length) body = '<div class="cuoti-audit-empty"><strong>没有符合条件的归档</strong><p>可以调整原账号 ID、搜索词或归档日期。</p></div>'
+  else body = `<div class="cuoti-audit-rows">${rows.map(archive => `<div class="cuoti-audit-account-row" data-data-audit-row="${esc(archive._id)}">
+    <div class="cuoti-audit-row-main">
+      <div class="cuoti-audit-row-title"><strong>${esc(archive.targetDisplayName || '未命名账号')}</strong><span class="cuoti-account-handle">原 ID ${esc(String(archive.targetAccountId ?? ''))}</span><span class="cuoti-audit-pill" data-status="deleted">已注销</span></div>
+      <div class="cuoti-audit-row-meta"><span>归档于 ${esc(accountDateText(archive.createdAt) || '')}</span><span>操作人 ${esc(archive.hostDisplayName || '超级管理员')}</span>${archive.targetEmail ? `<span>原邮箱 ${esc(archive.targetEmail)}</span>` : ''}</div>
+      <div class="cuoti-audit-row-meta"><span>${esc(dataAuditCountText(archive.counts))}</span><span>归档 ID ${esc(archive._id)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions"><button class="cuoti-btn cuoti-primary" type="button" data-data-audit-view="${esc(archive._id)}">查看归档全部内容</button></div>
+  </div>`).join('')}</div><div class="cuoti-audit-pagination"><span>第 ${page} / ${pages} 页 · 共 ${filtered.length} 条</span><div><button class="cuoti-btn" type="button" data-audit-archive-page="first"${page <= 1 ? ' disabled' : ''}>首页</button><button class="cuoti-btn" type="button" data-audit-archive-page="prev"${page <= 1 ? ' disabled' : ''}>上一页</button><button class="cuoti-btn" type="button" data-audit-archive-page="next"${page >= pages ? ' disabled' : ''}>下一页</button><button class="cuoti-btn" type="button" data-audit-archive-page="last"${page >= pages ? ' disabled' : ''}>末页</button></div></div>`
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">这里保存账号注销前的完整工作区快照、账号轨迹和操作日志，仍可筛选、搜索和逐条查看原始内容。</p></div><div><button class="cuoti-btn" type="button" data-audit-archive-refresh>刷新</button></div></div>
+    <section class="cuoti-account-card cuoti-audit-panel">
+      <div class="cuoti-audit-panel-head"><h3>注销归档</h3><small>共 ${(list || []).length} 份归档 · 当前筛选 ${filtered.length} 份 · 仅超级管理员可查看</small></div>
+      ${auditArchiveFiltersHtml()}
+      ${body}
+    </section>
+  </div>`
+}
+
+function auditGlobalFiltersHtml() {
+  const f = state.auditGlobalFilter || defaultAuditGlobalFilter()
+  const events = (state.auditGlobalLogs.eventOptions || []).map(event => [event, accountAuditLabel(event)])
+  return `<div class="cuoti-audit-filter-grid">
+    ${auditFilterFieldHtml('账号 ID', auditInputControl('data-audit-global-filter="accountId"', f.accountId, '输入账号 ID', 'global'))}
+    ${auditFilterFieldHtml('搜索', auditInputControl('data-audit-global-filter="q"', f.q, '事件 / 操作人 / 详情关键词', 'global'))}
+    ${auditFilterFieldHtml('日志来源', auditSelectControl('data-audit-global-filter="category"', f.category, [['account', '账号操作'], ['data', '数据操作']]))}
+    ${auditFilterFieldHtml('事件类型', auditSelectControl('data-audit-global-filter="event"', f.event, events, '全部事件'))}
+    ${auditFilterFieldHtml('日期从', `<input type="date" data-audit-global-filter="dateFrom" data-audit-auto="1" value="${esc(f.dateFrom || '')}">`)}
+    ${auditFilterFieldHtml('日期到', `<input type="date" data-audit-global-filter="dateTo" data-audit-auto="1" value="${esc(f.dateTo || '')}">`)}
+    ${auditFilterFieldHtml('每页显示', auditSelectControl('data-audit-global-filter="pageSize"', String(f.pageSize), [['20', '20 条'], ['50', '50 条'], ['100', '100 条']]))}
+    ${auditFilterActionsHtml('global')}
+  </div>`
+}
+function accountAuditLabel(event) {
+  const known = {
+    login_success: '密码登录成功', login_code: '验证码登录', logout: '退出登录', registration_created: '提交注册申请', registration_approved: '注册申请通过', registration_rejected: '注册申请未通过', profile_updated: '修改个人资料', password_changed: '修改密码', password_reset: '邮箱重置密码', email_verified: '验证邮箱', verification_sent: '发送验证码', account_request_created: '提交账号申请', account_request_updated: '修改账号申请', account_request_withdrawn: '撤回账号申请', account_request_deleted: '删除账号申请', account_request_deleted_batch: '批量删除账号申请', account_request_rejected: '拒绝账号申请', account_request_approved: '通过账号申请', superadmin_user_updated: '管理员修改账号信息', superadmin_user_deleted: '管理员注销账号并归档', superadmin_users_deleted_batch: '管理员批量注销账号', data_exported: '导出数据包', data_imported: '导入数据包', data_transferred: '复制数据给账号', account_deleted_archive: '注销账号并归档', community_post_created: '发布社区帖子', community_post_reviewed: '审核社区帖子', community_post_removed: '撤下社区帖子', community_post_restored: '恢复社区帖子', community_comment_created: '发表社区评论', community_comment_deleted: '删除社区评论', community_settings_updated: '更新社区公约与审核设置',
+  }
+  return known[event] || event
+}
+function auditGlobalEventsPageHtml() {
+  const logs = state.auditGlobalLogs
+  let body = ''
+  if (logs.loading && logs.items === null) body = '<div class="cuoti-loading">正在读取操作日志…</div>'
+  else if (logs.error) body = `<div class="cuoti-audit-error">${esc(logs.error)}<button class="cuoti-btn" type="button" data-audit-global-refresh>重试</button></div>`
+  else if (!logs.items?.length) body = '<div class="cuoti-audit-empty"><strong>没有符合条件的操作日志</strong><p>可以清空账号 ID、关键字或日期范围后重试。</p></div>'
+  else body = `<div class="cuoti-audit-log-list">${logs.items.map(item => auditLogItemHtml(item)).join('')}</div>${auditPaginationHtml(logs, 'global')}`
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">集中查看账号登录、资料修改、注册审批、管理员操作、数据导入导出、数据转移、社区发布与审核等操作轨迹，可按账号、事件、日期和关键词筛选。</p></div><div><button class="cuoti-btn" type="button" data-audit-global-refresh>刷新</button></div></div>
+    <section class="cuoti-account-card cuoti-audit-panel">
+      <div class="cuoti-audit-panel-head"><h3>操作记录</h3><small>${logs.total ? `当前筛选 ${logs.total} 条` : '账号操作与数据操作统一时间线'}</small></div>
+      ${auditGlobalFiltersHtml()}
+      ${body}
+    </section>
+  </div>`
+}
+
+
+function auditImportedKindText(kind) { return kind === 'paper_pdf' ? '组卷 PDF' : kind === 'report_pdf' ? '报告 PDF' : (kind || '导入文件') }
+function auditCommunityKindText(kind) { return kind === 'share' ? '分享' : '求助' }
+function auditCommunityStatusText(status) { return ({ pending: '审核中', published: '已发布', removed: '已撤下', rejected: '未通过' }[status] || status || '未知') }
+function auditItemButtonHtml(section, id, label = '查看全部字段') {
+  return `<button class="cuoti-btn" type="button" data-audit-item-open="${esc(id)}" data-audit-item-section="${esc(section)}">${esc(label)}</button>`
+}
+
+function auditSectionFiltersControlsHtml(overview) {
+  const section = state.auditSection
+  const f = auditSectionFilter(section)
+  const facets = overview?.facets || {}
+  const sel = (key, label, options, allLabel = '全部') => auditFilterFieldHtml(label, auditSelectControl(`data-audit-filter="${key}"`, f[key], options, allLabel))
+  const input = (key, label, placeholder) => auditFilterFieldHtml(label, auditInputControl(`data-audit-filter="${key}"`, f[key], placeholder, 'section'), key === 'q' ? 'cuoti-audit-q-field' : '')
+  const date = (key, label) => auditFilterFieldHtml(label, `<input type="date" data-audit-filter="${key}" data-audit-auto="1" value="${esc(f[key] || '')}">`)
+  const pageSizeOptions = (section === 'logs' ? [10, 15, 30, 50] : [5, 10, 20, 50]).map(size => [String(size), `${size} 条`])
+  const pageSize = sel('pageSize', '每页显示', pageSizeOptions)
+  let fields = []
+  if (section === 'students') {
+    fields = [
+      input('q', '搜索', '姓名 / 年级 / 分组 / 学生 ID'),
+      sel('grade', '年级', (facets.studentGrades || []).map(value => [value, value])),
+      sel('group', '分组', [...(facets.studentGroups || []).map(value => [value, value]), ...(facets.blanks?.studentGroup ? [['__none__', '未分组']] : [])]),
+      sel('sort', '排序', [['name', '姓名 A-Z'], ['nameDesc', '姓名 Z-A'], ['newest', '最新创建'], ['oldest', '最早创建']]),
+      pageSize,
+    ]
+  } else if (section === 'cards') {
+    fields = [
+      input('q', '搜索', '题目 / 学生 / 知识点 / 错因 / 解析 / 标签 / 来源'),
+      sel('cardType', '题目类型', [['wrong', '错题'], ['similar', '同类型题']]),
+      sel('student', '学生', [...(facets.cardStudents || []).map(value => [value, value]), ...(facets.blanks?.cardStudent ? [['__none__', '未指定学生']] : [])]),
+      sel('grade', '年级', (facets.cardGrades || []).map(value => [value, value])),
+      sel('topic', '专题', (facets.cardTopics || []).map(value => [value, value])),
+      sel('point', '知识点', (facets.cardPoints || []).map(value => [value, value])),
+      sel('cause', '错因', (facets.cardCauses || []).map(value => [value, value])),
+      sel('difficulty', '难度', (facets.cardDifficulties || []).map(value => [value, value])),
+      sel('status', '分析状态', (facets.cardStatuses || []).map(value => [value, value])),
+      sel('source', '来源', (facets.cardSources || []).map(value => [value, value])),
+      sel('tag', '标签', (facets.cardTags || []).map(value => [value, value])),
+      sel('hasImages', '图片附件', [['yes', '有图片'], ['no', '无图片']]),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      sel('sort', '排序', [['dateDesc', '日期最新'], ['dateAsc', '日期最早'], ['reviewCountDesc', '复习次数最多'], ['updatedDesc', '最近修改']]),
+      pageSize,
+    ]
+  } else if (section === 'papers') {
+    fields = [
+      input('q', '搜索', '组卷标题 / 学生 / 题目 / 答案'),
+      sel('student', '学生', (facets.paperStudents || []).map(value => [value, value])),
+      sel('scope', '组卷范围', [['student', '学生组卷'], ['all', '跨学生组卷']]),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      sel('sort', '排序', [['dateDesc', '日期最新'], ['dateAsc', '日期最早'], ['createdAsc', '创建时间最早'], ['title', '标题']]),
+      pageSize,
+    ]
+  } else if (section === 'documents') {
+    const types = [...new Set([...(facets.documentTypes || []), '学习报告', '学生画像分析'])]
+    fields = [
+      input('q', '搜索', '标题 / 学生 / 类型 / 摘要 / 正文 / 报告内容'),
+      sel('type', '文档类型', types.map(value => [value, value])),
+      sel('student', '学生', (facets.documentStudents || []).map(value => [value, value])),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      sel('sort', '排序', [['createdDesc', '创建时间最新'], ['dateAsc', '创建时间最早'], ['updatedDesc', '最近修改']]),
+      pageSize,
+    ]
+  } else if (section === 'importedFiles') {
+    fields = [
+      input('q', '搜索', '文件标题 / 文件名 / 学生 / 类型'),
+      sel('kind', '导入类型', (facets.importedKinds || []).map(value => [value, auditImportedKindText(value)])),
+      sel('student', '学生', (facets.importedStudents || []).map(value => [value, value])),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      pageSize,
+    ]
+  } else if (section === 'snapshots') {
+    fields = [
+      input('q', '搜索', '类型 / 创建时间'),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      pageSize,
+    ]
+  } else if (section === 'communityPosts') {
+    fields = [
+      input('q', '搜索', '帖子标题 / 正文 / 审核说明 / 撤下原因'),
+      sel('kind', '帖子分类', [['help', '求助'], ['share', '分享']]),
+      sel('status', '帖子状态', [['pending', '审核中'], ['published', '已发布'], ['removed', '已撤下'], ['rejected', '未通过']]),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      pageSize,
+    ]
+  } else if (section === 'communityComments') {
+    fields = [
+      input('q', '搜索', '评论正文'),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      pageSize,
+    ]
+  } else if (section === 'logs') {
+    const eventOptions = (state.auditSectionData?.eventOptions || []).map(event => [event, accountAuditLabel(event)])
+    fields = [
+      input('q', '搜索', '事件 / 操作人 / 详情关键词'),
+      sel('category', '日志来源', [['account', '账号操作'], ['data', '数据操作']]),
+      sel('event', '事件类型', eventOptions, '全部事件'),
+      sel('direction', '方向', [['actor', '本账号发起'], ['subject', '作用于本账号']]),
+      date('dateFrom', '日期从'), date('dateTo', '日期到'),
+      pageSize,
+    ]
+  }
+  return fields.length ? `<div class="cuoti-audit-filter-grid">${fields.join('')}${auditFilterActionsHtml('section')}</div>` : ''
+}
+
+function auditStudentsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">学</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.name || '未命名学生')}</strong><span class="cuoti-audit-pill">${esc(item.grade || '未填写年级')}</span>${item.group ? `<span class="cuoti-audit-pill">分组 ${esc(item.group)}</span>` : ''}</div>
+      <div class="cuoti-audit-row-meta"><span>创建 ${esc(accountDateText(item.createdAt) || '未知')}</span><span>学生 ID ${esc(item.id)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('students', item.id)}</div>
+  </div>`).join('')
+}
+function auditCardsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row cuoti-audit-row-card">
+    <div class="cuoti-audit-row-mark">${item.type === 'similar' ? '类' : '题'}</div>
+    <div class="cuoti-audit-row-main">
+      <div class="cuoti-audit-row-title"><strong>${esc(item.student || '未指定学生')}</strong><span class="cuoti-audit-pill" data-kind="${item.type === 'similar' ? 'similar' : 'wrong'}">${item.type === 'similar' ? '同类型题' : '错题'}</span><span class="cuoti-audit-pill">${esc(item.date || '无日期')}</span>${item.status ? `<span class="cuoti-audit-pill">${esc(item.status)}</span>` : ''}</div>
+      <div class="cuoti-audit-row-meta"><span>${esc([item.grade, item.topic, item.point, item.cause, item.difficulty].filter(Boolean).join(' · ') || '未填写分类信息')}</span></div>
+      <p class="cuoti-audit-row-text">${esc(item.text || '（图片题或暂无文字题干）')}</p>
+      <div class="cuoti-audit-row-meta"><span>${item.imageCount ? `图片 ${item.imageCount} 张` : '无图片'} · 复习 ${Number(item.reviewCount) || 0} 次${item.tags?.length ? ` · 标签 ${esc(item.tags.join('、'))}` : ''}${item.source ? ` · 来源 ${esc(item.source)}` : ''}</span><span>ID ${esc(item.originalId || item.id)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('cards', item.id)}</div>
+  </div>`).join('')
+}
+function auditPapersRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">卷</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.title || '未命名组卷')}</strong><span class="cuoti-audit-pill">${esc(item.scope === 'all' ? '跨学生' : '学生组卷')}</span><span class="cuoti-audit-pill">${esc(item.date || '无日期')}</span></div>
+      <div class="cuoti-audit-row-meta"><span>${esc(item.student || '未指定学生')} · ${Number(item.itemCount) || 0} 道题 · 作答记录 ${Number(item.resultCount) || 0} 条${item.answerMode ? ` · 答案 ${esc(item.answerMode)}` : ''}</span></div>
+      <div class="cuoti-audit-row-meta"><span>创建 ${esc(accountDateText(item.createdAt) || '未知')}${item.completedAt ? ` · 完成 ${esc(accountDateText(item.completedAt))}` : ''}</span><span>ID ${esc(item.id)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('papers', item.id)}</div>
+  </div>`).join('')
+}
+function auditDocumentsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">${item.type === '学生画像分析' ? '像' : item.type === '学习报告' ? '报' : '文'}</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.title || '未命名文档')}</strong>${item.type ? `<span class="cuoti-audit-pill">${esc(item.type)}</span>` : ''}</div>
+      <div class="cuoti-audit-row-meta"><span>${esc(item.student || '未指定学生')}${item.grade ? ` · ${esc(item.grade)}` : ''}${item.confidence ? ` · 置信度 ${esc(item.confidence)}` : ''}${item.model ? ` · ${esc(item.model)}` : ''}</span></div>
+      ${item.excerpt ? `<p class="cuoti-audit-row-text">${esc(item.excerpt)}</p>` : ''}
+      <div class="cuoti-audit-row-meta"><span>创建 ${esc(accountDateText(item.createdAt) || '未知')}${item.updatedAt ? ` · 更新 ${esc(accountDateText(item.updatedAt))}` : ''} · ${Math.round((Number(item.size) || 0) / 1024)} KB</span><span>ID ${esc(item.originalId || item.id)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('documents', item.id)}</div>
+  </div>`).join('')
+}
+function auditImportedRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">PDF</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.title || item.name || '导入文件')}</strong><span class="cuoti-audit-pill">${esc(auditImportedKindText(item.kind))}</span></div>
+      <div class="cuoti-audit-row-meta"><span>${esc(item.student || '未关联学生')}${item.name ? ` · ${esc(item.name)}` : ''}</span><span>${esc(accountDateText(item.createdAt) || '')}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('importedFiles', item.id, '查看文件信息')}</div>
+  </div>`).join('')
+}
+function auditSnapshotsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">快照</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.type || '数据快照')}</strong><span class="cuoti-audit-pill">${Math.round((Number(item.size) || 0) / 1024)} KB</span></div>
+      <div class="cuoti-audit-row-meta"><span>创建 ${esc(accountDateText(item.createdAt) || '未知')} · 字段 ${esc((item.keys || []).join('、') || '未知')}</span></div>
+      ${item.preview ? `<p class="cuoti-audit-row-text">${esc(item.preview)}</p>` : ''}
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('snapshots', item.id, '查看快照内容')}</div>
+  </div>`).join('')
+}
+function auditCommunityPostsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">${item.kind === 'share' ? '享' : '求'}</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.title || '未命名帖子')}</strong><span class="cuoti-audit-pill" data-kind="${item.kind}">${esc(auditCommunityKindText(item.kind))}</span><span class="cuoti-audit-pill" data-status="${esc(item.status)}">${esc(auditCommunityStatusText(item.status))}</span></div>
+      <p class="cuoti-audit-row-text">${esc(item.excerpt || '（无正文）')}</p>
+      <div class="cuoti-audit-row-meta"><span>${esc(accountDateText(item.createdAt) || '未知')} · 赞 ${Number(item.likesCount) || 0} · 评论 ${Number(item.commentCount) || 0} · 附件 ${Number(item.mediaCount) || 0} 个</span>${item.reviewNote ? `<span>审核说明：${esc(item.reviewNote)}</span>` : ''}${item.removedReason ? `<span>撤下原因：${esc(item.removedReason)}</span>` : ''}</div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('communityPosts', item.id, '查看帖子全文')}</div>
+  </div>`).join('')
+}
+function auditCommunityCommentsRowsHtml(items) {
+  return items.map(item => `<div class="cuoti-audit-row">
+    <div class="cuoti-audit-row-mark">评</div>
+    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.postTitle || '未命名帖子')}</strong><span class="cuoti-audit-pill" data-status="${esc(item.status)}">${esc(auditCommunityStatusText(item.status))}</span></div>
+      <p class="cuoti-audit-row-text">${esc(item.content || '')}</p>
+      <div class="cuoti-audit-row-meta"><span>${esc(accountDateText(item.createdAt) || '未知')} · 赞 ${Number(item.likesCount) || 0}</span><span>帖子 ${esc(item.postId)}</span></div>
+    </div>
+    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('communityComments', item.id, '查看评论详情')}</div>
+  </div>`).join('')
+}
+
+function auditAiHtml(summary) {
+  if (!summary) return '<div class="cuoti-audit-empty"><strong>没有可读取的 AI 设置</strong><p>该账号没有本地 AI 配置文件。</p></div>'
+  const configs = Array.isArray(summary.configs) ? summary.configs : []
+  const configCards = configs.length ? `<div class="cuoti-audit-ai-configs">${configs.map(config => `<div class="cuoti-audit-ai-config">
+    <div class="cuoti-audit-row-title"><strong>${esc(config.name || '未命名配置')}</strong>${String(config.id) === String(summary.activeConfigId) ? '<span class="cuoti-audit-pill" data-status="active">当前使用</span>' : ''}</div>
+    <small>模型 ${esc(config.model || '未配置')}</small><small>API 地址 ${esc(config.baseUrl || '未配置')}</small><small>密钥 ${config.hasKey ? '已配置（出于安全不显示内容）' : '未配置'}</small>
+  </div>`).join('')}</div>` : '<div class="cuoti-audit-empty"><strong>该账号尚未配置 AI 模型</strong></div>'
+  const prompts = summary.prompts ? auditLogJsonSafe(summary.prompts) : ''
+  return `<div class="cuoti-audit-ai">${configCards}
+    <details class="cuoti-audit-json-details"><summary>查看该账号保存的提示词、分析与大纲配置</summary>${prompts ? `<pre class="cuoti-audit-pre">${esc(prompts)}</pre>` : '<div class="cuoti-audit-empty">没有保存提示词配置。</div>'}</details>
+    <p class="cuoti-account-note">AI 设置来自该账号的本地配置文件。审计页可以查看模型名称、API 地址、是否有密钥以及提示词配置，但不会返回 API Key 明文。</p>
+  </div>`
+}
+
+function auditSectionRowsHtml(section, items) {
+  if (section === 'students') return auditStudentsRowsHtml(items)
+  if (section === 'cards') return auditCardsRowsHtml(items)
+  if (section === 'papers') return auditPapersRowsHtml(items)
+  if (section === 'documents') return auditDocumentsRowsHtml(items)
+  if (section === 'importedFiles') return auditImportedRowsHtml(items)
+  if (section === 'snapshots') return auditSnapshotsRowsHtml(items)
+  if (section === 'communityPosts') return auditCommunityPostsRowsHtml(items)
+  if (section === 'communityComments') return auditCommunityCommentsRowsHtml(items)
+  return ''
+}
+
+function auditFactsGridHtml(facts) {
+  const rows = facts.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+  if (!rows.length) return ''
+  return `<div class="cuoti-audit-facts">${rows.map(([label, value]) => `<div class="cuoti-audit-fact"><span>${esc(label)}</span><strong>${esc(String(value))}</strong></div>`).join('')}</div>`
+}
+function auditTextBlockHtml(label, value) {
+  if (value === undefined || value === null || String(value).trim() === '') return ''
+  return `<section class="cuoti-audit-item-block"><h4>${esc(label)}</h4><div class="cuoti-audit-item-text">${esc(String(value))}</div></section>`
+}
+function auditImagesHtml(images) {
+  const list = Array.isArray(images) ? images : []
+  const sources = list.map(item => {
+    if (typeof item === 'string') return item
+    return item?.url || item?.dataUrl || item?.src || item?.path || ''
+  }).filter(Boolean)
+  if (!sources.length) return ''
+  return `<section class="cuoti-audit-item-block"><h4>图片附件（${sources.length} 张）</h4><div class="cuoti-audit-images">${sources.map((src, index) => `<img src="${esc(src)}" alt="图片 ${index + 1}" loading="lazy">`).join('')}</div></section>`
+}
+
+function auditAccountInfoHtml(detail) {
+  const profile = detail.profile || {}
+  const facts = [
+    ['账号角色', auditRoleText(detail.role || 'user')], ['账号状态', auditStatusText(detail.status || 'active')],
+    ['邮箱', detail.email || '未填写'], ['账号 ID', String(detail.accountId ?? '')], ['账号注册时间', accountDateText(detail.createdAt) || '未知'],
+    ['最近登录', accountDateText(detail.lastLoginAt) || '从未登录'], ['最近更新', accountDateText(detail.updatedAt) || '未知'],
+    ['学校', profile.school], ['学科', profile.subject], ['联系方式', profile.contact], ['生日', profile.birthday], ['头像', profile.hasAvatar ? '已上传头像' : '未上传头像'], ['个人简介', profile.bio],
+  ]
+  return `<section class="cuoti-account-card cuoti-audit-profile-card"><div class="cuoti-audit-profile-head"><div class="cuoti-audit-profile-avatar">${esc(String(detail.displayName || '?').slice(0, 1))}</div><div><h3>${esc(detail.displayName || '未命名账号')}</h3><small>ID ${esc(String(detail.accountId ?? ''))} · ${esc(auditRoleText(detail.role || 'user'))} · ${esc(auditStatusText(detail.status || 'active'))}</small></div></div>${auditFactsGridHtml(facts)}</section>`
+}
+function auditArchiveInfoHtml(detail) {
+  const facts = [
+    ['原账号 ID', String(detail.accountId ?? '')], ['原邮箱', detail.email || '未填写'], ['归档时间', accountDateText(detail.archivedAt) || '未知'],
+    ['归档操作人', detail.archivedBy?.displayName || '超级管理员'], ['归档 ID', detail.id], ['账号状态', '已注销（只读归档）'],
+  ]
+  return `<section class="cuoti-account-card cuoti-audit-profile-card"><div class="cuoti-audit-profile-head"><div class="cuoti-audit-profile-avatar">${esc(String(detail.displayName || '?').slice(0, 1))}</div><div><h3>${esc(detail.displayName || '未命名账号')}</h3><small>只读归档 · 原账号已注销</small></div></div>${auditFactsGridHtml(facts)}</section>`
+}
+
+function auditTabDefinitions(isArchive = false) {
+  const all = [
+    ['overview', '账号概览', null], ['students', '学生', 'students'], ['cards', '题库', 'cards'], ['papers', '组卷', 'papers'],
+    ['documents', '报告与文档', 'documents'], ['importedFiles', '导入 PDF', 'importedFiles'], ['snapshots', '快照', 'snapshots'],
+    ['communityPosts', '社区帖子', 'communityPosts'], ['communityComments', '社区评论', 'communityComments'], ['ai', 'AI 设置', 'aiConfigs'], ['logs', '操作日志', 'logs'],
+  ]
+  if (!isArchive) return all
+  return all.filter(([key]) => ['overview', 'students', 'cards', 'papers', 'documents', 'snapshots', 'logs'].includes(key))
+}
+function auditTabsHtml(detail, isArchive = false) {
+  const counts = detail.counts || {}
+  return `<nav class="cuoti-audit-tabs" aria-label="数据审计分区">${auditTabDefinitions(isArchive).map(([key, label, countKey]) => {
+    const count = countKey ? Number(counts[countKey]) || 0 : null
+    const active = state.auditSection === key
+    return `<button class="cuoti-audit-tab" type="button" data-audit-section="${key}"${active ? ' data-active="true" aria-current="page"' : ''}>${esc(label)}${countKey ? `<span>${count}</span>` : ''}</button>`
+  }).join('')}</nav>`
+}
+
+function auditOverviewTilesHtml(detail, isArchive = false) {
+  const counts = detail.counts || {}
+  const tiles = [
+    ['students', '学生', counts.students], ['cards', '错题与同类型题', counts.cards], ['papers', '组卷', counts.papers],
+    ['documents', '报告与文档', counts.documents], ['importedFiles', '导入 PDF', counts.importedFiles], ['snapshots', '快照', counts.snapshots],
+    ...(isArchive ? [] : [['communityPosts', '社区帖子', counts.communityPosts], ['communityComments', '社区评论', counts.communityComments], ['ai', 'AI 模型配置', counts.aiConfigs]]),
+    ['logs', '操作日志', counts.logs],
+  ]
+  return `<div class="cuoti-audit-overview-grid">${tiles.map(([section, label, value]) => `<button class="cuoti-audit-overview-tile" type="button" data-audit-section="${section}"><span>${esc(label)}</span><strong>${Number(value) || 0}</strong><small>点击查看全部</small></button>`).join('')}</div>`
+}
+
+function auditOverviewSectionHtml(detail, isArchive = false) {
+  const recentLogs = detail.recentLogs || []
+  return `<div class="cuoti-audit-overview">
+    <p class="cuoti-account-note">${isArchive ? '这是账号注销时保存的只读快照；可以继续进入每个分类筛选、搜索、查看完整字段和账号操作轨迹。' : '可按分类查看这个账号的全部内容。每个分类都支持服务端筛选、搜索、分页和逐条查看完整原始字段。'}</p>
+    ${auditOverviewTilesHtml(detail, isArchive)}
+    <section class="cuoti-audit-recent"><div class="cuoti-audit-section-head"><div><h3>最近操作</h3><small>账号操作与数据操作合并时间线</small></div><button class="cuoti-btn" type="button" data-audit-section="logs">查看全部操作日志</button></div>
+      ${recentLogs.length ? `<div class="cuoti-audit-log-list">${recentLogs.map(item => auditLogItemHtml(item, { showDirection: true })).join('')}</div>` : '<div class="cuoti-audit-empty"><strong>暂无操作记录</strong></div>'}
+    </section>
+  </div>`
+}
+
+function auditActiveSectionHtml(detail, isArchive = false) {
+  const section = state.auditSection
+  if (section === 'overview') return auditOverviewSectionHtml(detail, isArchive)
+  const data = state.auditSectionData && state.auditSectionData.section === section ? state.auditSectionData : null
+  const loading = state.auditSectionLoading
+  let body = ''
+  if (loading && !data) body = '<div class="cuoti-loading">正在读取这一分类的全部内容…</div>'
+  else if (state.auditSectionError) body = `<div class="cuoti-audit-error">${esc(state.auditSectionError)}<button class="cuoti-btn" type="button" data-audit-section-reload>重试</button></div>`
+  else if (!data) body = '<div class="cuoti-audit-empty"><strong>暂无内容</strong></div>'
+  else if (section === 'ai') body = auditAiHtml(data.items?.[0])
+  else if (section === 'logs') body = data.items?.length ? `<div class="cuoti-audit-log-list">${data.items.map(item => auditLogItemHtml(item, { showDirection: true })).join('')}</div>${auditPaginationHtml(data, 'section')}` : '<div class="cuoti-audit-empty"><strong>没有符合条件的操作记录</strong><p>可以调整关键词、日志来源、事件类型或日期范围。</p></div>'
+  else {
+    const items = data.items || []
+    body = items.length ? `<div class="cuoti-audit-rows">${auditSectionRowsHtml(section, items)}</div>${auditPaginationHtml(data, 'section')}` : `<div class="cuoti-audit-empty"><strong>没有符合条件的${esc(auditSectionLabel(section))}</strong><p>可以清空搜索词或放宽筛选条件。
+    </p></div>`
+  }
+  const filters = state.auditSection === 'ai' ? '' : auditSectionFiltersControlsHtml(detail)
+  return `<div class="cuoti-audit-section-head"><div><h3>${esc(auditSectionLabel(section))}</h3><small>${section === 'logs' ? '账号操作和数据操作统一时间线，点击详情查看原始记录' : section === 'ai' ? '模型配置与提示词（不会显示 API Key）' : '服务端筛选、关键词搜索、分页；点击每一行可查看完整原始字段'}</small></div>${section === 'ai' ? '' : '<button class="cuoti-btn" type="button" data-audit-section-reload>刷新</button>'}</div>${filters}${body}`
+}
+
+function dataAuditItemTitleHtml(section, item) {
+  if (section === 'cards') return `${item.type === 'similar' ? '同类型题' : '错题'} · ${item.student || '未指定学生'}`
+  if (section === 'papers') return item.title || '未命名组卷'
+  if (section === 'documents') return item.title || item.type || '未命名文档'
+  if (section === 'students') return item.name || '未命名学生'
+  if (section === 'snapshots') return item.type || '数据快照'
+  if (section === 'importedFiles') return item.title || item.name || '导入文件'
+  if (section === 'communityPosts') return item.title || '未命名帖子'
+  if (section === 'communityComments') return item.postTitle || '评论详情'
+  return item.id || section
+}
+function auditItemDetailBodyHtml(section, item) {
+  if (section === 'students') {
+    const facts = [['姓名', item.name], ['年级', item.grade], ['分组 / 班级', item.group || item.class_name || '未分组'], ['学生 ID', item._id], ['创建时间', accountDateText(item.created_at || item.createdAt) || '未知'], ['更新时间', accountDateText(item.updatedAt) || '']]
+    return `${auditFactsGridHtml(facts)}<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
+  }
+  if (section === 'cards') {
+    const facts = [
+      ['题目类型', item.type === 'similar' ? '同类型题' : '错题'], ['学生', item.student || '未指定学生'], ['年级', item.grade || ''], ['日期', item.date || ''],
+      ['专题', item.topic || ''], ['知识点', item.point || ''], ['错因', item.cause || ''], ['难度', item.difficulty || ''], ['分析状态', item.status || ''],
+      ['复习次数', item.reviewCount ?? 0], ['来源', item.source || ''], ['标签', Array.isArray(item.tags) ? item.tags.join('、') : (item.tags || '')], ['原始 ID', item._id],
+      ['创建时间', accountDateText(item.createdAt) || ''], ['更新时间', accountDateText(item.updatedAt) || ''],
+    ]
+    const answers = [auditTextBlockHtml('题目', item.question), auditTextBlockHtml('我的答案', item.myAnswer), auditTextBlockHtml('正确答案', item.correctAnswer), auditTextBlockHtml('答案 / 参考解答', item.answer), auditTextBlockHtml('解析 / 过程', item.analysis), auditTextBlockHtml('解析 / 过程（同类型题）', item.solution), auditTextBlockHtml('备注', item.note), auditTextBlockHtml('正文', item.body)].filter(Boolean).join('')
+    const similar = item.similar && (typeof item.similar !== 'object' || Object.keys(item.similar).length) ? `<details class="cuoti-audit-json-details"><summary>旧版同类型题候选数据</summary>${auditJsonBlockHtml(item.similar)}</details>` : ''
+    const related = Array.isArray(item.relatedWrongIds) && item.relatedWrongIds.length ? `<section class="cuoti-audit-item-block"><h4>关联错题</h4><div>${item.relatedWrongIds.map(id => `<span class="cuoti-audit-pill">${esc(String(id))}</span>`).join('')}</div></section>` : ''
+    return `${auditFactsGridHtml(facts)}${auditImagesHtml(item.images)}${answers}${related}${similar}<details class="cuoti-audit-json-details"><summary>完整原始数据（JSON，图片见上方）</summary>${auditJsonBlockHtml(item, ['images'])}</details>`
+  }
+  if (section === 'papers') {
+    const facts = [['组卷标题', item.title], ['学生', item.student || '未指定学生'], ['范围', item.scope === 'all' ? '跨学生组卷' : '学生组卷'], ['日期', item.date], ['题目数量', (item.items || []).length], ['作答记录', (item.results || []).length], ['答案模式', item.answerMode || ''], ['创建时间', accountDateText(item.createdAt) || ''], ['完成时间', accountDateText(item.completedAt) || ''], ['原始 ID', item._id || item.path]]
+    const items = Array.isArray(item.items) ? item.items : []
+    const itemsHtml = items.length ? `<section class="cuoti-audit-item-block"><h4>题目明细（${items.length} 道）</h4><div class="cuoti-audit-paper-items">${items.map((entry, index) => `<div class="cuoti-audit-paper-item"><div class="cuoti-audit-paper-item-head"><strong>${index + 1}. ${esc(entry.label || entry.topic || '未命名题目')}</strong><span>${esc([entry.student, entry.date, entry.kind === 'similar' ? '同类型题' : '错题'].filter(Boolean).join(' · '))}</span></div>
+      <small>${esc([entry.topic, entry.point].filter(Boolean).join(' · '))}</small>
+      ${entry.question ? `<div class="cuoti-audit-item-text">${esc(entry.question)}</div>` : ''}
+      ${entry.answer ? `<div class="cuoti-audit-paper-answer">答案：${esc(entry.answer)}</div>` : ''}
+      ${entry.similarity ? `<div class="cuoti-audit-paper-answer">相似说明：${esc(entry.similarity)}</div>` : ''}
+    </div>`).join('')}</div></section>` : ''
+    const results = Array.isArray(item.results) && item.results.length ? `<details class="cuoti-audit-json-details" open><summary>作答结果（${item.results.length} 条）</summary>${auditJsonBlockHtml(item.results)}</details>` : ''
+    return `${auditFactsGridHtml(facts)}${itemsHtml}${results}<details class="cuoti-audit-json-details"><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
+  }
+  if (section === 'documents') {
+    const facts = [['标题', item.title], ['文档类型', item.type || ''], ['文档子类型', item.kind || ''], ['学生', item.student || '未指定学生'], ['年级', item.grade || ''], ['模型', item.model || ''], ['置信度', item.confidence || ''], ['创建时间', accountDateText(item.createdAt || item.created_at) || ''], ['更新时间', accountDateText(item.updatedAt || item.updated_at) || ''], ['原始 ID', item._id]]
+    return `${auditFactsGridHtml(facts)}${auditTextBlockHtml('摘要', item.summary)}${auditTextBlockHtml('正文', item.content)}${auditTextBlockHtml('备注', item.body)}${item.data ? `<section class="cuoti-audit-item-block"><h4>报告数据（完整结果）</h4>${auditJsonBlockHtml(item.data)}</section>` : ''}${item.result ? `<section class="cuoti-audit-item-block"><h4>分析结果（完整结果）</h4>${auditJsonBlockHtml(item.result)}</section>` : ''}${item.snapshot ? `<section class="cuoti-audit-item-block"><h4>分析时快照</h4>${auditJsonBlockHtml(item.snapshot)}</section>` : ''}<details class="cuoti-audit-json-details"><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
+  }
+  if (section === 'importedFiles') {
+    const facts = [['标题', item.title], ['文件名', item.name], ['类型', auditImportedKindText(item.kind)], ['学生', item.student || '未关联学生'], ['大小（字节）', item.size ?? ''], ['创建时间', accountDateText(item.createdAt) || ''], ['原始 ID', item._id]]
+    return `${auditFactsGridHtml(facts)}<details class="cuoti-audit-json-details" open><summary>完整文件信息（JSON，不含二进制内容）</summary>${auditJsonBlockHtml(item)}</details>`
+  }
+  if (section === 'snapshots') {
+    const facts = [['快照类型', item.type || ''], ['创建时间', accountDateText(item.createdAt || item.created_at) || ''], ['原始 ID', item._id]]
+    const content = item.data || item.snapshot || item
+    return `${auditFactsGridHtml(facts)}<section class="cuoti-audit-item-block"><h4>快照内容</h4>${auditJsonBlockHtml(content)}</section>`
+  }
+  if (section === 'communityPosts') {
+    const facts = [['帖子标题', item.title], ['分类', auditCommunityKindText(item.kind)], ['状态', auditCommunityStatusText(item.status)], ['发布时间', accountDateText(item.createdAt) || ''], ['点赞数', item.likesCount ?? 0], ['评论数', item.commentCount ?? 0], ['审核说明', item.reviewNote || ''], ['撤下原因', item.removedReason || ''], ['帖子 ID', item.id]]
+    const media = (item.media || []).map(media => media.type === 'video' ? `<video src="${esc(media.url || '')}" controls preload="metadata" playsinline></video>` : `<img src="${esc(media.url || '')}" alt="${esc(media.name || '帖子图片')}" loading="lazy">`).join('')
+    return `${auditFactsGridHtml(facts)}${auditTextBlockHtml('正文', item.content)}${media ? `<section class="cuoti-audit-item-block"><h4>图片与视频附件（${(item.media || []).length} 个）</h4><div class="cuoti-audit-images">${media}</div></section>` : ''}<details class="cuoti-audit-json-details"><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item, ['media'])}</details>`
+  }
+  if (section === 'communityComments') {
+    const facts = [['所属帖子', item.postTitle || ''], ['帖子 ID', item.postId], ['评论 ID', item.id], ['点赞数', item.likesCount ?? 0], ['状态', auditCommunityStatusText(item.status)], ['发布时间', accountDateText(item.createdAt) || '']]
+    return `${auditFactsGridHtml(facts)}${auditTextBlockHtml('评论正文', item.content)}<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
+  }
+  return `<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
+}
+function auditItemPageHtml() {
+  const section = state.auditSection
+  let body
+  if (state.auditItemLoading) body = '<div class="cuoti-loading">正在读取这条完整内容…</div>'
+  else if (state.auditItemError) body = `<div class="cuoti-audit-error">${esc(state.auditItemError)}<button class="cuoti-btn" type="button" data-audit-item-back>返回列表</button></div>`
+  else if (!state.auditItem) body = '<div class="cuoti-audit-empty"><strong>没有找到这条内容</strong></div>'
+  else body = auditItemDetailBodyHtml(section, state.auditItem)
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-toolbar"><div class="cuoti-audit-item-title"><button class="cuoti-btn" type="button" data-audit-item-back>← 返回${esc(auditSectionLabel(section))}列表</button><div><h2>${esc(auditSectionLabel(section))}详情 · ${esc(dataAuditItemTitleHtml(section, state.auditItem || {}))}</h2><p class="cuoti-account-note">只读查看完整字段与原始数据；不会修改账号内容。</p></div></div></div>
+    <section class="cuoti-account-card cuoti-audit-panel cuoti-audit-item-panel">${body}</section>
+  </div>`
+}
+
+function auditAccountDetailHtml(detail) {
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-detail-top"><div><h2>账号数据 · ${esc(detail.displayName || '未命名账号')}（ID ${esc(String(detail.accountId ?? ''))}）</h2><p class="cuoti-account-note">只读查看这个账号的全部内容。账号状态 ${esc(auditStatusText(detail.status || 'active'))}${detail.email ? ` · 邮箱 ${esc(detail.email)}` : ''} · 包含业务数据、社区内容、AI 设置和操作日志；API Key 不显示。</p></div><div class="cuoti-audit-detail-actions"><button class="cuoti-btn" type="button" data-audit-detail-refresh>刷新</button><button class="cuoti-btn" type="button" data-data-audit-back>返回账号列表</button></div></div>
+    ${auditAccountInfoHtml(detail)}
+    ${auditTabsHtml(detail, false)}
+    <section class="cuoti-account-card cuoti-audit-panel">${auditActiveSectionHtml(detail, false)}</section>
+  </div>`
+}
+function auditArchiveDetailHtml(detail) {
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
+    <div class="cuoti-audit-detail-top"><div><h2>数据归档 · ${esc(detail.displayName || '未命名账号')}（原 ID ${esc(String(detail.accountId ?? ''))}）</h2><p class="cuoti-account-note">归档于 ${esc(accountDateText(detail.archivedAt) || '')} · 操作人 ${esc(detail.archivedBy?.displayName || '超级管理员')} · 只读备份，原账号已注销。</p></div><div class="cuoti-audit-detail-actions"><button class="cuoti-btn" type="button" data-audit-detail-refresh>刷新</button><button class="cuoti-btn" type="button" data-data-audit-back>返回归档列表</button></div></div>
+    ${auditArchiveInfoHtml(detail)}
+    ${auditTabsHtml(detail, true)}
+    <section class="cuoti-account-card cuoti-audit-panel">${auditActiveSectionHtml(detail, true)}</section>
+  </div>`
+}
+
+function dataAuditPageHtml() {
+  if (state.dataAuditAccountView || state.dataAuditView) {
+    if (state.auditItemLoading || state.auditItem || state.auditItemError) return auditItemPageHtml()
+    const isAccount = Boolean(state.dataAuditAccountView)
+    const detail = isAccount ? state.dataAuditAccountDetail : state.dataAuditDetail
+    if (!detail) {
+      const error = state.auditSectionError || (isAccount ? state.dataAuditAccountError : state.dataAuditDetailError)
+      return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2"><section class="cuoti-account-card cuoti-audit-panel"><div class="cuoti-data-audit-head"><div><h2>${isAccount ? '账号数据' : '数据归档'}</h2><p class="cuoti-account-note">正在读取完整审计概览…</p></div><button class="cuoti-btn" type="button" data-data-audit-back>返回列表</button></div>${error ? `<div class="cuoti-audit-error">${esc(error)}<button class="cuoti-btn" type="button" data-audit-section-reload>重试</button></div>` : '<div class="cuoti-loading">正在读取审计概览…</div>'}</section></div>`
+    }
+    return isAccount ? auditAccountDetailHtml(detail) : auditArchiveDetailHtml(detail)
+  }
+  const tab = ['accounts', 'archives', 'events'].includes(state.dataAuditTab) ? state.dataAuditTab : 'accounts'
+  if (tab === 'accounts') return auditAccountsPageHtml()
+  if (tab === 'archives') return auditArchivesPageHtml()
+  return auditGlobalEventsPageHtml()
+}
+
+const EXPORT_SELECTION_KEYS = {
   students: 'exportStudents', cards: 'exportCards', papers: 'exportPapers', reports: 'exportReports',
 }
 
@@ -10952,12 +11843,15 @@ sidebar.addEventListener('click', event => {
   }
   if (button.dataset.view === 'dataAudit' && button.dataset.auditTab) {
     const nextTab = ['accounts', 'archives', 'events'].includes(button.dataset.auditTab) ? button.dataset.auditTab : 'accounts'
-    if (state.dataAuditTab !== nextTab) {
-      state.dataAuditView = ''
-      state.dataAuditDetail = null
-      state.dataAuditAccountView = ''
-      state.dataAuditAccountDetail = null
-    }
+    state.dataAuditView = ''
+    state.dataAuditDetail = null
+    state.dataAuditAccountView = ''
+    state.dataAuditAccountDetail = null
+    state.auditSection = 'overview'
+    state.auditSectionData = null
+    state.auditSectionError = ''
+    state.auditItem = null
+    state.auditItemError = ''
     state.dataAuditTab = nextTab
   }
   if (isSuperAdmin() && (button.dataset.view === 'adminOverview' || button.dataset.view === 'overview')) {
@@ -11014,10 +11908,19 @@ refreshButton.addEventListener('click', async () => {
       await loadExportCatalog(true)
       failed = Boolean(state.exportCatalogError)
     } else if (state.view === 'dataAudit') {
-      await loadDataAudits(true)
-      if (state.dataAuditAccountView) await loadDataAuditAccountDetail(state.dataAuditAccountView)
-      if (state.dataAuditView) await loadDataAuditDetail(state.dataAuditView)
-      failed = Boolean(state.dataAuditsError) || Boolean(state.dataAuditDetailError) || Boolean(state.dataAuditAccountError)
+      if (state.dataAuditAccountView || state.dataAuditView) {
+        await loadAuditSection(state.auditSection)
+        failed = Boolean(state.auditSectionError)
+      } else if (state.dataAuditTab === 'accounts') {
+        await loadAuditList(true)
+        failed = Boolean(state.auditList.error)
+      } else if (state.dataAuditTab === 'events') {
+        await loadAuditGlobalLogs(true)
+        failed = Boolean(state.auditGlobalLogs.error)
+      } else {
+        await loadDataAudits(true)
+        failed = Boolean(state.dataAuditsError)
+      }
     } else {
       await loadDashboard()
       if (state.view === 'intake') await loadTaxonomy()
@@ -11057,6 +11960,22 @@ content.addEventListener('submit', event => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-audit-list-filter]')) {
+    state.auditListFilter[event.target.dataset.auditListFilter] = event.target.value
+    return
+  }
+  if (event.target.matches('[data-audit-global-filter]')) {
+    state.auditGlobalFilter[event.target.dataset.auditGlobalFilter] = event.target.value
+    return
+  }
+  if (event.target.matches('[data-audit-archive-filter]')) {
+    state.auditArchiveFilter[event.target.dataset.auditArchiveFilter] = event.target.value
+    return
+  }
+  if (event.target.matches('[data-audit-filter]')) {
+    auditSectionFilter(state.auditSection)[event.target.dataset.auditFilter] = event.target.value
+    return
+  }
   if (event.target.matches('[data-community-compose-title]')) {
     state.communityComposer.title = event.target.value
     return
@@ -11323,6 +12242,32 @@ content.addEventListener('scroll', event => {
 }, true)
 
 content.addEventListener('change', event => {
+  if (event.target.matches('[data-audit-list-filter][data-audit-auto]')) {
+    state.auditListFilter[event.target.dataset.auditListFilter] = event.target.value
+    state.auditList.page = 1
+    loadAuditList(true)
+    return
+  }
+  if (event.target.matches('[data-audit-global-filter][data-audit-auto]')) {
+    state.auditGlobalFilter[event.target.dataset.auditGlobalFilter] = event.target.value
+    state.auditGlobalLogs.page = 1
+    loadAuditGlobalLogs(true)
+    return
+  }
+  if (event.target.matches('[data-audit-archive-filter][data-audit-auto]')) {
+    state.auditArchiveFilter[event.target.dataset.auditArchiveFilter] = event.target.value
+    state.auditArchiveFilter.page = 1
+    render()
+    return
+  }
+  if (event.target.matches('[data-audit-filter][data-audit-auto]')) {
+    const filter = auditSectionFilter(state.auditSection)
+    filter[event.target.dataset.auditFilter] = event.target.value
+    filter.page = 1
+    state.auditSectionData = null
+    loadAuditSection(state.auditSection)
+    return
+  }
   if (event.target.matches('[data-community-compose-kind]')) {
     state.communityComposer.kind = event.target.value === 'share' ? 'share' : 'help'
     return
@@ -11793,6 +12738,12 @@ content.addEventListener('click', event => {
       state.dataAuditDetail = null
       state.dataAuditAccountView = ''
       state.dataAuditAccountDetail = null
+      state.auditSection = 'overview'
+      state.auditSectionData = null
+      state.auditSectionError = ''
+      state.auditItem = null
+      state.auditItemError = ''
+      state.auditItemLoading = false
       state.navCollapsed.dataAudit = false
     } else if (target === 'communityAdmin') {
       state.view = 'communityAdmin'
@@ -11957,17 +12908,97 @@ content.addEventListener('click', event => {
   const wrongTransfer = event.target.closest('[data-export-wrong-transfer]')
   if (wrongTransfer) { startWrongTransfer(); return }
   const dataAuditAccount = event.target.closest('[data-data-audit-account]')
-  if (dataAuditAccount) { openDataAuditAccount(dataAuditAccount.dataset.dataAuditAccount); return }
+  if (dataAuditAccount) { openAuditAccount(dataAuditAccount.dataset.dataAuditAccount); return }
   const dataAuditView = event.target.closest('[data-data-audit-view]')
-  if (dataAuditView) { openDataAudit(dataAuditView.dataset.dataAuditView); return }
+  if (dataAuditView) { openAuditArchive(dataAuditView.dataset.dataAuditView); return }
   const dataAuditBack = event.target.closest('[data-data-audit-back]')
   if (dataAuditBack) {
-    state.dataAuditAccountView = ''
-    state.dataAuditAccountDetail = null
-    state.dataAuditAccountError = ''
-    state.dataAuditView = ''
-    state.dataAuditDetail = null
-    state.dataAuditDetailError = ''
+    closeAuditDetail()
+    return
+  }
+  const auditSectionReload = event.target.closest('[data-audit-section-reload]')
+  if (auditSectionReload) {
+    if (!state.dataAuditAccountView && !state.dataAuditView) loadAuditSection('overview')
+    else loadAuditSection(state.auditSection)
+    return
+  }
+  const auditSectionButton = event.target.closest('[data-audit-section]')
+  if (auditSectionButton) {
+    const section = auditSectionButton.dataset.auditSection
+    if (section && !state.auditSectionLoading) {
+      state.auditSection = section
+      state.auditSectionData = null
+      state.auditSectionError = ''
+      state.auditItem = null
+      state.auditItemError = ''
+      state.auditItemLoading = false
+      loadAuditSection(section)
+    }
+    return
+  }
+  const auditItemOpen = event.target.closest('[data-audit-item-open]')
+  if (auditItemOpen) { openAuditItem(auditItemOpen.dataset.auditItemSection, auditItemOpen.dataset.auditItemOpen); return }
+  const auditItemBack = event.target.closest('[data-audit-item-back]')
+  if (auditItemBack) { closeAuditItem(); return }
+  const auditListRefresh = event.target.closest('[data-audit-list-refresh]')
+  if (auditListRefresh) { loadAuditList(true); return }
+  const auditGlobalRefresh = event.target.closest('[data-audit-global-refresh]')
+  if (auditGlobalRefresh) { loadAuditGlobalLogs(true); return }
+  const auditArchiveRefresh = event.target.closest('[data-audit-archive-refresh]')
+  if (auditArchiveRefresh) { loadDataAudits(true); return }
+  const auditDetailRefresh = event.target.closest('[data-audit-detail-refresh]')
+  if (auditDetailRefresh) { loadAuditSection(state.auditSection); return }
+  const auditSearch = event.target.closest('[data-audit-search]')
+  if (auditSearch) {
+    const kind = auditSearch.dataset.auditSearch
+    if (kind === 'list') { state.auditList.page = 1; loadAuditList(true) }
+    else if (kind === 'global') { state.auditGlobalLogs.page = 1; loadAuditGlobalLogs(true) }
+    else if (kind === 'archive') { state.auditArchiveFilter.page = 1; render() }
+    else if (kind === 'section') { state.auditSectionData = null; auditSectionFilter(state.auditSection).page = 1; loadAuditSection(state.auditSection) }
+    return
+  }
+  const auditReset = event.target.closest('[data-audit-reset]')
+  if (auditReset) {
+    const kind = auditReset.dataset.auditReset
+    if (kind === 'list') {
+      state.auditListFilter = defaultAuditListFilter()
+      state.auditList.page = 1
+      loadAuditList(true)
+    } else if (kind === 'global') {
+      state.auditGlobalFilter = defaultAuditGlobalFilter()
+      state.auditGlobalLogs.page = 1
+      loadAuditGlobalLogs(true)
+    } else if (kind === 'archive') {
+      state.auditArchiveFilter = defaultAuditArchiveFilter()
+      render()
+    } else if (kind === 'section') {
+      state.auditSectionFilters[state.auditSection] = defaultAuditSectionFilter(state.auditSection)
+      state.auditSectionData = null
+      loadAuditSection(state.auditSection)
+    }
+    return
+  }
+  const auditPageButton = event.target.closest('[data-audit-page]')
+  if (auditPageButton) {
+    const attr = auditPageButton.dataset.auditPage
+    const action = auditPageButton.dataset.auditPageValue
+    const target = attr === 'list' ? state.auditList : attr === 'global' ? state.auditGlobalLogs : state.auditSectionData
+    if (!target) return
+    const pages = target.totalPages || 1
+    const page = target.page || 1
+    const next = action === 'first' ? 1 : action === 'last' ? pages : action === 'prev' ? Math.max(1, page - 1) : Math.min(pages, page + 1)
+    if (attr === 'list') { state.auditList.page = next; loadAuditList(true) }
+    else if (attr === 'global') { state.auditGlobalLogs.page = next; loadAuditGlobalLogs(true) }
+    else { auditSectionFilter(state.auditSection).page = next; state.auditSectionData = null; loadAuditSection(state.auditSection) }
+    return
+  }
+  const auditArchivePage = event.target.closest('[data-audit-archive-page]')
+  if (auditArchivePage) {
+    const filtered = filteredAuditArchives()
+    const pages = Math.max(1, Math.ceil(filtered.length / (Number(state.auditArchiveFilter.pageSize) || 10)))
+    const current = Number(state.auditArchiveFilter.page) || 1
+    const action = auditArchivePage.dataset.auditArchivePage
+    state.auditArchiveFilter.page = action === 'first' ? 1 : action === 'last' ? pages : action === 'prev' ? Math.max(1, current - 1) : Math.min(pages, current + 1)
     render()
     return
   }
@@ -13192,6 +14223,13 @@ window.addEventListener('pointermove', event => {
 
 window.addEventListener('pointerup', () => { state.accountAvatarCropDrag = null })
 window.addEventListener('pointercancel', () => { state.accountAvatarCropDrag = null })
+
+content.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || !event.target.matches('[data-audit-enter]')) return
+  event.preventDefault()
+  const button = content.querySelector(`[data-audit-search="${event.target.dataset.auditEnter}"]`)
+  if (button) button.click()
+})
 
 lightboxRoot.addEventListener('click', event => {
   if (event.target.closest('[data-close-lightbox]')) closeLightbox()

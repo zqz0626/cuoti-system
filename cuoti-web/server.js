@@ -11,7 +11,7 @@ import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig, bindLegacyAiSettings } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
 import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
-import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit } from './lib/data-audit.js'
+import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit, listAccountAuditSummariesPage, getAccountAuditOverview, queryAccountAuditSection, getAccountAuditItem, listAllAuditLogs, getDataAuditOverview, queryArchiveAuditSection, getArchiveAuditItem } from './lib/data-audit.js'
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, recordExportHistory, listExportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { getCommunitySettings, saveCommunitySettings, listCommunityPosts, createCommunityPost, toggleCommunityPostLike, reviewCommunityPost, removeCommunityPost, restoreCommunityPost, listCommunityComments, createCommunityComment, toggleCommunityCommentLike, deleteCommunityComment, getCommunityMedia } from './lib/community.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
@@ -749,6 +749,66 @@ const server = http.createServer(async (req, res) => {
         return
       }
       json(res, 200, { ok: true, data: { accounts: await listAccountAuditSummaries(), archives: await listDataAudits(), events: await listDataAuditLog(80) } })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/accounts') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const params = Object.fromEntries(url.searchParams.entries())
+      json(res, 200, { ok: true, data: await listAccountAuditSummariesPage(params) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/logs') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const params = Object.fromEntries(url.searchParams.entries())
+      json(res, 200, { ok: true, data: await listAllAuditLogs(params) })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/account') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const ownerId = String(url.searchParams.get('ownerId') || '').trim()
+      if (!ownerId) { json(res, 400, { ok: false, error: '缺少账号参数' }); return }
+      const params = Object.fromEntries(url.searchParams.entries())
+      const data = await queryAccountAuditSection(ownerId, params)
+      if (!data) { json(res, 404, { ok: false, error: '找不到这个账号的数据' }); return }
+      json(res, 200, { ok: true, data })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/account-item') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const ownerId = String(url.searchParams.get('ownerId') || '').trim()
+      const section = String(url.searchParams.get('section') || '').trim()
+      const itemId = String(url.searchParams.get('itemId') || '').trim()
+      if (!ownerId || !section || !itemId) { json(res, 400, { ok: false, error: '缺少查看参数' }); return }
+      const item = await getAccountAuditItem(ownerId, section, itemId)
+      if (!item) { json(res, 404, { ok: false, error: '找不到这条数据' }); return }
+      json(res, 200, { ok: true, data: item })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/archive') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const archiveId = String(url.searchParams.get('archiveId') || '').trim()
+      if (!archiveId) { json(res, 400, { ok: false, error: '缺少归档参数' }); return }
+      const params = Object.fromEntries(url.searchParams.entries())
+      const data = await queryArchiveAuditSection(archiveId, params)
+      if (!data) { json(res, 404, { ok: false, error: '找不到这份数据归档' }); return }
+      json(res, 200, { ok: true, data })
+      return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/superadmin/audit/archive-item') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') { json(res, 403, { ok: false, error: '需要超级管理员权限' }); return }
+      const archiveId = String(url.searchParams.get('archiveId') || '').trim()
+      const section = String(url.searchParams.get('section') || '').trim()
+      const itemId = String(url.searchParams.get('itemId') || '').trim()
+      if (!archiveId || !section || !itemId) { json(res, 400, { ok: false, error: '缺少查看参数' }); return }
+      const item = await getArchiveAuditItem(archiveId, section, itemId)
+      if (!item) { json(res, 404, { ok: false, error: '找不到这条归档数据' }); return }
+      json(res, 200, { ok: true, data: item })
       return
     }
     const communityMediaMatch = url.pathname.match(/^\/api\/community\/media\/([a-f0-9]{24})$/i)

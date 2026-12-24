@@ -471,6 +471,7 @@ export async function authenticate(identifier, password) {
   if (user.status !== 'active') return { ok: false, reason: 'disabled' }
   const lastLoginAt = new Date()
   await users.updateOne({ _id: user._id }, { $set: { lastLoginAt } })
+  await audit('login_success', { userId: user.id, channel: 'password' })
   return { ok: true, user: publicUser({ ...user, lastLoginAt }) }
 }
 
