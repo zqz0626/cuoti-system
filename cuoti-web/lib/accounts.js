@@ -846,68 +846,30 @@ export async function updateUserBySuperAdmin(actorId, input = {}) {
   const target = await users.findOne({ id: targetId })
   if (!target) throw httpError(404, '账号不存在')
   if (target.id === actor.id) throw httpError(400, '不能在账号管理中修改自己的超级管理员账号；请到个人资料页修改')
+  const targetStatus = target.status || 'active'
+  if (!['active', 'disabled'].includes(targetStatus)) throw httpError(400, '待审批或已拒绝的注册申请请到账号审批中处理')
   const displayName = cleanText(input.displayName, FIELD_LIMITS.displayName)
   if (!displayName) throw httpError(400, '显示名不能为空')
+  const emailInput = cleanText(input.email, 254).toLowerCase()
+  if (emailInput && emailInput !== String(target.emailKey || '').toLowerCase()) {
+    throw httpError(400, '超级管理员不能直接修改账号邮箱，请通过“信息变更”审批')
+  }
   if (input.role !== undefined && String(input.role) !== String(target.role)) {
     throw httpError(400, '系统只保留一个超级管理员，已取消普通管理员角色，不能修改角色')
   }
+  const status = input.status === undefined ? targetStatus : input.status
+  if (!['active', 'disabled'].includes(status)) throw httpError(400, '账号状态只能设为正常或冻结')
+  if (status === 'active' && !(target.email && target.emailKey)) throw httpError(400, '该账号没有可用邮箱，无法设为正常')
   const role = target.role === 'super_admin' ? 'super_admin' : 'user'
-  const status = ACCOUNT_STATUSES.has(input.status) ? input.status : target.status
-  if (!ACCOUNT_STATUSES.has(status)) throw httpError(400, '无效的账号状态')
-  const emailInput = cleanText(input.email, 254).toLowerCase()
-  const usersCol = users
-  let email = target.email || ''
-  let emailKey = target.emailKey || ''
-  let emailChanged = false
-  if (status === 'rejected') {
-    email = ''
-    emailKey = ''
-  } else if (emailInput) {
-    const normalized = normalizeEmail(emailInput)
-    const conflict = await usersCol.findOne({ emailKey: normalized, id: { $ne: target.id } })
-    if (conflict) throw httpError(409, '该邮箱已被其他账号绑定')
-    email = normalized
-    emailKey = normalized
-    emailChanged = normalized !== (target.emailKey || '')
-  } else if (status === 'active') {
-    throw httpError(400, '启用账号必须填写邮箱')
-  } else if (emailKey) {
-    email = target.email || ''
-    emailKey = target.emailKey
-  } else {
-    email = ''
-    emailKey = ''
-  }
-  const now = new Date()
-  const set = { displayName, role, status, updatedAt: now }
-  const unset = {}
-  if (status === 'rejected') {
-    unset.email = ''
-    unset.emailKey = ''
-    unset.emailVerifiedAt = ''
-  } else if (emailKey) {
-    set.email = email
-    set.emailKey = emailKey
-    if (emailChanged || !target.emailVerifiedAt) set.emailVerifiedAt = now
-  } else {
-    unset.email = ''
-    unset.emailKey = ''
-    unset.emailVerifiedAt = ''
-  }
-  const update = { $set: set }
-  if (Object.keys(unset).length) update.$unset = unset
-  let updated
-  try {
-    updated = await users.findOneAndUpdate({ id: target.id }, update, { returnDocument: 'after' })
-  } catch (error) {
-    if (error?.code === 11000) throw httpError(409, '该邮箱已被其他账号绑定')
-    throw error
-  }
+  const updated = await users.findOneAndUpdate(
+    { id: target.id },
+    { $set: { displayName, role, status, updatedAt: new Date() } },
+    { returnDocument: 'after' },
+  )
   if (!updated) throw httpError(404, '账号不存在')
   await audit('superadmin_user_updated', { actorId, userId: target.id, role, status })
   return publicUser(updated)
 }
-
 export async function deleteUserBySuperAdmin(actorId, targetId) {
   const { users, actor } = await requireSuperAdmin(actorId)
   const target = await users.findOne({ id: String(targetId || '') })

@@ -185,7 +185,7 @@ content-type: application/json
 {"id":"账号内部id","displayName":"新显示名","email":"new@example.com","status":"active"}
 ```
 
-`status` 可选 `active`、`disabled`、`pending`、`rejected`；页面上已注册账号的 `active` 显示为“正常”、`disabled` 显示为“冻结”。`active` 必须有邮箱；改为 `disabled` 后不能登录；设为 `rejected` 会释放邮箱；修改邮箱会校验唯一并视为已验证。角色不可修改，传入与原角色不同的 `role` 会返回 400（系统只保留一个超级管理员）。超级管理员不能在账号管理接口中修改或注销自己的账号，这些限制返回 400。
+`status` 可选 `active`、`disabled`、`pending`、`rejected`；页面上已注册账号的 `active` 显示为“正常”、`disabled` 显示为“冻结”。`active` 必须有邮箱；改为 `disabled` 后不能登录；设为 `rejected` 会释放邮箱。超级管理员编辑接口不能修改账号邮箱，传入不同邮箱会返回 400；邮箱只能通过账号变更申请审批修改。角色不可修改，传入与原角色不同的 `role` 会返回 400（系统只保留一个超级管理员）。超级管理员不能在账号管理接口中修改或注销自己的账号，这些限制返回 400。
 
 ```http
 DELETE /api/superadmin/users?id=账号内部id

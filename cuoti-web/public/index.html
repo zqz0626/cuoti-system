@@ -86,10 +86,17 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.6-3.6 3.1-5.5 7-5.5s6.4 1.9 7 5.5"/></svg>
           <span>个人资料</span>
         </button>
-        <button class="cuoti-side-link" type="button" data-view="adminAccounts" id="admin-accounts-nav" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.3 2.5-5.2 5.5-5.2s5 1.9 5.5 5.2"/><path d="M15 5.5a3 3 0 0 1 0 5.8M16.5 14.5c2.6.3 4.2 1.9 4.5 4.5"/></svg>
-          <span>账号管理</span>
-        </button>
+        <div class="cuoti-nav-group" data-nav-group="accounts" id="admin-accounts-nav" hidden>
+          <button class="cuoti-side-parent" type="button" data-nav-toggle="accounts" aria-expanded="false" aria-controls="cuoti-nav-accounts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.5-3.3 2.5-5.2 5.5-5.2s5 1.9 5.5 5.2"/><path d="M15 5.5a3 3 0 0 1 0 5.8M16.5 14.5c2.6.3 4.2 1.9 4.5 4.5"/></svg>
+            <span>账号管理</span>
+            <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cuoti-side-subnav" id="cuoti-nav-accounts" data-nav-sub="accounts" role="group" aria-label="账号管理">
+            <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="adminAccounts" data-admin-tab="changes"><span>信息变更</span></button>
+            <button class="cuoti-side-link cuoti-side-sublink" type="button" data-view="adminAccounts" data-admin-tab="status"><span>状态管理</span></button>
+          </div>
+        </div>
         <div class="cuoti-nav-group" data-nav-group="export" id="data-export-nav" hidden>
           <button class="cuoti-side-parent" type="button" data-nav-toggle="export" aria-expanded="false" aria-controls="cuoti-nav-export">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>

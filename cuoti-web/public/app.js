@@ -74,7 +74,7 @@ const state = {
   error: '',
   loading: true,
   view: 'overview',
-  navCollapsed: { intake: true, compose: true, report: true, export: true },
+  navCollapsed: { intake: true, compose: true, report: true, export: true, accounts: true },
   reviewEdit: false,
   statusPending: '',
   query: '',
@@ -238,6 +238,7 @@ const state = {
   adminAccountRequestsError: '',
   adminAccountRequestReviewing: '',
   adminRequestFilter: { accountId: '', status: 'all', dateFrom: '', dateTo: '' },
+  adminAccountsTab: 'changes',
   adminReviewing: '',
   superUsers: null,
   superUsersLoading: false,
@@ -5136,6 +5137,7 @@ function render() {
     const active = button.dataset.view === activeNavView
       && (!button.dataset.intakeKind || button.dataset.intakeKind === activeIntakeKind)
       && (!button.dataset.exportTab || button.dataset.exportTab === activeExportTab)
+      && (!button.dataset.adminTab || button.dataset.adminTab === state.adminAccountsTab)
     button.dataset.active = active ? 'true' : 'false'
   })
   document.querySelectorAll('[data-nav-group]').forEach(group => {
@@ -5149,7 +5151,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: '账号管理', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: state.adminAccountsTab === 'status' ? '状态管理' : '信息变更', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5172,8 +5174,11 @@ function render() {
       content.innerHTML = '<div class="cuoti-account-page"><section class="cuoti-account-card"><div class="cuoti-account-note" data-error="true">需要超级管理员权限。</div></section></div>'
       return
     }
-    if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
-    if (state.adminAccountRequests === null && !state.adminAccountRequestsLoading && !state.adminAccountRequestsError) loadAdminAccountRequests()
+    if (state.adminAccountsTab === 'status') {
+      if (state.superUsers === null && !state.superUsersLoading && !state.superUsersError) loadSuperUsers()
+    } else if (state.adminAccountRequests === null && !state.adminAccountRequestsLoading && !state.adminAccountRequestsError) {
+      loadAdminAccountRequests()
+    }
     content.innerHTML = adminAccountsPageHtml()
     return
   }
@@ -5283,7 +5288,7 @@ async function loadDashboard() {
 }
 
 function collapseNavGroups() {
-  state.navCollapsed = { intake: true, compose: true, report: true, export: true }
+  state.navCollapsed = { intake: true, compose: true, report: true, export: true, accounts: true }
 }
 
 function showHelp() {
@@ -5621,10 +5626,10 @@ function superEditFormHtml(user) {
     <form data-super-user-form>
       <div class="cuoti-super-edit-grid">
         <label class="cuoti-account-field"><span>显示名 / 姓名</span><input data-super-user-field="displayName" value="${esc(form.displayName || '')}" maxlength="40" required></label>
-        <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
+        <label class="cuoti-account-field"><span>邮箱 <small>只能通过“信息变更”审批修改</small></span><input value="${esc(user.email || '未绑定')}" readonly></label>
         <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
       </div>
-      <p class="cuoti-account-note">「正常」可以登录使用；「冻结」后该账号不能登录。设为正常必须填写邮箱；修改邮箱不会解除冻结，必须在状态中明确改为正常。</p>
+      <p class="cuoti-account-note">「正常」可以登录使用；「冻结」后该账号不能登录。修改邮箱不会解除冻结，必须在状态中明确改为正常。超级管理员不能直接修改账号邮箱。</p>
       <div class="cuoti-account-form-foot">
         <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
         <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
@@ -5707,6 +5712,11 @@ function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
 }
 
 function adminAccountsPageHtml() {
+  if (state.adminAccountsTab === 'status') return adminAccountStatusPageHtml()
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page">${adminAccountRequestsHtml()}</div>`
+}
+
+function adminAccountStatusPageHtml() {
   const allUsers = [...(state.superUsers || [])]
   const pendingUsers = allUsers.filter(user => user.status === 'pending')
   const rejectedUsers = allUsers.filter(user => user.status === 'rejected')
@@ -5738,8 +5748,7 @@ function openSuperUserEdit(userId) {
   state.superEditUser = userId
   state.superEditForm = {
     displayName: user.displayName || '',
-    email: user.email || '',
-    status: ['active', 'disabled', 'pending', 'rejected'].includes(user.status) ? user.status : 'active',
+    status: ['active', 'disabled'].includes(user.status) ? user.status : 'active',
   }
   state.superEditMessage = null
   render()
@@ -5756,7 +5765,7 @@ async function saveSuperUserEdit() {
     const response = await fetch('/api/superadmin/users', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: state.superEditUser, ...state.superEditForm }),
+      body: JSON.stringify({ id: state.superEditUser, displayName: state.superEditForm.displayName, status: state.superEditForm.status }),
     })
     if (response.status === 401) { location.href = '/login'; return }
     const body = await response.json().catch(() => ({}))
@@ -5764,7 +5773,6 @@ async function saveSuperUserEdit() {
     const updated = body.data || {}
     state.superEditForm = {
       displayName: updated.displayName || '',
-      email: updated.email || '',
       status: updated.status || 'active',
     }
     state.superEditMessage = { text: '账号信息已保存', error: false }
@@ -9871,6 +9879,15 @@ sidebar.addEventListener('click', event => {
     state.exportTab = button.dataset.exportTab
     state.exportMessage = null
   }
+  if (button.dataset.view === 'adminAccounts' && button.dataset.adminTab) {
+    const nextTab = button.dataset.adminTab === 'status' ? 'status' : 'changes'
+    if (state.adminAccountsTab !== nextTab) {
+      state.superEditUser = ''
+      state.superEditForm = null
+      state.superEditMessage = null
+    }
+    state.adminAccountsTab = nextTab
+  }
   state.view = button.dataset.view
   if (state.view === 'account') {
     state.accountEditing = false
@@ -9905,8 +9922,11 @@ refreshButton.addEventListener('click', async () => {
       failed = Boolean(state.accountError)
     } else if (state.view === 'adminAccounts') {
       await loadAccount()
-      if (isSuperAdmin()) await loadSuperUsers(true)
-      failed = Boolean(state.accountError) || Boolean(state.superUsersError)
+      if (isSuperAdmin()) {
+        if (state.adminAccountsTab === 'status') await loadSuperUsers(true)
+        else await loadAdminAccountRequests(true)
+      }
+      failed = Boolean(state.accountError) || (state.adminAccountsTab === 'status' ? Boolean(state.superUsersError) : Boolean(state.adminAccountRequestsError))
     } else if (state.view === 'dataExport') {
       await loadExportCatalog(true)
       failed = Boolean(state.exportCatalogError)
