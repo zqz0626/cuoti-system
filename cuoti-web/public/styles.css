@@ -5039,7 +5039,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-super-edit .cuoti-admin-zone-heading { margin-bottom: 12px; }
 
 /* Admin pagination and large-dataset filters */
-.cuoti-admin-request-filters { grid-template-columns: 140px 130px minmax(120px, 1fr) minmax(120px, 1fr) 105px auto; }
+.cuoti-admin-request-filters { grid-template-columns: minmax(150px, 1.1fr) 130px minmax(135px, 1fr) minmax(135px, 1fr) 105px auto; }
 .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr) 140px 105px auto; }
 .cuoti-admin-pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.5; }
 .cuoti-admin-pagination-buttons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -5058,4 +5058,40 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-admin-request-filters, .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr); }
   .cuoti-registered-filters > .cuoti-btn { grid-column: auto; width: 100%; }
   .cuoti-admin-pagination { align-items: flex-start; flex-direction: column; }
+}
+
+/* Admin account UI redesign: action panel above, information panel below */
+.cuoti-admin-redesign .cuoti-admin-view-stack { gap: 22px; }
+.cuoti-admin-actions-panel { position: relative; border-color: color-mix(in srgb, var(--cuoti-accent) 30%, var(--cuoti-border)); background: linear-gradient(135deg, color-mix(in srgb, var(--cuoti-accent) 5%, var(--cuoti-surface)), var(--cuoti-surface) 58%); box-shadow: 0 12px 32px color-mix(in srgb, var(--cuoti-accent) 6%, transparent); }
+.cuoti-admin-actions-panel .cuoti-admin-zone-heading h2 { font-size: 20px; }
+.cuoti-admin-actions-panel .cuoti-admin-zone-badge { background: var(--cuoti-accent); border-color: transparent; color: #fff; }
+.cuoti-admin-info-panel { border-color: var(--cuoti-border); background: var(--cuoti-surface); }
+.cuoti-admin-info-panel .cuoti-admin-zone-heading { padding-bottom: 8px; border-bottom: 1px solid var(--cuoti-border); }
+.cuoti-admin-info-panel .cuoti-admin-zone-heading h2 { font-size: 19px; }
+.cuoti-admin-search-box { display: grid; gap: 5px; margin: 12px 0 12px; min-width: 0; }
+.cuoti-admin-search-box > span { color: var(--cuoti-muted); font-size: 11px; line-height: 1.4; letter-spacing: .02em; }
+.cuoti-admin-search-box input { width: 100%; min-width: 0; height: 40px; padding: 0 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); color: var(--cuoti-text); font: inherit; font-size: 13px; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.cuoti-admin-search-box input::placeholder { color: var(--cuoti-muted); opacity: .85; }
+.cuoti-admin-search-box input:focus { border-color: var(--cuoti-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 14%, transparent); }
+.cuoti-admin-operation-search { margin-bottom: 16px; }
+.cuoti-admin-info-search { margin-top: 4px; }
+.cuoti-admin-actions-panel .cuoti-account-approval-workspace { padding-top: 2px; }
+.cuoti-admin-actions-panel .cuoti-approval-zone-head h3 { font-size: 14px; }
+.cuoti-admin-actions-panel .cuoti-approval-zone-head { margin-top: 2px; }
+.cuoti-admin-actions-panel .cuoti-super-list { display: grid; gap: 10px; }
+.cuoti-admin-actions-panel .cuoti-super-user { padding: 13px 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-surface-2) 55%, transparent); }
+.cuoti-admin-actions-panel .cuoti-super-user:last-child { border-bottom: 1px solid var(--cuoti-border); }
+.cuoti-admin-info-panel .cuoti-super-list { margin-top: 2px; }
+.cuoti-admin-info-panel .cuoti-super-user { padding: 15px 2px; }
+.cuoti-registered-filters { grid-template-columns: 140px 105px auto; max-width: 480px; }
+.cuoti-registered-filters > .cuoti-btn { justify-self: start; }
+.cuoti-admin-info-panel .cuoti-admin-pagination { padding-top: 12px; border-top: 1px solid var(--cuoti-border); }
+@media (max-width: 900px) {
+  .cuoti-registered-filters { grid-template-columns: 140px 105px auto; max-width: none; }
+  .cuoti-admin-actions-panel .cuoti-super-user { flex-direction: column; }
+}
+@media (max-width: 640px) {
+  .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-admin-actions-panel { padding: 16px; }
+  .cuoti-admin-search-box input { height: 38px; }
 }

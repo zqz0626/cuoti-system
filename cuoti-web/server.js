@@ -619,6 +619,7 @@ const server = http.createServer(async (req, res) => {
       if (url.searchParams.get('adminView') === '1') {
         const data = await listUsersAdmin({
           query: url.searchParams.get('query') || '',
+          approvalQuery: url.searchParams.get('approvalQuery') || '',
           status: url.searchParams.get('status') || 'all',
           page: url.searchParams.get('page'),
           pageSize: url.searchParams.get('pageSize'),
@@ -659,6 +660,8 @@ const server = http.createServer(async (req, res) => {
         status: url.searchParams.get('status') || 'all',
         dateFrom: url.searchParams.get('dateFrom') || '',
         dateTo: url.searchParams.get('dateTo') || '',
+        pendingQuery: url.searchParams.get('pendingQuery') || '',
+        historyQuery: url.searchParams.get('historyQuery') || '',
         pendingPage: url.searchParams.get('pendingPage'),
         historyPage: url.searchParams.get('historyPage'),
         pageSize: url.searchParams.get('pageSize'),

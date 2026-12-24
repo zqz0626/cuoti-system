@@ -491,6 +491,7 @@ export async function listUsers() {
 export async function listUsersAdmin(params = {}) {
   const users = usersCollection()
   const query = String(params.query || '').trim()
+  const approvalQuery = String(params.approvalQuery || '').trim()
   const status = ['active', 'disabled'].includes(params.status) ? params.status : 'all'
   const pageSize = Math.min(50, Math.max(5, Number(params.pageSize) || 10))
   const registeredMatch = { status: status === 'all' ? { $in: ['active', 'disabled'] } : status }
@@ -505,19 +506,29 @@ export async function listUsersAdmin(params = {}) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const page = Math.min(Math.max(1, Number(params.page) || 1), totalPages)
   const registered = await users.find(registeredMatch).sort({ accountId: 1 }).skip((page - 1) * pageSize).limit(pageSize).toArray()
+  const approvalMatch = {}
+  if (approvalQuery) {
+    const escaped = approvalQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rx = new RegExp(escaped, 'i')
+    const or = [{ displayName: rx }, { email: rx }, { emailKey: rx }, { username: rx }]
+    if (/^\d+$/.test(approvalQuery)) or.push({ accountId: Number(approvalQuery) })
+    approvalMatch.$or = or
+  }
+  const pendingMatch = { ...approvalMatch, status: 'pending' }
+  const rejectedMatch = { ...approvalMatch, status: 'rejected' }
   const [pendingTotal, rejectedTotal, registeredTotal, pending, rejected] = await Promise.all([
-    users.countDocuments({ status: 'pending' }),
-    users.countDocuments({ status: 'rejected' }),
+    users.countDocuments(pendingMatch),
+    users.countDocuments(rejectedMatch),
     users.countDocuments({ status: { $in: ['active', 'disabled'] } }),
-    users.find({ status: 'pending' }).sort({ createdAt: 1, accountId: 1 }).limit(100).toArray(),
-    users.find({ status: 'rejected' }).sort({ createdAt: -1 }).limit(50).toArray(),
+    users.find(pendingMatch).sort({ createdAt: 1, accountId: 1 }).limit(100).toArray(),
+    users.find(rejectedMatch).sort({ createdAt: -1 }).limit(50).toArray(),
   ])
   return {
     users: registered.map(publicUser),
     total, page, pageSize, totalPages, registeredTotal,
     pendingUsers: pending.map(publicUser), pendingTotal,
     rejectedUsers: rejected.map(publicUser), rejectedTotal,
-    query, status,
+    query, approvalQuery, status,
   }
 }
 
@@ -693,8 +704,24 @@ export async function listAccountRequestsPage(params = {}) {
     }
     return match
   }
-  const loadScope = async (scope, page) => {
+  const makeSearchMatch = async (scope, rawQuery) => {
     const match = makeMatch(scope)
+    if (!match) return null
+    const query = String(rawQuery || '').trim()
+    if (!query) return match
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rx = new RegExp(escaped, 'i')
+    const or = [{ reason: rx }, { newEmail: rx }, { reviewNote: rx }]
+    if (/^\d+$/.test(query)) or.push({ accountId: Number(query) })
+    if (/邮箱|email/i.test(query)) or.push({ type: 'email_change' })
+    if (/注销|delete/i.test(query)) or.push({ type: 'account_delete' })
+    const matchedUsers = await users.find({ $or: [{ displayName: rx }, { email: rx }, { emailKey: rx }] }).project({ id: 1 }).toArray()
+    if (matchedUsers.length) or.push({ userId: { $in: matchedUsers.map(user => user.id) } })
+    match.$or = or
+    return match
+  }
+  const loadScope = async (scope, page, query) => {
+    const match = await makeSearchMatch(scope, query)
     if (!match) return { docs: [], total: 0, page: 1, pageSize, totalPages: 1 }
     const total = await requests.countDocuments(match)
     const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -703,8 +730,8 @@ export async function listAccountRequestsPage(params = {}) {
     return { docs, total, page: currentPage, totalPages, pageSize }
   }
   const [pendingData, historyData] = await Promise.all([
-    loadScope('pending', params.pendingPage),
-    loadScope('history', params.historyPage),
+    loadScope('pending', params.pendingPage, params.pendingQuery),
+    loadScope('history', params.historyPage, params.historyQuery),
   ])
   const docs = [...pendingData.docs, ...historyData.docs]
   const userIds = [...new Set(docs.map(doc => String(doc.userId)))]
