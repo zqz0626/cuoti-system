@@ -5624,7 +5624,7 @@ function superEditFormHtml(user) {
         <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
         <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
       </div>
-      <p class="cuoti-account-note">「正常」可以登录使用；「冻结」后该账号不能登录。设为正常必须填写邮箱；已冻结账号修改邮箱后可恢复登录。</p>
+      <p class="cuoti-account-note">「正常」可以登录使用；「冻结」后该账号不能登录。设为正常必须填写邮箱；修改邮箱不会解除冻结，必须在状态中明确改为正常。</p>
       <div class="cuoti-account-form-foot">
         <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
         <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
