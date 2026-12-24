@@ -5165,6 +5165,7 @@ function resetIntake() {
 
 function render() {
   if (isSuperAdmin() && state.view === 'overview') state.view = 'adminOverview'
+  if (isSuperAdmin() && ['report', 'reportHistory', 'dataExport'].includes(state.view)) state.view = 'adminOverview'
   if (isSuperAdmin() && state.view === 'dataExport' && state.exportTab === 'reports') state.exportTab = 'students'
   if (state.renderedView === 'report' && state.view !== 'report') {
     captureReportGeneratorState()
@@ -5611,8 +5612,9 @@ function adminOverviewPageHtml() {
         <button class="cuoti-btn" type="button" data-admin-goto="changes">信息变更</button>
         <button class="cuoti-btn" type="button" data-admin-goto="approval">账号审批</button>
         <button class="cuoti-btn" type="button" data-admin-goto="status">账号状态</button>
-        <button class="cuoti-btn" type="button" data-admin-goto="dataExport">导入导出</button>
-        <button class="cuoti-btn" type="button" data-admin-goto="dataAudit">注销归档</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="accounts">账号数据</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="archives">注销归档</button>
+        <button class="cuoti-btn" type="button" data-admin-goto="dataAudit" data-admin-goto-tab="events">操作记录</button>
         <button class="cuoti-btn" type="button" data-admin-goto="help">超管帮助</button>
       </div>
     </div>
@@ -8219,10 +8221,10 @@ function updateAdminAccountsNav() {
   const nav = document.getElementById('admin-accounts-nav')
   if (nav) nav.hidden = !isSuperAdmin()
   const exportNav = document.getElementById('data-export-nav')
-  if (exportNav) exportNav.hidden = !state.account
+  if (exportNav) exportNav.hidden = !state.account || isSuperAdmin()
   const auditNav = document.getElementById('data-audit-nav')
   if (auditNav) auditNav.hidden = !isSuperAdmin()
-  const teacherOnly = document.querySelectorAll('.cuoti-side-nav [data-view="students"], .cuoti-side-nav [data-view="recent"], .cuoti-side-nav [data-view="settings"], .cuoti-side-nav [data-nav-group="intake"], .cuoti-side-nav [data-nav-group="compose"]')
+  const teacherOnly = document.querySelectorAll('.cuoti-side-nav [data-view="students"], .cuoti-side-nav [data-view="recent"], .cuoti-side-nav [data-view="settings"], .cuoti-side-nav [data-nav-group="intake"], .cuoti-side-nav [data-nav-group="compose"], .cuoti-side-nav [data-nav-group="report"]')
   for (const item of teacherOnly) item.hidden = isSuperAdmin()
   const reportExport = document.querySelector('.cuoti-side-nav [data-view="dataExport"][data-export-tab="reports"]')
   if (reportExport) reportExport.hidden = isSuperAdmin()
