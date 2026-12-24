@@ -136,7 +136,14 @@ export function readCardDetail(root, rel) {
   }
 }
 
-export function helpDocs(root) {
+export function helpDocs(root, options = {}) {
+  if (options.admin) {
+    return [{
+      id: 'admin',
+      title: '超级管理员帮助',
+      content: readText(path.join(HERE, 'docs', 'HELP-ADMIN.md')),
+    }]
+  }
   const docs = [{
     id: 'quick',
     title: '完整使用说明',

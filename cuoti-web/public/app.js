@@ -2625,16 +2625,25 @@ function helpDocHtml(doc) {
 function helpHtml() {
   if (state.helpLoading) return '<div class="cuoti-loading">正在读取帮助文档…</div>'
   if (state.help?.error) return `<div class="cuoti-error">${esc(state.help.error)}</div>`
+  const adminHelp = isSuperAdmin()
   const docs = helpData()
   const hasQuery = Boolean(state.helpQuery.trim())
   const sectionCount = docs.reduce((count, doc) => count + doc.sections.length, 0)
   const searchResults = hasQuery ? helpSearchItems(docs, state.helpQuery) : []
   if (!state.helpActive && docs[0]?.sections[0]) state.helpActive = docs[0].sections[0].id
-  return `<div class="cuoti-help-page">
+  const searchPlaceholder = adminHelp
+    ? '搜索：账号审批 / 信息变更 / 批量注销 / 数据审计'
+    : '搜索：录入 / AI 分析 / 组卷 / 数据备份'
+  return `<div class="cuoti-help-page${adminHelp ? ' cuoti-help-admin' : ''}">
     <div class="cuoti-help-shell">
+      ${adminHelp ? `<header class="cuoti-admin-help-banner">
+        <span class="cuoti-admin-helper-kicker">SUPER ADMIN HELP</span>
+        <h2>超级管理员帮助中心</h2>
+        <p>账号审批、信息变更、导入导出与数据审计的专用操作说明。普通教师帮助内容不会显示在这里。</p>
+      </header>` : ''}
       <header class="cuoti-help-search-bar">
         <label class="cuoti-help-search">
-          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="搜索：录入 / AI 分析 / 组卷 / 数据备份" aria-label="搜索帮助内容">
+          <input id="help-search" type="search" value="${esc(state.helpQuery)}" placeholder="${searchPlaceholder}" aria-label="搜索帮助内容">
         </label>
         ${!hasQuery ? `<span class="cuoti-help-search-note">共 ${sectionCount} 个主题</span>` : ''}
       </header>
@@ -5178,7 +5187,7 @@ function render() {
   })
   viewTitle.textContent = state.view === 'intake'
     ? (state.intakeKind === 'similar' ? '同类型题录入' : '错题录入')
-    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: '帮助', account: '账号与个人资料', adminAccounts: state.adminAccountsTab === 'status' ? '状态管理' : '信息变更', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
+    : ({ overview: '总览', students: '学生', recent: '题库', compose: '开始组卷', composeHistory: '组卷历史', report: '生成报告', reportHistory: '报告历史', settings: 'AI 设置', help: isSuperAdmin() ? '超级管理员帮助' : '帮助', account: '账号与个人资料', adminAccounts: state.adminAccountsTab === 'status' ? '状态管理' : '信息变更', dataExport: ({ students: '学生导入导出', wrong: '题目导入导出', papers: '组卷导入导出', reports: '报告导入导出', history: '历史记录' }[state.exportTab] || '学生导入导出'), dataAudit: '数据审计' }[state.view] || '总览')
   helpButton.dataset.active = state.view === 'help' ? 'true' : 'false'
   accountButton.dataset.active = state.view === 'account' ? 'true' : 'false'
   updateAdminAccountsNav()
@@ -5771,10 +5780,10 @@ function adminAccountRequestsHtml() {
       <p class="cuoti-account-note cuoti-admin-panel-desc">处理中申请不能删除；审核完成后自动进入信息区。账号 ID 可直接输入，其他条件使用下拉筛选。</p>
       <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
         <div class="cuoti-admin-request-filters cuoti-admin-pending-filters">
-          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-pending-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-          <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-pending-type>${typeOptionsPending}</select></label>
-          <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-pending-date-from value="${esc(pendingFilter.dateFrom || '')}"></label>
-          <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-pending-date-to value="${esc(pendingFilter.dateTo || '')}"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-admin-request-pending-account value="${esc(pendingFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-type"><span>变更类型</span><select data-admin-request-pending-type>${typeOptionsPending}</select></label>
+          <label class="cuoti-export-filter-field cuoti-filter-date"><span>提交日期从</span><input type="date" data-admin-request-pending-date-from value="${esc(pendingFilter.dateFrom || '')}"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-date"><span>提交日期到</span><input type="date" data-admin-request-pending-date-to value="${esc(pendingFilter.dateTo || '')}"></label>
           <button class="cuoti-btn" type="button" data-admin-request-pending-reset>重置筛选</button>
         </div>
       </div>
@@ -5785,12 +5794,12 @@ function adminAccountRequestsHtml() {
       <p class="cuoti-account-note cuoti-admin-panel-desc">已处理记录可批量删除；支持按账号 ID、状态、类型和日期筛选。</p>
       <div class="cuoti-admin-filter-shell">
         <div class="cuoti-admin-request-filters">
-          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(historyFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-          <label class="cuoti-export-filter-field"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
-          <label class="cuoti-export-filter-field"><span>变更类型</span><select data-admin-request-type>${typeOptionsHistory}</select></label>
-          <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(historyFilter.dateFrom || '')}"></label>
-          <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(historyFilter.dateTo || '')}"></label>
-          <label class="cuoti-export-filter-field"><span>每页显示</span><select data-admin-request-page-size>${pageSizeOptions}</select></label>
+          <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(historyFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-status"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
+          <label class="cuoti-export-filter-field cuoti-filter-type"><span>变更类型</span><select data-admin-request-type>${typeOptionsHistory}</select></label>
+          <label class="cuoti-export-filter-field cuoti-filter-date"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(historyFilter.dateFrom || '')}"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-date"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(historyFilter.dateTo || '')}"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-page"><span>每页显示</span><select data-admin-request-page-size>${pageSizeOptions}</select></label>
           <button class="cuoti-btn" type="button" data-admin-request-reset>重置筛选</button>
         </div>
       </div>
@@ -5935,9 +5944,9 @@ function registeredAccountsFilterHtml() {
   const pageSize = Number(state.superUserPageSize) || 10
   const pageSizeOptions = [10, 20, 50].map(value => `<option value="${value}"${value === pageSize ? ' selected' : ''}>${value} 条</option>`).join('')
   return `<div class="cuoti-registered-filters">
-    <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-user-account value="${esc(filter.accountId || '')}" placeholder="输入账号 ID"></label>
-    <label class="cuoti-export-filter-field"><span>状态</span><select data-super-user-status>${statusOptions}</select></label>
-    <label class="cuoti-export-filter-field"><span>每页显示</span><select data-super-user-page-size>${pageSizeOptions}</select></label>
+    <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-super-user-account value="${esc(filter.accountId || '')}" placeholder="输入账号 ID"></label>
+    <label class="cuoti-export-filter-field cuoti-filter-status"><span>状态</span><select data-super-user-status>${statusOptions}</select></label>
+    <label class="cuoti-export-filter-field cuoti-filter-page"><span>每页显示</span><select data-super-user-page-size>${pageSizeOptions}</select></label>
     <button class="cuoti-btn" type="button" data-super-user-reset>重置筛选</button>
   </div>`
 }
@@ -5962,8 +5971,8 @@ function adminAccountStatusPageHtml() {
       <p class="cuoti-account-note cuoti-admin-panel-desc">通过或不通过新注册账号的申请；通过后进入信息区，不通过后进入已拒绝记录。账号 ID 可直接输入，审批状态使用下拉筛选。</p>
       <div class="cuoti-admin-filter-shell cuoti-admin-filter-shell-action">
         <div class="cuoti-admin-request-filters cuoti-admin-approval-filters">
-          <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
-          <label class="cuoti-export-filter-field"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
+          <label class="cuoti-export-filter-field cuoti-filter-id"><span>账号 ID</span><input type="search" data-super-approval-account value="${esc(approvalFilter.accountId || '')}" placeholder="输入账号 ID"></label>
+          <label class="cuoti-export-filter-field cuoti-filter-status"><span>审批状态</span><select data-super-approval-status>${approvalOptions}</select></label>
           <button class="cuoti-btn" type="button" data-super-approval-reset>重置筛选</button>
         </div>
       </div>
@@ -8056,6 +8065,7 @@ function isSuperAdmin() {
 }
 
 function updateAdminAccountsNav() {
+  helpButton.textContent = isSuperAdmin() ? '超管帮助' : '帮助'
   const personalNav = document.getElementById('personal-nav')
   if (personalNav) personalNav.hidden = !state.account
   const nav = document.getElementById('admin-accounts-nav')
@@ -8064,6 +8074,8 @@ function updateAdminAccountsNav() {
   if (exportNav) exportNav.hidden = !state.account
   const auditNav = document.getElementById('data-audit-nav')
   if (auditNav) auditNav.hidden = !isSuperAdmin()
+  const teacherOnly = document.querySelectorAll('.cuoti-side-nav [data-view="students"], .cuoti-side-nav [data-view="recent"], .cuoti-side-nav [data-view="settings"], .cuoti-side-nav [data-nav-group="intake"], .cuoti-side-nav [data-nav-group="compose"]')
+  for (const item of teacherOnly) item.hidden = isSuperAdmin()
 }
 
 function accountProfileSummary(user) {

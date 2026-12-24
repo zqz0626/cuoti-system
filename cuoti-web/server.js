@@ -1229,7 +1229,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/help') {
       const root = dashboardRoot()
-      json(res, 200, { ok: true, data: { configured: Boolean(root), root: root || null, docs: helpDocs(root) } })
+      const current = await sessionUser(req)
+      json(res, 200, { ok: true, data: { configured: Boolean(root), root: root || null, docs: helpDocs(root, { admin: current?.role === 'super_admin' }) } })
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/students') {

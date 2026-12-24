@@ -871,6 +871,8 @@ POST /api/export/pdf
 
 `DELETE /api/paper?path=...` 只删除 `papers` 集合中的对应试卷（Mongo）或组卷历史目录下 `重组卷_*.json` 及其同名说明文件（文件模式），不会删除题卡或学生。
 
+`GET /api/help` 按登录账号角色返回帮助文档：普通账号返回普通教师使用说明，超级管理员只返回独立的管理员帮助文档（`id: "admin"`）。
+
 ## 配置 AI
 
 在服务器 `.env` 里放一个支持图片输入的 OpenAI 兼容模型：

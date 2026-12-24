@@ -5323,3 +5323,45 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-admin-v2 .cuoti-admin-request { padding: 14px; }
   .cuoti-admin-v2 .cuoti-admin-request-actions { width: 100%; }
 }
+
+/* Admin filters v4: compact inline toolbar, no heavy box */
+.cuoti-admin-v2 .cuoti-admin-filter-shell { margin: 0 0 14px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-request-filters, .cuoti-admin-v2 .cuoti-registered-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field { display: flex; align-items: center; gap: 8px; height: 38px; min-width: 0; padding: 0 10px 0 12px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface-2); box-shadow: none; transition: border-color .14s ease, background .14s ease, box-shadow .14s ease; }
+.cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field:focus-within, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field:focus-within { border-color: var(--cuoti-accent); background: var(--cuoti-surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 10%, transparent); }
+.cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field > span, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field > span { flex: none; margin: 0; color: var(--cuoti-muted); font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: nowrap; }
+.cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field input, .cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field select, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field input, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field select { flex: 1; width: 100%; min-width: 0; height: 30px; padding: 0 3px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--cuoti-text); font-size: 12px; outline: none; }
+.cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field input[type="date"], .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field input[type="date"] { font-size: 11.5px; padding: 0 2px; }
+.cuoti-admin-v2 .cuoti-filter-id { flex: 1 1 220px; max-width: 280px; }
+.cuoti-admin-v2 .cuoti-filter-type { flex: 0 1 160px; }
+.cuoti-admin-v2 .cuoti-filter-status { flex: 0 1 140px; }
+.cuoti-admin-v2 .cuoti-filter-date { flex: 0 1 190px; }
+.cuoti-admin-v2 .cuoti-filter-page { flex: 0 1 120px; }
+.cuoti-admin-v2 .cuoti-admin-request-filters > .cuoti-btn, .cuoti-admin-v2 .cuoti-registered-filters > .cuoti-btn { flex: none; height: 38px; padding: 0 14px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); color: var(--cuoti-muted); box-shadow: none; font-size: 12px; }
+.cuoti-admin-v2 .cuoti-admin-request-filters > .cuoti-btn:hover, .cuoti-admin-v2 .cuoti-registered-filters > .cuoti-btn:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 30%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 4%, var(--cuoti-surface)); color: var(--cuoti-accent); }
+@media (max-width: 900px) {
+  .cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field { flex: 1 1 180px; max-width: none; }
+}
+@media (max-width: 640px) {
+  .cuoti-admin-v2 .cuoti-admin-request-filters .cuoti-export-filter-field, .cuoti-admin-v2 .cuoti-registered-filters .cuoti-export-filter-field { flex: 1 1 100%; max-width: none; }
+  .cuoti-admin-v2 .cuoti-admin-request-filters > .cuoti-btn, .cuoti-admin-v2 .cuoti-registered-filters > .cuoti-btn { flex: 1 1 100%; width: 100%; }
+}
+
+/* Superadmin navigation and dedicated help center */
+.cuoti-side-nav [hidden] { display: none !important; }
+.cuoti-admin-help-banner { margin: 6px 0 0; padding: 22px 24px 20px; border: 1px solid var(--cuoti-border); border-radius: 16px; background: var(--cuoti-surface); }
+.cuoti-admin-help-banner .cuoti-admin-helper-kicker { display: block; color: var(--cuoti-accent); font-size: 10px; font-weight: 700; letter-spacing: .16em; line-height: 1.4; }
+.cuoti-admin-help-banner h2 { margin: 6px 0 6px; color: var(--cuoti-text); font-size: 24px; line-height: 1.25; letter-spacing: -.03em; }
+.cuoti-admin-help-banner p { margin: 0; color: var(--cuoti-muted); font-size: 12.5px; line-height: 1.65; }
+.cuoti-help-admin .cuoti-help-search-bar { margin-top: 16px; }
+@media (max-width: 640px) {
+  .cuoti-admin-help-banner { padding: 18px; }
+  .cuoti-admin-help-banner h2 { font-size: 21px; }
+}
+
+/* Filter field widths for readable dropdown labels */
+.cuoti-admin-v2 .cuoti-filter-status { flex: 0 1 185px; }
+.cuoti-admin-v2 .cuoti-filter-page { flex: 0 1 155px; }
+
+/* Registered account filter toolbar uses full width */
+.cuoti-admin-v2 .cuoti-registered-filters { max-width: none; }
