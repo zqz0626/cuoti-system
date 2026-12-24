@@ -237,10 +237,12 @@ const state = {
   adminAccountRequestsLoading: false,
   adminAccountRequestsError: '',
   adminAccountRequestReviewing: '',
+  adminRequestFilter: { accountId: '', status: 'all', dateFrom: '', dateTo: '' },
   adminReviewing: '',
   superUsers: null,
   superUsersLoading: false,
   superUsersError: '',
+  superUserFilter: { query: '', status: 'all' },
   superEditUser: '',
   superEditForm: null,
   superEditMessage: '',
@@ -5523,50 +5525,93 @@ async function loadAdminAccountRequests(force = false) {
   }
 }
 
+function filteredAdminAccountRequests() {
+  const filter = state.adminRequestFilter || {}
+  const query = String(filter.accountId || '').trim()
+  const status = filter.status || 'all'
+  const from = filter.dateFrom || ''
+  const to = filter.dateTo || ''
+  return (state.adminAccountRequests || []).filter(request => {
+    const accountId = String(request.user?.accountId ?? request.accountId ?? '')
+    if (query && !accountId.includes(query)) return false
+    if (status !== 'all' && request.status !== status) return false
+    const created = String(request.createdAt || '').slice(0, 10)
+    if (from && created && created < from) return false
+    if (to && created && created > to) return false
+    return true
+  })
+}
+
+function adminAccountRequestCardHtml(request) {
+  const pending = request.status === 'pending'
+  const busy = Boolean(state.adminAccountRequestReviewing)
+  const user = request.user
+  const typeLabel = accountRequestTypeText(request.type)
+  const userLine = user
+    ? `ID ${esc(String(user.accountId ?? request.accountId ?? ''))} · ${esc(user.displayName || '未命名账号')}${user.email ? ` · 当前邮箱 ${esc(user.email)}` : ''}`
+    : `ID ${esc(String(request.accountId ?? ''))} · 账号已注销或不存在`
+  const newEmail = request.type === 'email_change' ? `<div class="cuoti-admin-request-line"><span>申请改为</span><strong>${esc(request.newEmail)}</strong></div>` : ''
+  const actions = pending
+    ? `<div class="cuoti-admin-request-actions"><button class="cuoti-btn" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="reject"${busy ? ' disabled' : ''}>拒绝</button><button class="cuoti-btn ${request.type === 'account_delete' ? 'cuoti-danger' : 'cuoti-primary'}" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="approve"${busy ? ' disabled' : ''}>${request.type === 'account_delete' ? '通过并注销' : '通过'}</button></div>`
+    : `<div class="cuoti-admin-request-actions"><button class="cuoti-btn cuoti-danger" type="button" data-admin-request-delete="${esc(request.id)}">删除记录</button></div>`
+  return `<div class="cuoti-admin-request" data-admin-request-row="${esc(request.id)}" data-status="${esc(request.status)}">
+    <div class="cuoti-admin-request-info">
+      <div class="cuoti-account-row-title"><strong>${esc(typeLabel)}申请</strong><span class="cuoti-request-type" data-type="${esc(request.type)}">${esc(typeLabel)}</span>${accountRequestStatusBadge(request)}</div>
+      <small>${userLine}</small>
+      ${newEmail}
+      <div class="cuoti-admin-request-reason"><span>申请原因</span><p>${esc(request.reason || '未填写')}</p></div>
+      <small>提交于 ${esc(accountDateText(request.createdAt) || '未知时间')} · 最近更新 ${esc(accountDateText(request.updatedAt) || '未知时间')}${request.reviewedAt ? ` · 处理于 ${esc(accountDateText(request.reviewedAt))}` : ''}</small>
+      ${request.reviewNote ? `<small>处理说明：${esc(request.reviewNote)}</small>` : ''}
+    </div>
+    ${actions}
+  </div>`
+}
+
+function adminAccountRequestListsHtml(requests) {
+  const pending = requests.filter(request => request.status === 'pending')
+  const history = requests.filter(request => request.status !== 'pending')
+  return `<div class="cuoti-admin-request-zone cuoti-admin-request-pending">
+      <div class="cuoti-admin-request-zone-head"><div><h3>待处理申请 <span>${pending.length}</span></h3><small>正在走流程的申请不能删除，请先通过或拒绝。</small></div></div>
+      <div class="cuoti-admin-request-list">${pending.length ? pending.map(adminAccountRequestCardHtml).join('') : '<div class="cuoti-admin-request-empty">当前没有待处理的账号变更申请。</div>'}</div>
+    </div>
+    <div class="cuoti-admin-request-zone cuoti-admin-request-history">
+      <div class="cuoti-admin-request-zone-head"><div><h3>已处理记录 <span>${history.length}</span></h3><small>已撤回、已通过或未通过的记录可以删除。</small></div></div>
+      <div class="cuoti-admin-request-list">${history.length ? history.map(adminAccountRequestCardHtml).join('') : '<div class="cuoti-admin-request-empty">当前没有已处理的账号变更申请。</div>'}</div>
+    </div>`
+}
+
+function refreshAdminRequestLists() {
+  const host = document.getElementById('admin-request-lists')
+  if (!host) return
+  host.innerHTML = adminAccountRequestListsHtml(filteredAdminAccountRequests())
+}
+
 function adminAccountRequestsHtml() {
   if (!isSuperAdmin()) return ''
-  const requests = [...(state.adminAccountRequests || [])].slice(0, 40)
+  const filter = state.adminRequestFilter || {}
   let body = ''
   if (state.adminAccountRequestsLoading && state.adminAccountRequests === null) body = '<div class="cuoti-account-note">正在读取账号变更申请…</div>'
   else if (state.adminAccountRequestsError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.adminAccountRequestsError)}</div>`
-  else if (!requests.length) body = '<div class="cuoti-account-note">暂无账号变更申请。</div>'
-  else {
-    body = requests.map(request => {
-      const pending = request.status === 'pending'
-      const busy = Boolean(state.adminAccountRequestReviewing)
-      const user = request.user
-      const typeLabel = accountRequestTypeText(request.type)
-      const userLine = user
-        ? `ID ${esc(String(user.accountId ?? request.accountId ?? ''))} · ${esc(user.displayName || '未命名账号')}${user.email ? ` · 当前邮箱 ${esc(user.email)}` : ''}`
-        : `ID ${esc(String(request.accountId ?? ''))} · 账号已注销或不存在`
-      const newEmail = request.type === 'email_change' ? `<div class="cuoti-admin-request-line"><span>申请改为</span><strong>${esc(request.newEmail)}</strong></div>` : ''
-      const actions = pending
-        ? `<div class="cuoti-admin-request-actions"><button class="cuoti-btn" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="reject"${busy ? ' disabled' : ''}>拒绝</button><button class="cuoti-btn ${request.type === 'account_delete' ? 'cuoti-danger' : 'cuoti-primary'}" type="button" data-admin-request-review="${esc(request.id)}" data-admin-request-action="approve"${busy ? ' disabled' : ''}>${request.type === 'account_delete' ? '通过并注销' : '通过'}</button></div>`
-        : ''
-      return `<div class="cuoti-admin-request" data-admin-request-row="${esc(request.id)}" data-status="${esc(request.status)}">
-        <div class="cuoti-admin-request-info">
-          <div class="cuoti-account-row-title"><strong>${esc(typeLabel)}申请</strong><span class="cuoti-request-type" data-type="${esc(request.type)}">${esc(typeLabel)}</span>${accountRequestStatusBadge(request)}</div>
-          <small>${userLine}</small>
-          ${newEmail}
-          <div class="cuoti-admin-request-reason"><span>申请原因</span><p>${esc(request.reason || '未填写')}</p></div>
-          <small>提交于 ${esc(accountDateText(request.createdAt) || '未知时间')} · 最近更新 ${esc(accountDateText(request.updatedAt) || '未知时间')}${request.reviewedAt ? ` · 处理于 ${esc(accountDateText(request.reviewedAt))}` : ''}</small>
-          ${request.reviewNote ? `<small>处理说明：${esc(request.reviewNote)}</small>` : ''}
-        </div>
-        ${actions}
-      </div>`
-    }).join('')
-  }
+  else body = adminAccountRequestListsHtml(filteredAdminAccountRequests())
+  const statusOptions = [['all', '全部状态'], ['pending', '审核中'], ['approved', '已通过'], ['rejected', '未通过'], ['withdrawn', '已撤回']]
+    .map(([value, label]) => `<option value="${value}"${filter.status === value ? ' selected' : ''}>${label}</option>`).join('')
   return `<section class="cuoti-account-card cuoti-admin-requests-card">
     <h2>账号变更申请</h2>
-    <p class="cuoti-account-note">用户提交的邮箱修改和注销账号申请；通过邮箱修改后会更新账号邮箱，通过注销申请后会归档并注销该账号。</p>
-    <div class="cuoti-admin-request-list">${body}</div>
+    <p class="cuoti-account-note">用户提交的邮箱修改和注销账号申请。待处理申请单独列出；已撤回、已通过或未通过的记录可以删除。</p>
+    <div class="cuoti-admin-request-filters">
+      <label class="cuoti-export-filter-field"><span>账号 ID</span><input type="search" data-admin-request-account value="${esc(filter.accountId || '')}" placeholder="输入账号 ID 筛选"></label>
+      <label class="cuoti-export-filter-field"><span>状态</span><select data-admin-request-status>${statusOptions}</select></label>
+      <label class="cuoti-export-filter-field"><span>提交日期从</span><input type="date" data-admin-request-date-from value="${esc(filter.dateFrom || '')}"></label>
+      <label class="cuoti-export-filter-field"><span>提交日期到</span><input type="date" data-admin-request-date-to value="${esc(filter.dateTo || '')}"></label>
+      <button class="cuoti-btn" type="button" data-admin-request-reset>重置筛选</button>
+    </div>
+    <div id="admin-request-lists" class="cuoti-admin-request-zones">${body}</div>
   </section>`
 }
-
 function superEditFormHtml(user) {
   const form = state.superEditForm || {}
   const status = form.status || user.status || 'active'
-  const statusOptions = [['active', '已启用'], ['disabled', '已停用'], ['pending', '待审批'], ['rejected', '已拒绝']]
+  const statusOptions = [['active', '正常'], ['disabled', '冻结']]
     .map(([value, label]) => `<option value="${value}"${value === status ? ' selected' : ''}>${label}</option>`).join('')
   const message = state.superEditMessage
     ? `<span class="cuoti-account-message" data-error="${state.superEditMessage.error ? 'true' : 'false'}">${esc(state.superEditMessage.text)}</span>`
@@ -5579,7 +5624,7 @@ function superEditFormHtml(user) {
         <label class="cuoti-account-field"><span>邮箱</span><input data-super-user-field="email" type="email" value="${esc(form.email || '')}" maxlength="254"></label>
         <label class="cuoti-account-field"><span>状态</span><select data-super-user-field="status">${statusOptions}</select></label>
       </div>
-      <p class="cuoti-account-note">设为「已拒绝」会释放邮箱；设为「启用」必须填写邮箱。修改后该账号下一次请求即按新状态生效。</p>
+      <p class="cuoti-account-note">「正常」可以登录使用；「冻结」后该账号不能登录。设为正常必须填写邮箱；已冻结账号修改邮箱后可恢复登录。</p>
       <div class="cuoti-account-form-foot">
         <button class="cuoti-btn cuoti-primary" type="submit"${state.superEditBusy ? ' disabled' : ''}>${state.superEditBusy ? '保存中…' : '保存修改'}</button>
         <button class="cuoti-btn" type="button" data-super-user-cancel>取消</button>
@@ -5589,55 +5634,103 @@ function superEditFormHtml(user) {
   </section>`
 }
 
-function adminAccountsPageHtml() {
-  const users = [...(state.superUsers || [])].sort((a, b) => Number(a.accountId || 0) - Number(b.accountId || 0))
-  const editing = state.superEditUser ? users.find(user => user.id === state.superEditUser) : null
-  let body = ''
-  if (state.superUsersLoading && state.superUsers === null) body = '<div class="cuoti-account-note">正在读取全部账号…</div>'
-  else if (state.superUsersError) body = `<div class="cuoti-account-note" data-error="true">${esc(state.superUsersError)}</div>`
-  else if (!users.length) body = '<div class="cuoti-account-note">还没有注册账号。</div>'
-  else {
-    body = users.map(user => {
-      const self = user.id === state.account?.id
-      const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
-      const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
-      const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
-      const status = user.status || 'active'
-      const pendingActions = !self && user.status === 'pending'
-        ? `<button class="cuoti-btn cuoti-primary" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="approve"${state.adminReviewing ? ' disabled' : ''}>通过</button><button class="cuoti-btn" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="reject"${state.adminReviewing ? ' disabled' : ''}>不通过</button>`
-        : ''
-      const actions = self
-        ? ''
-        : user.status === 'pending'
-          ? pendingActions
-          : `<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`
-      return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
-        <div class="cuoti-super-user-info">
-          <div class="cuoti-account-row-title">
-            <strong>${esc(user.displayName)}</strong>
-            <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>
-            ${self ? '<span class="cuoti-account-role">当前登录</span>' : ''}
-            <span class="cuoti-account-status" data-status="${esc(status)}">${esc(accountStatusText(status))}</span>
-          </div>
-          <small>邮箱：${esc(emailText)}</small>
-          <small>注册于 ${esc(accountDateText(user.createdAt) || '未知')} · 最近登录 ${esc(accountDateText(user.lastLoginAt) || '从未登录')}</small>
-          ${contact}${bio}
+function filteredSuperUsers() {
+  const filter = state.superUserFilter || {}
+  const query = String(filter.query || '').trim().toLowerCase()
+  const status = filter.status || 'all'
+  return [...(state.superUsers || [])]
+    .filter(user => ['active', 'disabled'].includes(user.status || 'active'))
+    .filter(user => status === 'all' || (user.status || 'active') === status)
+    .filter(user => !query || [user.displayName, user.accountId, user.email, user.profile?.contact]
+      .some(value => String(value ?? '').toLowerCase().includes(query)))
+    .sort((a, b) => Number(a.accountId || 0) - Number(b.accountId || 0))
+}
+
+function superUserRegisteredRowsHtml() {
+  if (state.superUsersLoading && state.superUsers === null) return '<div class="cuoti-account-note">正在读取全部账号…</div>'
+  if (state.superUsersError) return `<div class="cuoti-account-note" data-error="true">${esc(state.superUsersError)}</div>`
+  const users = filteredSuperUsers()
+  if (!users.length) return '<div class="cuoti-admin-request-empty">没有符合条件的已注册账号。</div>'
+  return users.map(user => {
+    const self = user.id === state.account?.id
+    const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
+    const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
+    const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
+    const status = user.status || 'active'
+    const actions = self ? '' : `<button class="cuoti-btn" type="button" data-super-user-edit="${esc(user.id)}">编辑</button><button class="cuoti-btn cuoti-danger" type="button" data-super-user-delete="${esc(user.id)}">注销</button>`
+    return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
+      <div class="cuoti-super-user-info">
+        <div class="cuoti-account-row-title">
+          <strong>${esc(user.displayName)}</strong>
+          <span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span>
+          ${self ? '<span class="cuoti-account-role">当前登录</span>' : ''}
+          <span class="cuoti-account-status" data-status="${esc(status)}">${esc(accountStatusText(status))}</span>
         </div>
-        ${actions ? `<div class="cuoti-super-user-actions">${actions}</div>` : ''}
-      </div>`
-    }).join('')
-  }
-  return `<div class="cuoti-account-page cuoti-super-page">
+        <small>邮箱：${esc(emailText)}</small>
+        <small>注册于 ${esc(accountDateText(user.createdAt) || '未知')} · 最近登录 ${esc(accountDateText(user.lastLoginAt) || '从未登录')}</small>
+        ${contact}${bio}
+      </div>
+      ${actions ? `<div class="cuoti-super-user-actions">${actions}</div>` : ''}
+    </div>`
+  }).join('')
+}
+
+function refreshSuperUserList() {
+  const host = document.getElementById('super-user-list')
+  if (host) host.innerHTML = superUserRegisteredRowsHtml()
+}
+
+function accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers) {
+  const busy = Boolean(state.adminReviewing)
+  const pendingRows = pendingUsers.length ? pendingUsers.map(user => {
+    const emailText = user.email ? `${user.email}${user.emailVerifiedAt ? '（已验证）' : ''}` : '未绑定'
+    const contact = user.profile?.contact ? `<small>联系方式：${esc(user.profile.contact)}</small>` : ''
+    const bio = user.profile?.bio ? `<small>简介：${esc(user.profile.bio)}</small>` : ''
+    return `<div class="cuoti-super-user" data-super-user-row="${esc(user.id)}">
+      <div class="cuoti-super-user-info">
+        <div class="cuoti-account-row-title"><strong>${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="pending">${esc(accountStatusText('pending'))}</span></div>
+        <small>邮箱：${esc(emailText)}</small>
+        <small>注册于 ${esc(accountDateText(user.createdAt) || '未知')}</small>
+        ${contact}${bio}
+      </div>
+      <div class="cuoti-super-user-actions"><button class="cuoti-btn cuoti-primary" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="approve"${busy ? ' disabled' : ''}>通过</button><button class="cuoti-btn" type="button" data-super-user-review="${esc(user.id)}" data-super-review-action="reject"${busy ? ' disabled' : ''}>不通过</button></div>
+    </div>`
+  }).join('') : '<div class="cuoti-admin-request-empty">当前没有待审批的注册申请。</div>'
+  const rejectedRows = rejectedUsers.length ? `<details class="cuoti-approval-rejected"><summary>已拒绝的注册申请（${rejectedUsers.length}）</summary><div class="cuoti-super-list">${rejectedUsers.map(user => `<div class="cuoti-super-user"><div class="cuoti-super-user-info"><div class="cuoti-account-row-title"><strong>${esc(user.displayName)}</strong><span class="cuoti-account-handle">ID ${esc(String(user.accountId ?? ''))}</span><span class="cuoti-account-status" data-status="rejected">${esc(accountStatusText('rejected'))}</span></div><small>${esc(user.email || '邮箱已释放')} · 申请于 ${esc(accountDateText(user.createdAt) || '未知')}</small></div></div>`).join('')}</div></details>` : ''
+  return `<section class="cuoti-account-card cuoti-account-approval-workspace">
+    <h2>账号审批</h2>
+    <p class="cuoti-account-note">新注册账号需要在这里审批；通过后状态为“正常”，不通过后为“已拒绝”。</p>
+    <div class="cuoti-approval-zone-head"><h3>待审批 <span>${pendingUsers.length}</span></h3></div>
+    <div class="cuoti-super-list">${pendingRows}</div>
+    ${rejectedRows}
+  </section>`
+}
+
+function adminAccountsPageHtml() {
+  const allUsers = [...(state.superUsers || [])]
+  const pendingUsers = allUsers.filter(user => user.status === 'pending')
+  const rejectedUsers = allUsers.filter(user => user.status === 'rejected')
+  const registeredTotal = allUsers.filter(user => ['active', 'disabled'].includes(user.status || 'active')).length
+  const editing = state.superEditUser ? allUsers.find(user => user.id === state.superEditUser) : null
+  const filter = state.superUserFilter || {}
+  const statusOptions = [['all', '全部状态'], ['active', '正常'], ['disabled', '冻结']]
+    .map(([value, label]) => `<option value="${value}"${filter.status === value ? ' selected' : ''}>${label}</option>`).join('')
+  return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-page">
     ${adminAccountRequestsHtml()}
-    <section class="cuoti-account-card">
-      <h2>所有注册账号</h2>
-      <p class="cuoti-account-note">共 ${users.length} 个账号。待审批账号可直接通过或拒绝，其余账号可编辑或注销。</p>
-      <div class="cuoti-super-list">${body}</div>
+    ${accountApprovalWorkspaceHtml(pendingUsers, rejectedUsers)}
+    <section class="cuoti-account-card cuoti-registered-card">
+      <h2>已注册账号</h2>
+      <p class="cuoti-account-note">共 ${registeredTotal} 个正常或冻结账号，可按用户名、账号 ID、邮箱或联系方式查找。</p>
+      <div class="cuoti-registered-filters">
+        <label class="cuoti-export-filter-field"><span>查找账号</span><input type="search" data-super-user-query value="${esc(filter.query || '')}" placeholder="用户名 / 账号 ID / 邮箱"></label>
+        <label class="cuoti-export-filter-field"><span>状态</span><select data-super-user-status>${statusOptions}</select></label>
+        <button class="cuoti-btn" type="button" data-super-user-reset>重置筛选</button>
+      </div>
+      <div id="super-user-list" class="cuoti-super-list">${superUserRegisteredRowsHtml()}</div>
     </section>
     ${editing ? superEditFormHtml(editing) : ''}
   </div>`
 }
-
 function openSuperUserEdit(userId) {
   if (!isSuperAdmin() || !userId || userId === state.account?.id) return
   const user = (state.superUsers || []).find(item => item.id === userId)
@@ -5734,6 +5827,30 @@ async function processAdminAccountRequest(requestId, action) {
     state.adminAccountRequests = null
     await loadAdminAccountRequests(true)
     if (action === 'approve' && request?.type === 'account_delete') invalidateDataAuditCache()
+  } finally {
+    state.adminAccountRequestReviewing = ''
+    if (state.view === 'adminAccounts') render()
+  }
+}
+
+async function deleteAdminAccountRequest(requestId) {
+  if (!isSuperAdmin()) throw new Error('需要超级管理员权限')
+  const request = (state.adminAccountRequests || []).find(item => item.id === requestId)
+  if (!request) throw new Error('申请记录不存在')
+  if (request.status === 'pending') throw new Error('正在审核中的申请不能删除，请先处理该申请')
+  state.adminAccountRequestReviewing = requestId
+  if (state.view === 'adminAccounts') render()
+  try {
+    const response = await fetch('/api/superadmin/account-requests/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: requestId }),
+    })
+    if (response.status === 401) { location.href = '/login'; return }
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok || !body.ok) throw new Error(body.error || `HTTP ${response.status}`)
+    state.adminAccountRequests = null
+    await loadAdminAccountRequests(true)
   } finally {
     state.adminAccountRequestReviewing = ''
     if (state.view === 'adminAccounts') render()
@@ -7637,8 +7754,8 @@ function accountDateText(value) {
 function accountStatusText(status) {
   if (status === 'pending') return '待审批'
   if (status === 'rejected') return '已拒绝'
-  if (status === 'disabled') return '已停用'
-  return '已启用'
+  if (status === 'disabled') return '冻结'
+  return '正常'
 }
 
 function isAdminRole(role) {
@@ -9837,6 +9954,26 @@ content.addEventListener('submit', event => {
 })
 
 content.addEventListener('input', event => {
+  if (event.target.matches('[data-admin-request-account]')) {
+    state.adminRequestFilter.accountId = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-admin-request-date-from]')) {
+    state.adminRequestFilter.dateFrom = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-admin-request-date-to]')) {
+    state.adminRequestFilter.dateTo = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-super-user-query]')) {
+    state.superUserFilter.query = event.target.value
+    refreshSuperUserList()
+    return
+  }
   if (event.target.matches('[data-export-student-query]')) {
     state.exportStudentFilter.query = event.target.value
     refreshStudentExportResults()
@@ -10038,6 +10175,26 @@ content.addEventListener('change', event => {
   if (event.target.id === 'account-avatar-file') {
     const file = event.target.files && event.target.files[0]
     if (file) handleAccountAvatarFile(file)
+    return
+  }
+  if (event.target.matches('[data-admin-request-status]')) {
+    state.adminRequestFilter.status = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-admin-request-date-from]')) {
+    state.adminRequestFilter.dateFrom = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-admin-request-date-to]')) {
+    state.adminRequestFilter.dateTo = event.target.value
+    refreshAdminRequestLists()
+    return
+  }
+  if (event.target.matches('[data-super-user-status]')) {
+    state.superUserFilter.status = event.target.value
+    refreshSuperUserList()
     return
   }
   if (event.target.matches('[data-export-student-filter]')) {
@@ -10436,6 +10593,18 @@ content.addEventListener('click', event => {
     loadAccount()
     return
   }
+  const adminRequestReset = event.target.closest('[data-admin-request-reset]')
+  if (adminRequestReset) {
+    state.adminRequestFilter = { accountId: '', status: 'all', dateFrom: '', dateTo: '' }
+    render()
+    return
+  }
+  const superUserReset = event.target.closest('[data-super-user-reset]')
+  if (superUserReset) {
+    state.superUserFilter = { query: '', status: 'all' }
+    render()
+    return
+  }
   const superUserReview = event.target.closest('[data-super-user-review]')
   if (superUserReview) {
     reviewAccount(superUserReview.dataset.superUserReview, superUserReview.dataset.superReviewAction)
@@ -10444,6 +10613,21 @@ content.addEventListener('click', event => {
   const adminRequestReview = event.target.closest('[data-admin-request-review]')
   if (adminRequestReview) {
     requestReviewAdminAccountRequest(adminRequestReview.dataset.adminRequestReview, adminRequestReview.dataset.adminRequestAction)
+    return
+  }
+  const adminRequestDelete = event.target.closest('[data-admin-request-delete]')
+  if (adminRequestDelete) {
+    const requestId = adminRequestDelete.dataset.adminRequestDelete
+    const request = (state.adminAccountRequests || []).find(item => item.id === requestId)
+    if (request) {
+      const who = request.user?.displayName || (request.accountId ? `账号 ${request.accountId}` : '该账号')
+      openConfirmDialog({
+        title: '删除申请记录',
+        message: `确定删除「${who}」的${accountRequestTypeText(request.type)}申请记录吗？只删除这条记录，不影响账号本身或其他记录。`,
+        confirmLabel: '删除记录',
+        onConfirm: async () => { await deleteAdminAccountRequest(requestId) },
+      })
+    }
     return
   }
   const superUserEdit = event.target.closest('[data-super-user-edit]')

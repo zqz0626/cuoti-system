@@ -698,6 +698,19 @@ export async function withdrawAccountRequest(userId, requestId) {
   return publicAccountRequest(updated)
 }
 
+export async function deleteAccountRequest(actorId, requestId) {
+  await requireSuperAdmin(actorId)
+  const requests = accountRequestsCollection()
+  const request = await requests.findOne({ id: String(requestId || '') })
+  if (!request) throw httpError(404, '申请不存在')
+  if (request.status === 'pending') throw httpError(409, '正在审核中的申请不能删除，请先处理该申请')
+  await requests.deleteOne({ _id: request._id })
+  await audit('account_request_deleted', {
+    actorId, userId: request.userId, requestId: request.id, type: request.type, status: request.status,
+  })
+  return { deleted: true, id: request.id, status: request.status }
+}
+
 export async function reviewAccountRequest(actorId, requestId, action, note = '') {
   const { users, actor } = await requireSuperAdmin(actorId)
   if (!['approve', 'reject'].includes(action)) throw httpError(400, '无效的处理方式')

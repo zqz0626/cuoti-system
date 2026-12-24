@@ -4997,3 +4997,29 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-export-import-zone { flex-direction: column; align-items: stretch; padding: 15px; }
   .cuoti-export-import-zone > .cuoti-btn { width: 100%; }
 }
+
+/* Admin account request filters and approval workspace */
+.cuoti-admin-request-filters, .cuoti-registered-filters { display: grid; gap: 10px; align-items: end; margin: 12px 0 16px; }
+.cuoti-admin-request-filters { grid-template-columns: 150px 140px minmax(120px, 1fr) minmax(120px, 1fr) auto; }
+.cuoti-registered-filters { grid-template-columns: minmax(0, 1fr) 150px auto; }
+.cuoti-admin-request-filters > .cuoti-btn, .cuoti-registered-filters > .cuoti-btn { height: 34px; padding: 0 14px; border-radius: 9px; font-size: 12px; }
+.cuoti-admin-request-zones { display: grid; gap: 16px; }
+.cuoti-admin-request-zone { display: grid; gap: 8px; }
+.cuoti-admin-request-zone + .cuoti-admin-request-zone { padding-top: 16px; border-top: 1px solid var(--cuoti-border); }
+.cuoti-admin-request-zone-head h3, .cuoti-approval-zone-head h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; }
+.cuoti-admin-request-zone-head h3 span, .cuoti-approval-zone-head h3 span { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent); color: var(--cuoti-accent); font-size: 10px; font-weight: 600; }
+.cuoti-admin-request-zone-head small { display: block; margin-top: 3px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.5; }
+.cuoti-admin-request-zone .cuoti-admin-request-list { margin-top: 2px; }
+.cuoti-admin-request-empty { padding: 18px 14px; border: 1px dashed var(--cuoti-border); border-radius: 12px; background: color-mix(in srgb, var(--cuoti-surface-2) 35%, transparent); color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; text-align: center; }
+.cuoti-approval-zone-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.cuoti-approval-rejected { margin-top: 12px; }
+.cuoti-approval-rejected > summary { width: fit-content; cursor: pointer; color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
+.cuoti-approval-rejected .cuoti-super-list { margin-top: 6px; }
+@media (max-width: 1000px) {
+  .cuoti-admin-request-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-admin-request-filters > .cuoti-btn { align-self: end; }
+}
+@media (max-width: 640px) {
+  .cuoti-admin-request-filters, .cuoti-registered-filters { grid-template-columns: minmax(0, 1fr); }
+  .cuoti-admin-request-filters > .cuoti-btn, .cuoti-registered-filters > .cuoti-btn { width: 100%; }
+}

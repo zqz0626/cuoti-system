@@ -15,7 +15,7 @@ import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummari
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, recordExportHistory, listExportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
 import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from './lib/similar.js'
-import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, createAccountRequest, updateAccountRequest, withdrawAccountRequest, listAllAccountRequests, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
+import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, createAccountRequest, updateAccountRequest, withdrawAccountRequest, deleteAccountRequest, listAllAccountRequests, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 
@@ -655,6 +655,16 @@ const server = http.createServer(async (req, res) => {
       }
       const payload = await readBody(req)
       json(res, 200, { ok: true, data: await reviewAccountRequest(current.id, payload.id, payload.action, payload.note) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/superadmin/account-requests/delete') {
+      const current = await sessionUser(req)
+      if (!current || current.role !== 'super_admin') {
+        json(res, 403, { ok: false, error: '需要超级管理员权限' })
+        return
+      }
+      const payload = await readBody(req)
+      json(res, 200, { ok: true, data: await deleteAccountRequest(current.id, payload.id) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/superadmin/data-audits') {
