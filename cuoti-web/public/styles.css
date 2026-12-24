@@ -5255,3 +5255,71 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
   .cuoti-admin-v2 .cuoti-admin-request-actions .cuoti-btn { flex: 1; }
   .cuoti-admin-v2 .cuoti-admin-request { flex-wrap: wrap; }
 }
+
+/* Admin workbench v3: clean, restrained, aligned */
+.cuoti-admin-v2 .cuoti-admin-view-stack { gap: 18px; }
+.cuoti-admin-v2 .cuoti-account-card.cuoti-admin-panel-action,
+.cuoti-admin-v2 .cuoti-account-card.cuoti-admin-panel-info,
+.cuoti-admin-v2 .cuoti-account-card.cuoti-super-edit { padding: 20px 22px 18px; border: 1px solid var(--cuoti-border); border-radius: 16px; background: var(--cuoti-surface); box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 0 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--cuoti-border); }
+.cuoti-admin-v2 .cuoti-admin-panel-heading { display: grid; gap: 4px; min-width: 0; }
+.cuoti-admin-v2 .cuoti-admin-panel-label { display: inline-flex; align-items: center; gap: 6px; color: var(--cuoti-muted); font-size: 10.5px; font-weight: 600; letter-spacing: .12em; line-height: 1.2; }
+.cuoti-admin-v2 .cuoti-admin-panel-label::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--cuoti-accent); }
+.cuoti-admin-v2 .cuoti-admin-panel-heading h2 { margin: 0; color: var(--cuoti-text); font-size: 18px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; }
+.cuoti-admin-v2 .cuoti-admin-panel-count { color: var(--cuoti-muted); font-size: 12px; line-height: 1.4; white-space: nowrap; }
+.cuoti-admin-v2 .cuoti-admin-panel-desc { margin: 0 0 14px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
+.cuoti-admin-v2 .cuoti-admin-filter-shell { margin: 0 0 16px; padding: 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); box-shadow: none; }
+.cuoti-admin-v2 .cuoti-export-filter-field { gap: 5px; }
+.cuoti-admin-v2 .cuoti-export-filter-field > span { color: var(--cuoti-muted); font-size: 11px; letter-spacing: 0; }
+.cuoti-admin-v2 .cuoti-export-filter-field input, .cuoti-admin-v2 .cuoti-export-filter-field select { height: 36px; border: 1px solid var(--cuoti-border); border-radius: 8px; background: var(--cuoti-surface); box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-request-filters > .cuoti-btn, .cuoti-admin-v2 .cuoti-registered-filters > .cuoti-btn { height: 36px; padding: 0 14px; border-radius: 8px; font-size: 12px; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-request-filters, .cuoti-admin-v2 .cuoti-registered-filters { align-items: end; }
+.cuoti-admin-v2 .cuoti-batch-toolbar-list { margin: 0 0 12px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.cuoti-admin-v2 .cuoti-admin-request-zone-head .cuoti-batch-toolbar { padding: 0 0 10px; border: 0; background: transparent; }
+.cuoti-admin-v2 .cuoti-batch-toolbar .cuoti-btn { min-height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-batch-all { color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-admin-v2 .cuoti-admin-request-list { display: block; margin: 0; border: 1px solid var(--cuoti-border); border-radius: 12px; overflow: hidden; background: var(--cuoti-surface); }
+.cuoti-admin-v2 .cuoti-admin-request { display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--cuoti-border); border-radius: 0; background: transparent; box-shadow: none; transform: none; transition: background .12s ease; }
+.cuoti-admin-v2 .cuoti-admin-request:last-child { border-bottom: 0; }
+.cuoti-admin-v2 .cuoti-admin-request:hover { border-color: var(--cuoti-border); background: var(--cuoti-surface-2); box-shadow: none; transform: none; }
+.cuoti-admin-v2 .cuoti-admin-request[data-status="pending"] { border-color: var(--cuoti-border); background: transparent; }
+.cuoti-admin-v2 .cuoti-admin-request[data-status="pending"]:hover { background: var(--cuoti-surface-2); }
+.cuoti-admin-v2 .cuoti-admin-request-info { gap: 6px; }
+.cuoti-admin-v2 .cuoti-admin-request-info .cuoti-account-row-title { gap: 7px; }
+.cuoti-admin-v2 .cuoti-admin-request-info .cuoti-account-row-title strong { font-size: 14px; font-weight: 600; }
+.cuoti-admin-v2 .cuoti-admin-request-info small { font-size: 11px; line-height: 1.55; }
+.cuoti-admin-v2 .cuoti-admin-request-actions { align-self: center; gap: 6px; }
+.cuoti-admin-v2 .cuoti-admin-request-actions .cuoti-btn { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-request-reason { padding: 0 0 0 10px; border: 0; border-left: 2px solid var(--cuoti-border); border-radius: 0; background: transparent; }
+.cuoti-admin-v2 .cuoti-admin-request-reason > span { font-size: 10.5px; }
+.cuoti-admin-v2 .cuoti-admin-request-reason p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; }
+.cuoti-admin-v2 .cuoti-admin-request-list > .cuoti-admin-request-empty { padding: 22px 14px; border: 0; border-radius: 0; background: transparent; }
+.cuoti-admin-v2 .cuoti-admin-request-empty { padding: 18px 14px; border: 1px dashed var(--cuoti-border); border-radius: 10px; background: transparent; font-size: 12px; }
+.cuoti-admin-v2 .cuoti-admin-request-zones > .cuoti-account-note { margin: 0; }
+.cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-super-list, .cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-list { display: block; margin: 0; border: 1px solid var(--cuoti-border); border-radius: 12px; overflow: hidden; background: var(--cuoti-surface); }
+.cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-super-user, .cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user { display: flex; align-items: center; justify-content: flex-start; gap: 12px; margin: 0; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--cuoti-border); border-radius: 0; background: transparent; box-shadow: none; transform: none; transition: background .12s ease; }
+.cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-super-user:last-child, .cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user:last-child { border-bottom: 0; }
+.cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-super-user:hover, .cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user:hover { border-color: var(--cuoti-border); background: var(--cuoti-surface-2); box-shadow: none; transform: none; }
+.cuoti-admin-v2 .cuoti-admin-name { display: inline; }
+.cuoti-admin-v2 .cuoti-admin-name::before { content: none; }
+.cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user-info small, .cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-super-user-info small { font-size: 11px; line-height: 1.55; }
+.cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user-actions { gap: 6px; }
+.cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-super-user-actions .cuoti-btn { min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-admin-actions-panel .cuoti-admin-request-empty, .cuoti-admin-v2 .cuoti-admin-info-panel .cuoti-admin-request-empty { border: 0; }
+.cuoti-admin-v2 .cuoti-approval-rejected { margin-top: 12px; }
+.cuoti-admin-v2 .cuoti-approval-rejected > summary { color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-admin-v2 .cuoti-approval-rejected .cuoti-super-list { margin-top: 8px; }
+.cuoti-admin-v2 .cuoti-admin-pagination { margin-top: 0; padding-top: 12px; border-top: 0; color: var(--cuoti-muted); font-size: 11.5px; }
+.cuoti-admin-v2 .cuoti-admin-request-zone .cuoti-admin-pagination { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--cuoti-border); }
+.cuoti-admin-v2 .cuoti-admin-pagination-buttons .cuoti-btn { min-height: 30px; padding: 0 10px; border-radius: 8px; font-size: 11px; box-shadow: none; }
+.cuoti-admin-v2 .cuoti-super-edit .cuoti-admin-panel-head { margin-bottom: 14px; }
+.cuoti-admin-v2 .cuoti-super-edit .cuoti-account-field input[readonly] { background: var(--cuoti-surface-2); color: var(--cuoti-muted); }
+@media (max-width: 900px) {
+  .cuoti-admin-v2 .cuoti-admin-panel-head { align-items: flex-start; }
+  .cuoti-admin-v2 .cuoti-account-card.cuoti-admin-panel-action, .cuoti-admin-v2 .cuoti-account-card.cuoti-admin-panel-info, .cuoti-admin-v2 .cuoti-account-card.cuoti-super-edit { padding: 16px; }
+}
+@media (max-width: 640px) {
+  .cuoti-admin-v2 .cuoti-admin-panel-head { flex-wrap: wrap; }
+  .cuoti-admin-v2 .cuoti-admin-request { padding: 14px; }
+  .cuoti-admin-v2 .cuoti-admin-request-actions { width: 100%; }
+}
