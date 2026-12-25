@@ -92,7 +92,7 @@
   - AI 设置只返回配置名称、模型、API 地址、`hasKey` 与提示词/标准/大纲；
   - 题目详情的完整正文/图片/原始 JSON 可以返回，但不得跨 owner 查询。
 - 新事件必须同时在 `lib/data-audit.js` 的 `ACCOUNT_AUDIT_LABELS` / `auditEventDescription()` 里提供中文说明，否则审计页只显示原始事件名。
-- 归档只保存 `students/cards/papers/documents/snapshots`；没有导入 PDF、AI 设置（主分支也没有社区数据）。
+- 归档只保存 `students/cards/papers/documents`；没有导入 PDF、AI 设置（主分支也没有社区数据）。
 
 ## 5. 数据导出 / 导入
 
@@ -125,7 +125,7 @@
 当前关键接口范围：
 
 - 账号/登录/审批：`/api/login`、`/api/account`、`/api/superadmin/users`（`adminView=1`，支持 `accountId`、`status`、`registeredFrom/registeredTo`、`pendingFrom/pendingTo`、`rejectedFrom/rejectedTo`，旧 `approvalAccountId/approvalStatus` 兼容）、`/api/superadmin/account-requests`、批量删除/注销。
-- 数据审计：`GET /api/superadmin/audit/accounts`、`/audit/account`、`/audit/account-item`、`/audit/logs`、`/audit/archive`、`/audit/archive-item`；账号分区 `overview|students|cards|papers|documents|importedFiles|snapshots|ai|logs`；旧 `/api/superadmin/data-audits` 兼容保留。
+- 数据审计：`GET /api/superadmin/audit/accounts`、`/audit/account`、`/audit/account-item`、`/audit/logs`、`/audit/archive`、`/audit/archive-item`；账号分区 `overview|students|cards|papers|documents|importedFiles|ai|logs`；旧 `/api/superadmin/data-audits` 兼容保留。
 - 其余现有接口见 `API.md` 对应章节；社区接口不在主分支（在 `feature/community` 分支开发）。
 
 ## 8. 分支与提交规范

@@ -6492,7 +6492,6 @@ function dataAuditCountText(counts = {}) {
     counts.cards ? `错题 ${counts.cards}` : '',
     counts.papers ? `组卷 ${counts.papers}` : '',
     counts.documents ? `文档 ${counts.documents}` : '',
-    counts.snapshots ? `快照 ${counts.snapshots}` : '',
   ].filter(Boolean).join(' · ') || '无业务数据'
 }
 
@@ -6583,7 +6582,6 @@ function dataAuditDetailHtml(detail) {
         <span class="cuoti-account-role">错题 ${cards.length}</span>
         <span class="cuoti-account-role">组卷 ${papers.length}</span>
         <span class="cuoti-account-role">文档 ${documents.length}</span>
-        <span class="cuoti-account-role">快照 ${esc(String(detail.counts?.snapshots ?? 0))}</span>
       </div>
       <div class="cuoti-audit-sections">
         <section class="cuoti-audit-section">
@@ -6654,7 +6652,7 @@ function legacyDataAuditPageHtml() {
     return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2"><div class="cuoti-admin-view-stack">
       <section class="cuoti-account-card cuoti-admin-panel-info">
         ${adminPanelHeadHtml('info', '注销归档', '账号注销归档', `${archives.length} 份归档`)}
-        <p class="cuoti-account-note cuoti-admin-panel-desc">注销账号时先保存学生、错题、组卷、文档和快照的快照，仅超级管理员可查看。</p>
+        <p class="cuoti-account-note cuoti-admin-panel-desc">注销账号时先保存学生、错题、组卷和文档等工作区内容，仅超级管理员可查看。</p>
         <div class="cuoti-super-list">${body}</div>
       </section>
     </div></div>`
@@ -6696,7 +6694,6 @@ function defaultAuditSectionFilter(section) {
   if (section === 'papers') return { ...base, q: '', student: 'all', scope: 'all', dateFrom: '', dateTo: '', sort: 'dateDesc' }
   if (section === 'documents') return { ...base, q: '', type: 'all', student: 'all', dateFrom: '', dateTo: '', sort: 'createdDesc' }
   if (section === 'importedFiles') return { ...base, q: '', kind: 'all', student: 'all', dateFrom: '', dateTo: '' }
-  if (section === 'snapshots') return { ...base, q: '', dateFrom: '', dateTo: '' }
   if (section === 'logs') return { ...base, q: '', category: 'all', event: 'all', direction: 'all', dateFrom: '', dateTo: '' }
   return { ...base }
 }
@@ -6774,7 +6771,7 @@ async function loadAuditSection(section = 'overview') {
   const isAccount = Boolean(state.dataAuditAccountView)
   const targetId = isAccount ? state.dataAuditAccountView : state.dataAuditView
   if (!targetId || state.auditSectionLoading) return
-  const nextSection = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'snapshots', 'logs', 'ai'].includes(section) ? section : 'overview'
+  const nextSection = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'logs', 'ai'].includes(section) ? section : 'overview'
   state.auditSection = nextSection
   state.auditSectionLoading = true
   state.auditSectionError = ''
@@ -6902,7 +6899,7 @@ function closeAuditItem() {
 function auditSectionLabel(section) {
   return ({
     overview: '账号概览', students: '学生', cards: '题库', papers: '组卷', documents: '报告与文档',
-    importedFiles: '导入 PDF', snapshots: '快照',
+    importedFiles: '导入 PDF',
     ai: 'AI 设置', logs: '操作日志',
   }[section] || section)
 }
@@ -6997,7 +6994,7 @@ function auditAccountsPageHtml() {
       <div class="cuoti-audit-row-title"><strong>${esc(account.displayName || '未命名账号')}</strong><span class="cuoti-account-handle">ID ${esc(String(account.accountId ?? ''))}</span><span class="cuoti-audit-pill" data-role="${esc(account.role || 'user')}">${esc(auditRoleText(account.role || 'user'))}</span><span class="cuoti-audit-pill" data-status="${esc(account.status || 'active')}">${esc(auditStatusText(account.status || 'active'))}</span></div>
       <div class="cuoti-audit-row-meta"><span>${account.email ? `邮箱 ${esc(account.email)}` : '未填写邮箱'}</span><span>注册 ${esc(accountDateText(account.createdAt) || '未知')}</span><span>最近登录 ${esc(accountDateText(account.lastLoginAt) || '从未登录')}</span></div>
       <div class="cuoti-audit-count-chips">${[
-        ['students', '学生'], ['wrongCards', '错题'], ['similarCards', '同类型题'], ['papers', '组卷'], ['reports', '报告'], ['profiles', '画像'], ['documents', '文档'], ['importedFiles', '导入 PDF'], ['snapshots', '快照'],
+        ['students', '学生'], ['wrongCards', '错题'], ['similarCards', '同类型题'], ['papers', '组卷'], ['reports', '报告'], ['profiles', '画像'], ['documents', '文档'], ['importedFiles', '导入 PDF'],
       ].map(([key, label]) => `<span class="cuoti-audit-count-chip${Number(account.counts?.[key]) ? '' : ' is-empty'}">${label} ${Number(account.counts?.[key]) || 0}</span>`).join('')}</div>
     </div>
     <div class="cuoti-audit-row-actions"><button class="cuoti-btn cuoti-primary" type="button" data-data-audit-account="${esc(account.id)}">查看全部数据</button></div>
@@ -7067,7 +7064,7 @@ function auditArchivesPageHtml() {
     <div class="cuoti-audit-row-actions"><button class="cuoti-btn cuoti-primary" type="button" data-data-audit-view="${esc(archive._id)}">查看归档全部内容</button></div>
   </div>`).join('')}</div><div class="cuoti-audit-pagination"><span>第 ${page} / ${pages} 页 · 共 ${filtered.length} 条</span><div><button class="cuoti-btn" type="button" data-audit-archive-page="first"${page <= 1 ? ' disabled' : ''}>首页</button><button class="cuoti-btn" type="button" data-audit-archive-page="prev"${page <= 1 ? ' disabled' : ''}>上一页</button><button class="cuoti-btn" type="button" data-audit-archive-page="next"${page >= pages ? ' disabled' : ''}>下一页</button><button class="cuoti-btn" type="button" data-audit-archive-page="last"${page >= pages ? ' disabled' : ''}>末页</button></div></div>`
   return `<div class="cuoti-account-page cuoti-super-page cuoti-admin-v2 cuoti-audit-v2">
-    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">这里保存账号注销前的完整工作区快照、账号轨迹和操作日志，仍可筛选、搜索和逐条查看原始内容。</p></div><div><button class="cuoti-btn" type="button" data-audit-archive-refresh>刷新</button></div></div>
+    <div class="cuoti-audit-toolbar"><div><p class="cuoti-account-note">这里保存账号注销前的完整工作区归档内容、账号轨迹和操作日志，仍可筛选、搜索和逐条查看原始内容。</p></div><div><button class="cuoti-btn" type="button" data-audit-archive-refresh>刷新</button></div></div>
     <section class="cuoti-account-card cuoti-audit-panel">
       <div class="cuoti-audit-panel-head"><h3>注销归档</h3><small>共 ${(list || []).length} 份归档 · 当前筛选 ${filtered.length} 份 · 仅超级管理员可查看</small></div>
       ${auditArchiveFiltersHtml()}
@@ -7182,12 +7179,6 @@ function auditSectionFiltersControlsHtml(overview) {
       date('dateFrom', '日期从'), date('dateTo', '日期到'),
       pageSize,
     ]
-  } else if (section === 'snapshots') {
-    fields = [
-      input('q', '搜索', '类型 / 创建时间'),
-      date('dateFrom', '日期从'), date('dateTo', '日期到'),
-      pageSize,
-    ]
   } else if (section === 'logs') {
     const eventOptions = (state.auditSectionData?.eventOptions || []).map(event => [event, accountAuditLabel(event)])
     fields = [
@@ -7253,16 +7244,6 @@ function auditImportedRowsHtml(items) {
     <div class="cuoti-audit-row-actions">${auditItemButtonHtml('importedFiles', item.id, '查看文件信息')}</div>
   </div>`).join('')
 }
-function auditSnapshotsRowsHtml(items) {
-  return items.map(item => `<div class="cuoti-audit-row">
-    <div class="cuoti-audit-row-mark">快照</div>
-    <div class="cuoti-audit-row-main"><div class="cuoti-audit-row-title"><strong>${esc(item.type || '数据快照')}</strong><span class="cuoti-audit-pill">${Math.round((Number(item.size) || 0) / 1024)} KB</span></div>
-      <div class="cuoti-audit-row-meta"><span>创建 ${esc(accountDateText(item.createdAt) || '未知')} · 字段 ${esc((item.keys || []).join('、') || '未知')}</span></div>
-      ${item.preview ? `<p class="cuoti-audit-row-text">${esc(item.preview)}</p>` : ''}
-    </div>
-    <div class="cuoti-audit-row-actions">${auditItemButtonHtml('snapshots', item.id, '查看快照内容')}</div>
-  </div>`).join('')
-}
 function auditAiHtml(summary) {
   if (!summary) return '<div class="cuoti-audit-empty"><strong>没有可读取的 AI 设置</strong><p>该账号没有本地 AI 配置文件。</p></div>'
   const configs = Array.isArray(summary.configs) ? summary.configs : []
@@ -7283,7 +7264,6 @@ function auditSectionRowsHtml(section, items) {
   if (section === 'papers') return auditPapersRowsHtml(items)
   if (section === 'documents') return auditDocumentsRowsHtml(items)
   if (section === 'importedFiles') return auditImportedRowsHtml(items)
-  if (section === 'snapshots') return auditSnapshotsRowsHtml(items)
   return ''
 }
 
@@ -7327,11 +7307,11 @@ function auditArchiveInfoHtml(detail) {
 function auditTabDefinitions(isArchive = false) {
   const all = [
     ['overview', '账号概览', null], ['students', '学生', 'students'], ['cards', '题库', 'cards'], ['papers', '组卷', 'papers'],
-    ['documents', '报告与文档', 'documents'], ['importedFiles', '导入 PDF', 'importedFiles'], ['snapshots', '快照', 'snapshots'],
+    ['documents', '报告与文档', 'documents'], ['importedFiles', '导入 PDF', 'importedFiles'],
     ['ai', 'AI 设置', 'aiConfigs'], ['logs', '操作日志', 'logs'],
   ]
   if (!isArchive) return all
-  return all.filter(([key]) => ['overview', 'students', 'cards', 'papers', 'documents', 'snapshots', 'logs'].includes(key))
+  return all.filter(([key]) => ['overview', 'students', 'cards', 'papers', 'documents', 'logs'].includes(key))
 }
 function auditTabsHtml(detail, isArchive = false) {
   const counts = detail.counts || {}
@@ -7346,7 +7326,7 @@ function auditOverviewTilesHtml(detail, isArchive = false) {
   const counts = detail.counts || {}
   const tiles = [
     ['students', '学生', counts.students], ['cards', '错题与同类型题', counts.cards], ['papers', '组卷', counts.papers],
-    ['documents', '报告与文档', counts.documents], ['importedFiles', '导入 PDF', counts.importedFiles], ['snapshots', '快照', counts.snapshots],
+    ['documents', '报告与文档', counts.documents], ['importedFiles', '导入 PDF', counts.importedFiles],
     ...(isArchive ? [] : [['ai', 'AI 模型配置', counts.aiConfigs]]),
     ['logs', '操作日志', counts.logs],
   ]
@@ -7356,7 +7336,7 @@ function auditOverviewTilesHtml(detail, isArchive = false) {
 function auditOverviewSectionHtml(detail, isArchive = false) {
   const recentLogs = detail.recentLogs || []
   return `<div class="cuoti-audit-overview">
-    <p class="cuoti-account-note">${isArchive ? '这是账号注销时保存的只读快照；可以继续进入每个分类筛选、搜索、查看完整字段和账号操作轨迹。' : '可按分类查看这个账号的全部内容。每个分类都支持服务端筛选、搜索、分页和逐条查看完整原始字段。'}</p>
+    <p class="cuoti-account-note">${isArchive ? '这是账号注销时保存的只读归档；可以继续进入每个分类筛选、搜索、查看完整字段和账号操作轨迹。' : '可按分类查看这个账号的全部内容。每个分类都支持服务端筛选、搜索、分页和逐条查看完整原始字段。'}</p>
     ${auditOverviewTilesHtml(detail, isArchive)}
     <section class="cuoti-audit-recent"><div class="cuoti-audit-section-head"><div><h3>最近操作</h3><small>账号操作与数据操作合并时间线</small></div><button class="cuoti-btn" type="button" data-audit-section="logs">查看全部操作日志</button></div>
       ${recentLogs.length ? `<div class="cuoti-audit-log-list">${recentLogs.map(item => auditLogItemHtml(item, { showDirection: true })).join('')}</div>` : '<div class="cuoti-audit-empty"><strong>暂无操作记录</strong></div>'}
@@ -7389,7 +7369,6 @@ function dataAuditItemTitleHtml(section, item) {
   if (section === 'papers') return item.title || '未命名组卷'
   if (section === 'documents') return item.title || item.type || '未命名文档'
   if (section === 'students') return item.name || '未命名学生'
-  if (section === 'snapshots') return item.type || '数据快照'
   if (section === 'importedFiles') return item.title || item.name || '导入文件'
   return item.id || section
 }
@@ -7429,11 +7408,6 @@ function auditItemDetailBodyHtml(section, item) {
   if (section === 'importedFiles') {
     const facts = [['标题', item.title], ['文件名', item.name], ['类型', auditImportedKindText(item.kind)], ['学生', item.student || '未关联学生'], ['大小（字节）', item.size ?? ''], ['创建时间', accountDateText(item.createdAt) || ''], ['原始 ID', item._id]]
     return `${auditFactsGridHtml(facts)}<details class="cuoti-audit-json-details" open><summary>完整文件信息（JSON，不含二进制内容）</summary>${auditJsonBlockHtml(item)}</details>`
-  }
-  if (section === 'snapshots') {
-    const facts = [['快照类型', item.type || ''], ['创建时间', accountDateText(item.createdAt || item.created_at) || ''], ['原始 ID', item._id]]
-    const content = item.data || item.snapshot || item
-    return `${auditFactsGridHtml(facts)}<section class="cuoti-audit-item-block"><h4>快照内容</h4>${auditJsonBlockHtml(content)}</section>`
   }
   return `<details class="cuoti-audit-json-details" open><summary>完整原始数据（JSON）</summary>${auditJsonBlockHtml(item)}</details>`
 }

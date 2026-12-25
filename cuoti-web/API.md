@@ -207,7 +207,7 @@ content-type: application/json
 DELETE /api/superadmin/users?id=账号内部id
 ```
 
-注销其他账号前，会先把该账号工作区里的 `students`、`cards`、`papers`、`documents`、`snapshots` 备份到 `data_audits` / `data_audit_records`（归属超级管理员的数据审计），再删除原数据与账号，并使其所有会话、未使用验证码失效。返回包含 `archiveId` 与 `archivedCounts`。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员升级为 `super_admin`，其余旧普通管理员角色会降为 `user`。
+注销其他账号前，会先把该账号工作区里的 `students`、`cards`、`papers`、`documents` 备份到 `data_audits` / `data_audit_records`（归属超级管理员的数据审计），再删除原数据与账号，并使其所有会话、未使用验证码失效。返回包含 `archiveId` 与 `archivedCounts`。注销不可恢复，不能注销自己。首次创建的管理员自动为 `super_admin`；已有系统若没有超级管理员，启动时会将最早的活跃管理员升级为 `super_admin`，其余旧普通管理员角色会降为 `user`。
 
 ```http
 POST /api/superadmin/users/delete-batch
@@ -259,7 +259,7 @@ content-type: application/json
 
 ### 账号工作区
 
-每个账号拥有独立数据工作区：`students`、`cards`、`papers`、`documents`、`snapshots` 中的每条记录都带 `ownerId`，所有业务接口按登录账号的 `ownerId` 读取和写入。超级管理员也不能通过普通业务接口看到其他账号的学生或错题。MongoDB 不可用时会返回 503，不会回退到共享的文件数据。
+每个账号拥有独立数据工作区：`students`、`cards`、`papers`、`documents` 中的每条记录都带 `ownerId`，所有业务接口按登录账号的 `ownerId` 读取和写入。超级管理员也不能通过普通业务接口看到其他账号的学生或错题。MongoDB 不可用时会返回 503，不会回退到共享的文件数据。
 
 ### 导入导出
 
@@ -361,12 +361,12 @@ GET /api/superadmin/audit/archive-item?archiveId=&section=&itemId=
 ```
 
 - `audit/accounts` 返回分页的 `items`，每个账号包含 `role`、`status`、`email`、`createdAt`、`lastLoginAt` 和各类 `counts`；还返回筛选后的 `totals`、`totalAll`、`facets`。`keyword` 搜索显示名、邮箱、内部 ID 和账号 ID；`hasData` 可为 `yes` / `no`；`sort` 支持 `accountId`、`lastLoginDesc`、`createdDesc`、`name`、`studentsDesc`、`cardsDesc`、`papersDesc`、`documentsDesc`。
-- `audit/account?section=overview` 返回账号资料、`counts`（学生、错题、同类型题、组卷、文档、报告、画像、导入文件、快照、日志、AI 配置）、`facets`、`ai` 配置元信息和最近 `recentLogs`。
-- `section=students` 支持 `q`、`grade`、`group`、`sort`、`page`、`pageSize`；`section=cards` 支持 `q`、`cardType=wrong|similar`、`student`、`grade`、`topic`、`point`、`cause`、`difficulty`、`status`、`source`、`tag`、`hasImages=yes|no`、`dateFrom`、`dateTo`、`sort`；`section=papers` 支持 `q`、`student`、`scope`、`dateFrom`、`dateTo`、`sort`；`section=documents` 支持 `q`、`type`、`student`、`dateFrom`、`dateTo`、`sort`；`section=importedFiles` 支持 `q`、`kind`、`student`、`dateFrom`、`dateTo`；`section=snapshots` 支持 `q`、`dateFrom`、`dateTo`。`q` 都按该分类的多个文本字段做不区分大小写的正则搜索。
+- `audit/account?section=overview` 返回账号资料、`counts`（学生、错题、同类型题、组卷、文档、报告、画像、导入文件、日志、AI 配置）、`facets`、`ai` 配置元信息和最近 `recentLogs`。
+- `section=students` 支持 `q`、`grade`、`group`、`sort`、`page`、`pageSize`；`section=cards` 支持 `q`、`cardType=wrong|similar`、`student`、`grade`、`topic`、`point`、`cause`、`difficulty`、`status`、`source`、`tag`、`hasImages=yes|no`、`dateFrom`、`dateTo`、`sort`；`section=papers` 支持 `q`、`student`、`scope`、`dateFrom`、`dateTo`、`sort`；`section=documents` 支持 `q`、`type`、`student`、`dateFrom`、`dateTo`、`sort`；`section=importedFiles` 支持 `q`、`kind`、`student`、`dateFrom`、`dateTo`。`q` 都按该分类的多个文本字段做不区分大小写的正则搜索。
 - `section=logs` 合并 `account_audit`（作为 `userId` 或 `actorId`）和 `data_audit_log`（作为 `actorId` 或 `details.targetAccountId`），支持 `q`、`category=account|data`、`event`、`direction=actor|subject`、`dateFrom`、`dateTo`、`page`、`pageSize`；每条包含 `source`、`event`、`eventLabel`、`description`、`at`、`actor`、`subject`、`direction`、`details`。
 - `section=ai` 只返回脱敏后的 `configs`（名称、模型、API 地址、`hasKey`）、`activeConfigId` 和提示词/标准/大纲配置；任何接口都不会返回 `apiKey` 明文。注销归档不包含 AI 设置。
-- `audit/account-item` 返回该账号某条内容的完整原始字段（学生、题目、组卷、报告文档、快照等），去掉 `ownerId`；题目的图片 Data URL、报告的完整结果等都在详情接口返回。
-- `audit/archive?section=overview` 返回注销归档的元信息、计数、`recentLogs` 和 `facets`；可用 `section=students|cards|papers|documents|snapshots|logs` 分别筛选、搜索、分页；`audit/archive-item` 按归档记录 ID 返回完整归档内容。归档分类的筛选参数与账号审计对应分类一致。
+- `audit/account-item` 返回该账号某条内容的完整原始字段（学生、题目、组卷、报告文档等），去掉 `ownerId`；题目的图片 Data URL、报告的完整结果等都在详情接口返回。
+- `audit/archive?section=overview` 返回注销归档的元信息、计数、`recentLogs` 和 `facets`；可用 `section=students|cards|papers|documents|logs` 分别筛选、搜索、分页；`audit/archive-item` 按归档记录 ID 返回完整归档内容。归档分类的筛选参数与账号审计对应分类一致。
 - `audit/logs` 是全局账号操作 + 数据操作时间线，支持按 `accountId`（可输入已注销账号 ID）、`category`、`event`、`q`、`dateFrom`、`dateTo`、`page`、`pageSize` 筛选，返回 `items`、`total`、`totalPages`、`eventOptions`。
 
 ## 大纲
