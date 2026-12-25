@@ -219,12 +219,6 @@ export async function syncFromFiles() {
       ...student,
     })))
   }
-  const snapId = syncOwner ? `dashboard:${syncOwner}` : 'dashboard'
-  await workspaceCollection('snapshots').replaceOne(
-    { _id: snapId },
-    { _id: snapId, data: dashboard, updatedAt: new Date() },
-    { upsert: true },
-  )
   await migrateEmbeddedSimilars()
   await normalizeLegacyCardStatuses()
   state.cards = await workspaceCollection('cards').estimatedDocumentCount()
