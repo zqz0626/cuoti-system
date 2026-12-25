@@ -3,6 +3,8 @@ import { mongoDatabase } from './mongo-store.js'
 import { getAccountAiAuditSummary } from './ai-config.js'
 import { ObjectId } from 'mongodb'
 
+// `snapshots` is a legacy collection: the snapshot feature was removed, but existing
+// records are still cleaned up/archived with the workspace so no orphan data is left behind.
 const DATA_COLLECTIONS = ['students', 'cards', 'papers', 'documents', 'snapshots']
 
 function stripOwner(doc) {
@@ -178,7 +180,7 @@ function auditAccountSummary(user, counts) {
 export async function listAccountAuditSummaries() {
   const db = mongoDatabase()
   if (!db) return []
-  const [users, students, cards, similarCards, papers, documents, reports, profiles, importedFiles, snapshots, communityPosts, communityComments] = await Promise.all([
+  const [users, students, cards, similarCards, papers, documents, reports, profiles, importedFiles, communityPosts, communityComments] = await Promise.all([
     db.collection('users').find({}).toArray(),
     ownerCountMap(db, 'students'),
     ownerCountMap(db, 'cards'),
@@ -188,7 +190,6 @@ export async function listAccountAuditSummaries() {
     ownerCountMap(db, 'documents', { type: '学习报告' }),
     ownerCountMap(db, 'documents', { type: '学生画像分析' }),
     ownerCountMap(db, 'imported_files'),
-    ownerCountMap(db, 'snapshots'),
     authorCountMap(db, 'community_posts'),
     authorCountMap(db, 'community_comments'),
   ])
@@ -209,7 +210,6 @@ export async function listAccountAuditSummaries() {
         profiles: get(profiles),
         documents: get(documents),
         importedFiles: get(importedFiles),
-        snapshots: get(snapshots),
         communityPosts: get(communityPosts),
         communityComments: get(communityComments),
       })
@@ -223,13 +223,12 @@ export async function getAccountAudit(ownerId) {
   if (!id) return null
   const user = await db.collection('users').findOne({ id })
   if (!user) return null
-  const [students, cards, papers, documents, importedFiles, snapshots] = await Promise.all([
+  const [students, cards, papers, documents, importedFiles] = await Promise.all([
     db.collection('students').find({ ownerId: id }).sort({ name: 1 }).toArray(),
     db.collection('cards').find({ ownerId: id }).sort({ date: -1, createdAt: -1 }).toArray(),
     db.collection('papers').find({ ownerId: id }).sort({ createdAt: -1 }).toArray(),
     db.collection('documents').find({ ownerId: id }).sort({ updatedAt: -1, createdAt: -1 }).toArray(),
     db.collection('imported_files').find({ ownerId: id }, { projection: { data: 0 } }).sort({ createdAt: -1 }).toArray(),
-    db.collection('snapshots').countDocuments({ ownerId: id }),
   ])
   const preview = {
     students: students.map(doc => ({
@@ -271,7 +270,6 @@ export async function getAccountAudit(ownerId) {
       profiles: documents.filter(doc => doc.type === '学生画像分析').length,
       documents: documents.length,
       importedFiles: importedFiles.length,
-      snapshots,
     }),
     preview,
   }
@@ -400,50 +398,6 @@ function auditImportedSummary(doc) {
   }
 }
 
-function auditSnapshotSummary(doc) {
-  let keys = []
-  try { keys = Object.keys(doc).filter(key => key !== 'ownerId' && key !== '_id') } catch {}
-  let size = 0
-  try { size = JSON.stringify(doc).length } catch {}
-  return {
-    id: String(doc._id || ''),
-    type: doc.type || '',
-    createdAt: auditIso(doc.createdAt || doc.created_at || ''),
-    keys,
-    size,
-    preview: auditPlainPreview(doc.data || doc.snapshot || doc, 160),
-  }
-}
-
-function auditCommunityPostSummary(doc) {
-  return {
-    id: doc.id,
-    kind: doc.kind || 'help',
-    title: doc.title || '',
-    excerpt: auditClip(doc.content || '', 180),
-    status: doc.status || 'published',
-    createdAt: auditIso(doc.createdAt || ''),
-    updatedAt: auditIso(doc.updatedAt || ''),
-    likesCount: Number(doc.likesCount) || 0,
-    commentCount: Number(doc.commentCount) || 0,
-    mediaCount: Array.isArray(doc.media) ? doc.media.length : 0,
-    reviewNote: doc.reviewNote || '',
-    removedReason: doc.removedReason || '',
-  }
-}
-
-function auditCommunityCommentSummary(doc, postMap = new Map()) {
-  return {
-    id: doc.id,
-    postId: doc.postId,
-    postTitle: postMap.get(doc.postId) || '',
-    content: doc.content || '',
-    status: doc.status || 'published',
-    createdAt: auditIso(doc.createdAt || ''),
-    likesCount: Number(doc.likesCount) || 0,
-  }
-}
-
 function auditSafeProfile(profile = {}) {
   return {
     school: profile.school || '',
@@ -509,7 +463,7 @@ export async function getAccountAuditOverview(ownerId) {
   if (!id) return null
   const user = await db.collection('users').findOne({ id })
   if (!user) return null
-  const [students, cards, similarCards, papers, documents, reports, profiles, importedFiles, snapshots, communityPosts, communityComments, accountLogs, dataLogs] = await Promise.all([
+  const [students, cards, similarCards, papers, documents, reports, profiles, importedFiles, communityPosts, communityComments, accountLogs, dataLogs] = await Promise.all([
     db.collection('students').countDocuments({ ownerId: id }),
     db.collection('cards').countDocuments({ ownerId: id }),
     db.collection('cards').countDocuments({ ownerId: id, type: 'similar' }),
@@ -518,7 +472,6 @@ export async function getAccountAuditOverview(ownerId) {
     db.collection('documents').countDocuments({ ownerId: id, type: '学习报告' }),
     db.collection('documents').countDocuments({ ownerId: id, type: '学生画像分析' }),
     db.collection('imported_files').countDocuments({ ownerId: id }),
-    db.collection('snapshots').countDocuments({ ownerId: id }),
     db.collection('community_posts').countDocuments({ authorId: id }),
     db.collection('community_comments').countDocuments({ authorId: id }),
     db.collection('account_audit').countDocuments({ $or: [{ userId: id }, { actorId: id }] }),
@@ -526,7 +479,7 @@ export async function getAccountAuditOverview(ownerId) {
   ])
   const counts = {
     students, cards, wrongCards: Math.max(0, cards - similarCards), similarCards, papers, documents,
-    reports, profiles, importedFiles, snapshots, communityPosts, communityComments,
+    reports, profiles, importedFiles, communityPosts, communityComments,
     accountLogs, dataLogs, logs: accountLogs + dataLogs, aiConfigs: 0,
   }
   const ai = getAccountAiAuditSummary(id)
@@ -848,59 +801,6 @@ async function auditImportedSection(ownerId, params) {
   return auditPaged(docs.map(auditImportedSummary), total, state)
 }
 
-async function auditSnapshotsSection(ownerId, params) {
-  const state = auditPage(params, 10)
-  const conditions = [{ ownerId }]
-  if (params.dateFrom) conditions.push({ createdAt: { $gte: params.dateFrom } })
-  if (params.dateTo) conditions.push({ createdAt: { $lte: `${params.dateTo}T23:59:59.999Z` } })
-  if (params.q) {
-    const rx = auditRegex(params.q)
-    conditions.push({ $or: [{ type: rx }, { createdAt: rx }] })
-  }
-  const query = conditions.length === 1 ? conditions[0] : { $and: conditions }
-  const [total, docs] = await Promise.all([
-    db_collection('snapshots').countDocuments(query),
-    db_collection('snapshots').find(query, { projection: { ownerId: 0 } }).sort({ createdAt: -1 }).skip((state.page - 1) * state.pageSize).limit(state.pageSize).toArray(),
-  ])
-  return auditPaged(docs.map(auditSnapshotSummary), total, state)
-}
-
-async function auditCommunityPostsSection(ownerId, params) {
-  const state = auditPage(params, 10)
-  const conditions = [{ authorId: ownerId }]
-  if (params.kind && params.kind !== 'all') conditions.push({ kind: params.kind })
-  if (params.status && params.status !== 'all') conditions.push({ status: params.status })
-  if (params.dateFrom) conditions.push({ createdAt: { $gte: new Date(`${params.dateFrom}T00:00:00.000+08:00`) } })
-  if (params.dateTo) conditions.push({ createdAt: { $lte: new Date(`${params.dateTo}T23:59:59.999+08:00`) } })
-  if (params.q) {
-    const rx = auditRegex(params.q)
-    conditions.push({ $or: [{ title: rx }, { content: rx }, { removedReason: rx }, { reviewNote: rx }] })
-  }
-  const query = conditions.length === 1 ? conditions[0] : { $and: conditions }
-  const [total, docs] = await Promise.all([
-    db_collection('community_posts').countDocuments(query),
-    db_collection('community_posts').find(query).sort({ createdAt: -1 }).skip((state.page - 1) * state.pageSize).limit(state.pageSize).toArray(),
-  ])
-  return auditPaged(docs.map(auditCommunityPostSummary), total, state)
-}
-
-async function auditCommunityCommentsSection(ownerId, params) {
-  const state = auditPage(params, 10)
-  const conditions = [{ authorId: ownerId }]
-  if (params.dateFrom) conditions.push({ createdAt: { $gte: new Date(`${params.dateFrom}T00:00:00.000+08:00`) } })
-  if (params.dateTo) conditions.push({ createdAt: { $lte: new Date(`${params.dateTo}T23:59:59.999+08:00`) } })
-  if (params.q) conditions.push({ content: auditRegex(params.q) })
-  const query = conditions.length === 1 ? conditions[0] : { $and: conditions }
-  const [total, docs] = await Promise.all([
-    db_collection('community_comments').countDocuments(query),
-    db_collection('community_comments').find(query).sort({ createdAt: -1 }).skip((state.page - 1) * state.pageSize).limit(state.pageSize).toArray(),
-  ])
-  const postIds = [...new Set(docs.map(doc => doc.postId))]
-  const posts = postIds.length ? await db_collection('community_posts').find({ id: { $in: postIds } }, { projection: { id: 1, title: 1 } }).toArray() : []
-  const postMap = new Map(posts.map(post => [post.id, post.title || '']))
-  return auditPaged(docs.map(doc => auditCommunityCommentSummary(doc, postMap)), total, state)
-}
-
 export async function queryAccountAuditSection(ownerId, params = {}) {
   const db = mongoDatabase()
   if (!db) return null
@@ -908,7 +808,7 @@ export async function queryAccountAuditSection(ownerId, params = {}) {
   if (!id) return null
   const user = await db.collection('users').findOne({ id })
   if (!user) return null
-  const section = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'snapshots', 'communityPosts', 'communityComments', 'logs', 'ai'].includes(params.section) ? params.section : 'overview'
+  const section = ['overview', 'students', 'cards', 'papers', 'documents', 'importedFiles', 'communityPosts', 'communityComments', 'logs', 'ai'].includes(params.section) ? params.section : 'overview'
   if (section === 'overview') return { section, overview: await getAccountAuditOverview(id) }
   if (section === 'ai') {
     const ai = getAccountAiAuditSummary(id)
@@ -921,7 +821,6 @@ export async function queryAccountAuditSection(ownerId, params = {}) {
   else if (section === 'papers') result = await auditPapersSection(id, params)
   else if (section === 'documents') result = await auditDocumentsSection(id, params)
   else if (section === 'importedFiles') result = await auditImportedSection(id, params)
-  else if (section === 'snapshots') result = await auditSnapshotsSection(id, params)
   else if (section === 'communityPosts') result = await auditCommunityPostsSection(id, params)
   else if (section === 'communityComments') result = await auditCommunityCommentsSection(id, params)
   return { section, ...result }
@@ -938,7 +837,7 @@ export async function getAccountAuditItem(ownerId, section, itemId) {
   const id = String(ownerId || '').trim()
   const item = String(itemId || '').trim()
   if (!id || !item) return null
-  if (section === 'students' || section === 'cards' || section === 'papers' || section === 'documents' || section === 'snapshots') {
+  if (section === 'students' || section === 'cards' || section === 'papers' || section === 'documents') {
     const doc = await db.collection(section).findOne({ _id: item, ownerId: id })
     return doc ? stripOwner(doc) : null
   }
@@ -994,7 +893,7 @@ export async function listAccountAuditSummariesPage(params = {}) {
   const totals = items.reduce((acc, account) => {
     for (const [key, value] of Object.entries(account.counts || {})) acc[key] = (Number(acc[key]) || 0) + (Number(value) || 0)
     return acc
-  }, { accounts: items.length, students: 0, cards: 0, wrongCards: 0, similarCards: 0, papers: 0, documents: 0, reports: 0, profiles: 0, importedFiles: 0, snapshots: 0 })
+  }, { accounts: items.length, students: 0, cards: 0, wrongCards: 0, similarCards: 0, papers: 0, documents: 0, reports: 0, profiles: 0, importedFiles: 0 })
   items = items.slice((state.page - 1) * state.pageSize, state.page * state.pageSize)
   return {
     ...auditPaged(items, total, state),
@@ -1080,7 +979,6 @@ export async function getDataAuditOverview(archiveId) {
     reports,
     profiles,
     importedFiles: 0,
-    snapshots: Number(rawCounts.snapshots) || 0,
     communityPosts: 0,
     communityComments: 0,
     logs: accountLogs + dataLogs,
@@ -1114,7 +1012,6 @@ function archiveSummary(record, section) {
   if (section === 'cards') return { ...base, ...auditCardSummary(doc) }
   if (section === 'papers') return { ...base, ...auditPaperSummary(doc) }
   if (section === 'documents') return { ...base, ...auditDocumentSummary(doc) }
-  if (section === 'snapshots') return { ...base, ...auditSnapshotSummary(doc) }
   return base
 }
 
@@ -1159,10 +1056,6 @@ function archiveQuery(archiveId, section, params = {}) {
     if (params.dateFrom) conditions.push({ 'data.createdAt': { $gte: params.dateFrom } })
     if (params.dateTo) conditions.push({ 'data.createdAt': { $lte: `${params.dateTo}T23:59:59.999Z` } })
     if (rx) conditions.push({ $or: ['title', 'student', 'type', 'summary', 'content', 'result.summary', 'data.summary', 'kind'].map(field => ({ [`data.${field}`]: rx })) })
-  } else if (section === 'snapshots') {
-    if (params.dateFrom) conditions.push({ 'data.createdAt': { $gte: params.dateFrom } })
-    if (params.dateTo) conditions.push({ 'data.createdAt': { $lte: `${params.dateTo}T23:59:59.999Z` } })
-    if (rx) conditions.push({ $or: [{ 'data.type': rx }, { 'data.createdAt': rx }] })
   }
   return conditions.length === 1 ? conditions[0] : { $and: conditions }
 }
@@ -1185,7 +1078,7 @@ function archiveSort(section, params = {}) {
     if (params.sort === 'title') return { [`${prefix}title`]: 1 }
     return { [`${prefix}date`]: -1 }
   }
-  if (section === 'documents' || section === 'snapshots') {
+  if (section === 'documents') {
     if (params.sort === 'dateAsc' || params.sort === 'createdAsc') return { [`${prefix}createdAt`]: 1 }
     return { [`${prefix}createdAt`]: -1 }
   }
@@ -1199,7 +1092,7 @@ export async function queryArchiveAuditSection(archiveId, params = {}) {
   if (!id) return null
   const meta = await db.collection('data_audits').findOne({ _id: id, type: 'account_deleted' })
   if (!meta) return null
-  const section = ['overview', 'students', 'cards', 'papers', 'documents', 'snapshots', 'logs'].includes(params.section) ? params.section : 'overview'
+  const section = ['overview', 'students', 'cards', 'papers', 'documents', 'logs'].includes(params.section) ? params.section : 'overview'
   if (section === 'overview') return { section, overview: await getDataAuditOverview(id) }
   if (section === 'logs') {
     const user = { id: meta.targetOwnerId, accountId: meta.targetAccountId ?? null }
@@ -1225,7 +1118,7 @@ export async function getArchiveAuditItem(archiveId, section, itemId) {
   const db = mongoDatabase()
   if (!db) return null
   const id = String(archiveId || '').trim()
-  const collection = ['students', 'cards', 'papers', 'documents', 'snapshots'].includes(section) ? section : ''
+  const collection = ['students', 'cards', 'papers', 'documents'].includes(section) ? section : ''
   if (!id || !collection) return null
   const oid = archiveRecordObjectId(itemId)
   const match = { archiveId: id, collection }
