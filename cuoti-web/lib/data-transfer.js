@@ -256,11 +256,28 @@ export async function exportCatalog(ownerId) {
   const studentByName = new Map(students.map(student => [student.name, student]))
   const gradeOf = (name, fallback = '') => String(fallback || studentByName.get(name)?.grade || '')
   const groupOf = name => String(studentByName.get(name)?.group || '')
+  const documents = await db.collection('documents').find({ ownerId }).sort({ updatedAt: -1, createdAt: -1 }).toArray()
+  const profileDocs = documents.filter(doc => doc.type === '学生画像分析')
+  const otherStudentDocs = documents.filter(doc => doc.student && !['学习报告', '学生画像分析'].includes(doc.type))
+  const relatedPaperNames = paper => new Set([
+    paper.student,
+    ...(Array.isArray(paper.items) ? paper.items.map(item => item.student) : []),
+  ].map(name => String(name || '').trim()).filter(Boolean))
   return {
     fields: EXPORT_FIELD_GROUPS,
     students: students.map(student => ({
       id: String(student._id), name: student.name || '', grade: student.grade || '', group: student.group || '',
       cardCount: cards.filter(card => card.student === student.name && card.type !== 'similar').length,
+      wrongCardCount: cards.filter(card => card.student === student.name && card.type !== 'similar').length,
+      similarCardCount: (() => {
+        const wrongIds = new Set(cards.filter(card => card.student === student.name && card.type !== 'similar').map(card => String(card._id)))
+        return cards.filter(card => card.type === 'similar' && (card.student === student.name || (card.relatedWrongIds || []).some(id => wrongIds.has(String(id))))).length
+      })(),
+      paperCount: papers.filter(paper => relatedPaperNames(paper).has(student.name)).length,
+      reportCount: reports.filter(report => report.student === student.name).length,
+      profileCount: profileDocs.filter(profile => profile.student === student.name).length,
+      documentCount: otherStudentDocs.filter(doc => doc.student === student.name).length,
+      importedFileCount: importedFiles.filter(file => file.student === student.name).length,
     })),
     cards: cards.map(card => ({
       id: String(card._id), student: card.student || '', date: card.date || '', type: card.type === 'similar' ? 'similar' : 'wrong',
@@ -317,21 +334,69 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   if (!selectedStudentIds.length && !selectedCardIds.length && !selectedPaperIds.length && !selectedReportIds.length) {
     throw new Error('请至少选择一名学生、一道错题、一份组卷或一份报告')
   }
-  const [students, cards, papers, documents] = await Promise.all([
+  const includeStudentCards = selection.includeStudentCards !== false
+  const includeRelatedStructured = selection.includeStudentRelated !== undefined
+    ? selection.includeStudentRelated !== false
+    : includeStudentCards
+  const includeStudentProfiles = selection.includeStudentProfiles !== undefined
+    ? selection.includeStudentProfiles !== false
+    : includeRelatedStructured
+  const includeStudentPapers = selection.includeStudentPapers !== undefined
+    ? selection.includeStudentPapers !== false
+    : includeRelatedStructured
+  const includeStudentReports = selection.includeStudentReports !== undefined
+    ? selection.includeStudentReports !== false
+    : includeRelatedStructured
+  const includeStudentDocuments = selection.includeStudentDocuments !== undefined
+    ? selection.includeStudentDocuments !== false
+    : includeRelatedStructured
+  const includeStudentImportedFiles = selection.includeStudentImportedFiles !== undefined
+    ? selection.includeStudentImportedFiles !== false
+    : includeRelatedStructured
+  const [students, cards, papers, allDocuments] = await Promise.all([
     db.collection('students').find({ ownerId }).toArray(),
     db.collection('cards').find({ ownerId }).toArray(),
     db.collection('papers').find({ ownerId }).toArray(),
-    db.collection('documents').find({ ownerId, type: '学习报告' }).toArray(),
+    db.collection('documents').find({ ownerId }).toArray(),
   ])
-  const includeStudentProfiles = selection.includeStudentProfiles === true
-  const profileDocuments = includeStudentProfiles
-    ? await db.collection('documents').find({ ownerId, type: '学生画像分析' }).sort({ createdAt: -1 }).toArray()
-    : []
+  const documents = allDocuments.filter(doc => doc.type === '学习报告')
   const chosenStudents = students.filter(student => selectedStudentIds.includes(String(student._id)))
   const chosenNames = chosenStudents.map(student => student.name).filter(Boolean)
-  const chosenCards = collectExportCards(cards, selectedCardIds, selection.includeStudentCards === false ? [] : chosenNames, selection.expandLinkedSimilar !== false)
-  const chosenPapers = papers.filter(paper => selectedPaperIds.includes(String(paper._id)))
-  const chosenReports = documents.filter(doc => selectedReportIds.includes(String(doc._id)))
+  const chosenNameSet = new Set(chosenNames)
+  const chosenCardIds = new Set(cards.filter(card => chosenNameSet.has(card.student)).map(card => String(card._id)))
+  const chosenCards = collectExportCards(
+    cards,
+    selectedCardIds,
+    includeStudentCards ? chosenNames : [],
+    selection.expandLinkedSimilar !== false,
+  )
+  const paperMatchesChosenStudent = paper => Boolean(paper.student && chosenNameSet.has(paper.student))
+    || (Array.isArray(paper.items) && paper.items.some(item =>
+      (item.student && chosenNameSet.has(item.student))
+      || chosenCardIds.has(String(item.id || item.file || '').split('#')[0])))
+  const chosenPaperMap = new Map()
+  for (const paper of papers) {
+    if (selectedPaperIds.includes(String(paper._id)) || (includeStudentPapers && chosenNames.length && paperMatchesChosenStudent(paper))) {
+      chosenPaperMap.set(String(paper._id), paper)
+    }
+  }
+  const chosenPapers = [...chosenPaperMap.values()]
+  const chosenReportMap = new Map()
+  for (const doc of documents) {
+    if (selectedReportIds.includes(String(doc._id)) || (includeStudentReports && chosenNames.length && chosenNameSet.has(doc.student))) {
+      chosenReportMap.set(String(doc._id), doc)
+    }
+  }
+  const chosenReports = [...chosenReportMap.values()].sort((a, b) => String(a.updatedAt || a.createdAt || '').localeCompare(String(b.updatedAt || b.createdAt || '')))
+  const profileDocuments = includeStudentProfiles && chosenNames.length
+    ? allDocuments.filter(doc => doc.type === '学生画像分析' && chosenNameSet.has(doc.student)).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    : []
+  const otherStudentDocuments = includeStudentDocuments && chosenNames.length
+    ? allDocuments.filter(doc => doc.student && chosenNameSet.has(doc.student) && !['学习报告', '学生画像分析'].includes(doc.type)).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')))
+    : []
+  const importedFileDocs = includeStudentImportedFiles && chosenNames.length
+    ? await db.collection('imported_files').find({ ownerId, student: { $in: chosenNames } }).sort({ createdAt: -1 }).toArray()
+    : []
   if ((selectedStudentIds.length && !chosenStudents.length) || (selectedCardIds.length && !chosenCards.some(card => selectedCardIds.includes(String(card._id)))) || (selectedPaperIds.length && !chosenPapers.length) || (selectedReportIds.length && !chosenReports.length)) {
     throw new Error('所选数据不存在或不属于当前账号，请刷新页面后重试')
   }
@@ -378,6 +443,14 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   for (const [sourceName, exportId] of studentExportByName) {
     const record = exportStudents.find(student => student.exportId === exportId)
     if (record) exportedNameBySource.set(sourceName, record.name)
+  }
+  if (!showStudentName) {
+    for (const paper of chosenPapers) {
+      aliasFor(paper.student)
+      for (const item of Array.isArray(paper.items) ? paper.items : []) aliasFor(item.student)
+    }
+    for (const doc of [...chosenReports, ...profileDocuments, ...otherStudentDocuments]) aliasFor(doc.student)
+    for (const file of importedFileDocs) aliasFor(file.student)
   }
   const exportProfiles = profileDocuments.filter(doc => exportedNameBySource.has(String(doc.student || '').trim())).map((doc, index) => {
     const copy = stripOwner(doc)
@@ -492,6 +565,112 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   }
   function exportIdOf(card) { return String(card.sourceId || card.exportId || '') }
 
+  const exportNameFor = name => {
+    const original = String(name || '').trim()
+    if (!original) return ''
+    if (exportedNameBySource.has(original)) return exportedNameBySource.get(original)
+    return showStudentName ? original : aliasFor(original)
+  }
+  const paperRelatedStudentExportIds = paper => [...new Set([
+    paper.student,
+    ...(Array.isArray(paper.items) ? paper.items.map(item => item.student) : []),
+  ].map(name => String(name || '').trim()).filter(name => chosenNameSet.has(name)).map(name => studentExportByName.get(name)).filter(Boolean))]
+  const studentStructured = chosenStudents.length > 0
+  const exportPaperRecords = []
+  const exportReportRecords = []
+  const exportDocumentRecords = []
+  const exportImportedFiles = []
+  const importedFileEntries = []
+  const paperExportIds = []
+  const reportExportIds = []
+
+  if (studentStructured) {
+    chosenPapers.forEach((paper, index) => {
+      const recordExportId = `paper-${index + 1}`
+      paperExportIds[index] = recordExportId
+      let copy = stripOwner(paper)
+      const sourceId = String(paper._id)
+      delete copy._id
+      delete copy.path
+      delete copy.savedPath
+      copy.exportId = recordExportId
+      copy.sourceId = sourceId
+      copy.studentExportIds = paperRelatedStudentExportIds(paper)
+      copy.student = exportNameFor(paper.student)
+      if (Array.isArray(copy.items)) {
+        copy.items = copy.items.map(item => ({
+          ...item,
+          ...(item.student ? { student: exportNameFor(item.student) } : {}),
+        }))
+        if (!includeField('card.question')) for (const item of copy.items) delete item.question
+        if (!includeField('card.correctAnswer')) for (const item of copy.items) delete item.answer
+        if (!includeField('card.date')) for (const item of copy.items) delete item.date
+        if (!includeField('card.topic')) for (const item of copy.items) delete item.topic
+        if (!includeField('card.point')) for (const item of copy.items) delete item.point
+        if (!includeField('card.analysis')) for (const item of copy.items) delete item.similarity
+      }
+      if (!includeGrade) delete copy.grade
+      if (!includeGroup) delete copy.group
+      if (!showStudentName) copy = replaceNamesDeep(copy, aliases)
+      exportPaperRecords.push(copy)
+    })
+    chosenReports.forEach((doc, index) => {
+      const recordExportId = `report-${index + 1}`
+      reportExportIds[index] = recordExportId
+      let copy = stripOwner(doc)
+      const sourceId = String(doc._id)
+      delete copy._id
+      delete copy.path
+      copy.exportId = recordExportId
+      copy.sourceId = sourceId
+      copy.studentExportIds = studentExportByName.get(String(doc.student || '').trim()) ? [studentExportByName.get(String(doc.student || '').trim())] : []
+      copy.student = exportNameFor(doc.student)
+      if (!includeGrade) delete copy.grade
+      if (!includeGroup) delete copy.group
+      if (!showStudentName) copy = replaceNamesDeep(copy, aliases)
+      exportReportRecords.push(copy)
+    })
+    otherStudentDocuments.forEach((doc, index) => {
+      let copy = stripOwner(doc)
+      const sourceId = String(doc._id)
+      delete copy._id
+      delete copy.path
+      copy.exportId = `document-${index + 1}`
+      copy.sourceId = sourceId
+      copy.studentExportIds = studentExportByName.get(String(doc.student || '').trim()) ? [studentExportByName.get(String(doc.student || '').trim())] : []
+      copy.student = exportNameFor(doc.student)
+      if (!includeGrade) delete copy.grade
+      if (!includeGroup) delete copy.group
+      if (!showStudentName) copy = replaceNamesDeep(copy, aliases)
+      exportDocumentRecords.push(copy)
+    })
+    importedFileDocs.forEach((doc, index) => {
+      const rawData = doc.data
+      let binary = null
+      try {
+        binary = Buffer.isBuffer(rawData) ? rawData : Buffer.from(rawData?.buffer ?? rawData)
+      } catch {
+        binary = null
+      }
+      if (!binary || !binary.length) return
+      let copy = stripOwner(doc)
+      const sourceId = String(doc._id)
+      delete copy._id
+      delete copy.data
+      delete copy.importedFrom
+      copy.exportId = `import-file-${index + 1}`
+      copy.sourceId = sourceId
+      copy.studentExportIds = studentExportByName.get(String(doc.student || '').trim()) ? [studentExportByName.get(String(doc.student || '').trim())] : []
+      copy.student = exportNameFor(doc.student)
+      copy.file = `imports/import-file-${index + 1}.pdf`
+      if (!includeField('card.date')) delete copy.date
+      if (!showStudentName) copy = replaceNamesDeep(copy, aliases)
+      copy.file = `imports/import-file-${index + 1}.pdf`
+      exportImportedFiles.push(copy)
+      importedFileEntries.push({ name: copy.file, data: binary })
+    })
+  }
+
   const papersManifest = []
   const reportsManifest = []
   let pdfCount = 0
@@ -516,6 +695,10 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     papersManifest.push({
       file, title: paper.title || '错题重组卷', student: showStudentName ? (paper.student || '') : aliasFor(paper.student),
       date: paper.date || '', itemCount: Array.isArray(paper.items) ? paper.items.length : 0,
+      studentExportId: paper.student ? (studentExportByName.get(paper.student) || '') : '',
+      studentExportIds: paperRelatedStudentExportIds(paper),
+      companion: Boolean(paperExportIds[i]),
+      recordExportId: paperExportIds[i] || '',
       viewOnly: true,
     })
   }
@@ -536,6 +719,10 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     const period = chosenReports[i].period || chosenReports[i].data?.period || {}
     reportsManifest.push({
       file, title: report.data?.title || report.title || '学习报告', student: showStudentName ? (report.student || '') : aliasFor(report.student),
+      studentExportId: studentExportByName.get(String(report.student || '').trim()) || '',
+      studentExportIds: studentExportByName.get(String(report.student || '').trim()) ? [studentExportByName.get(String(report.student || '').trim())] : [],
+      companion: Boolean(reportExportIds[i]),
+      recordExportId: reportExportIds[i] || '',
       period, createdAt: report.createdAt || '', viewOnly: true,
     })
   }
@@ -544,9 +731,11 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const exportId = `export_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`
   const selectedFieldList = EXPORT_FIELD_LIST.filter(field => effectiveFields.has(field.key))
   const hasStructured = exportStudents.length > 0 || exportCards.length > 0 || exportProfiles.length > 0
+    || exportPaperRecords.length > 0 || exportReportRecords.length > 0 || exportDocumentRecords.length > 0
+    || exportImportedFiles.length > 0
   const manifest = {
     format: 'cuoti-export',
-    version: 1,
+    version: 2,
     pdfOnly: !hasStructured,
     exportId,
     exportedAt,
@@ -559,9 +748,15 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       cards: exportCards.length,
       profiles: exportProfiles.length,
       images: imageEntries.length,
-      papers: papersManifest.length,
-      reports: reportsManifest.length,
+      papers: studentStructured ? exportPaperRecords.length : papersManifest.length,
+      reports: studentStructured ? exportReportRecords.length : reportsManifest.length,
       pdfs: pdfCount,
+      paperRecords: exportPaperRecords.length,
+      reportRecords: exportReportRecords.length,
+      paperPdfs: papersManifest.length,
+      reportPdfs: reportsManifest.length,
+      documents: exportDocumentRecords.length,
+      importedFiles: exportImportedFiles.length,
     },
     selectedFields: selectedFieldList.map(field => ({ key: field.key, label: field.label })),
     anonymous: !showStudentName,
@@ -582,11 +777,32 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
     warnings,
     papers: papersManifest,
     reports: reportsManifest,
+    paperRecords: exportPaperRecords.map(record => ({
+      exportId: record.exportId, sourceId: record.sourceId, title: record.title || '错题重组卷',
+      student: record.student || '', studentExportIds: record.studentExportIds || [], scope: record.scope || 'student',
+      date: record.date || '', itemCount: Array.isArray(record.items) ? record.items.length : 0,
+    })),
+    reportRecords: exportReportRecords.map(record => ({
+      exportId: record.exportId, sourceId: record.sourceId, title: record.title || record.data?.title || '学习报告',
+      student: record.student || '', studentExportIds: record.studentExportIds || [],
+      createdAt: record.createdAt || '', period: record.period || record.data?.period || {},
+    })),
+    documents: exportDocumentRecords.map(record => ({
+      exportId: record.exportId, sourceId: record.sourceId, type: record.type || '', kind: record.kind || '',
+      title: record.title || record.type || '未命名文档', student: record.student || '',
+      studentExportIds: record.studentExportIds || [], createdAt: record.createdAt || record.created_at || '',
+    })),
+    importedFiles: exportImportedFiles.map(record => ({
+      exportId: record.exportId, sourceId: record.sourceId, kind: record.kind || '',
+      title: record.title || record.name || '导入文件', name: record.name || '', student: record.student || '',
+      studentExportIds: record.studentExportIds || [], date: record.date || '',
+      createdAt: record.createdAt || '', file: record.file || '',
+    })),
     profiles: exportProfiles.map(doc => ({
       title: doc.title || '学生画像分析', student: doc.student || '', grade: doc.grade || '', confidence: doc.confidence || '',
       createdAt: doc.createdAt || '', updatedAt: doc.updatedAt || '',
     })),
-    note: 'students.json 和 cards.json 可按可选字段重新导入；固定导出字段始终包含，学生身份可按隐私设置匿名或隐藏。papers/ 与 reports/ 只有 PDF，只读查看，不包含可编辑源数据。',
+    note: '选择学生导出的完整资料包包含 students.json、cards.json、papers.json、reports.json、profile-analyses.json、documents.json 和 imported-files.json，可导入还原为独立副本；只单独选择组卷或报告时仍只导出 PDF，只读查看，不包含可编辑源数据。',
   }
   const privacyNotes = []
   if (!showStudentName) privacyNotes.push('学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。')
@@ -606,9 +822,10 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
   const readme = [
     'cuoti-web 数据导出包',
     `导出时间：${exportedAt}`,
-    '学生与错题：students.json、cards.json（含图片文件 images/），可导入到另一个账号的工作区，导入后是独立副本。',
+    '学生与关联资料：students.json、cards.json（含图片 images/）以及随学生导出的 papers.json、reports.json、profile-analyses.json、documents.json，导入后是独立副本，可继续编辑。',
     ...(exportProfiles.length ? ['学生画像分析：profile-analyses.json，随所选学生一并导出并可按学生导入。'] : []),
-    '组卷与报告：只包含 PDF，可查看或下载，不能在导入后重新编辑。',
+    ...(exportImportedFiles.length ? ['原导入 PDF：imported-files.json 和 imports/ 目录随学生一并导出。'] : []),
+    '只单独导出组卷或报告时仍为 PDF，可查看或下载，不能在导入后重新编辑；选择学生导出的组卷/报告另附结构化数据和 PDF。',
     '导出字段：' + selectedFieldList.map(field => field.label).join('、'),
     ...privacyNotes,
     '本包不包含账号密码、邮箱验证码、模型 API Key、审计日志或未选中的数据。',
@@ -620,10 +837,15 @@ export async function buildExportPackage(ownerId, selection = {}, options = {}) 
       { name: 'students.json', data: Buffer.from(JSON.stringify(exportStudents, null, 2), 'utf8') },
       { name: 'cards.json', data: Buffer.from(JSON.stringify(exportCards, null, 2), 'utf8') },
       ...(exportProfiles.length ? [{ name: 'profile-analyses.json', data: Buffer.from(JSON.stringify(exportProfiles, null, 2), 'utf8') }] : []),
+      ...(exportPaperRecords.length ? [{ name: 'papers.json', data: Buffer.from(JSON.stringify(exportPaperRecords, null, 2), 'utf8') }] : []),
+      ...(exportReportRecords.length ? [{ name: 'reports.json', data: Buffer.from(JSON.stringify(exportReportRecords, null, 2), 'utf8') }] : []),
+      ...(exportDocumentRecords.length ? [{ name: 'documents.json', data: Buffer.from(JSON.stringify(exportDocumentRecords, null, 2), 'utf8') }] : []),
+      ...(exportImportedFiles.length ? [{ name: 'imported-files.json', data: Buffer.from(JSON.stringify(exportImportedFiles, null, 2), 'utf8') }] : []),
     )
   }
   entries.unshift(...prefixEntries)
   entries.push(...imageEntries)
+  entries.push(...importedFileEntries)
   const buffer = createZip(entries)
   await logDataAuditEvent('data_exported', options.sourceAccount || {}, {
     exportId, counts: manifest.counts, anonymous: !showStudentName,
@@ -640,7 +862,7 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
   if (!manifestEntry) throw new Error('导出包缺少 manifest.json')
   let manifest
   try { manifest = JSON.parse(manifestEntry.toString('utf8')) } catch { throw new Error('导出包 manifest.json 格式无效') }
-  if (manifest?.format !== 'cuoti-export' || Number(manifest.version) !== 1) throw new Error('不支持的导出包格式')
+  if (manifest?.format !== 'cuoti-export' || ![1, 2].includes(Number(manifest.version))) throw new Error('不支持的导出包格式')
   const exportId = String(manifest.exportId || '').trim()
   if (!exportId) throw new Error('导出包缺少导出编号')
   const previous = await db.collection('data_imports').findOne({ ownerId, exportId })
@@ -657,13 +879,63 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
   const allStudents = readJson('students.json')
   const allCards = readJson('cards.json')
   const allProfiles = readJson('profile-analyses.json')
-  const hasSelection = Boolean(selection && typeof selection === 'object' && ['studentIds', 'cardIds', 'pdfFiles'].some(key => Array.isArray(selection[key])))
-  const selectedStudentIds = new Set(hasSelection ? stringArray(selection.studentIds) : [])
-  const selectedCardIds = new Set(hasSelection ? stringArray(selection.cardIds) : [])
-  const selectedPdfFiles = new Set(hasSelection ? stringArray(selection.pdfFiles) : [])
-  const exportStudents = hasSelection ? allStudents.filter((raw, index) => selectedStudentIds.has(importGroupId(raw, index, 'student'))) : allStudents
-  const exportCards = hasSelection ? allCards.filter((raw, index) => selectedCardIds.has(importGroupId(raw, index, 'card'))) : allCards
-  if (hasSelection && !exportStudents.length && !exportCards.length && !selectedPdfFiles.size) throw new Error('请至少选择一组要导入的内容')
+  const allPapers = readJson('papers.json')
+  const allReports = readJson('reports.json')
+  const allOtherDocs = readJson('documents.json')
+  const allImportedFiles = readJson('imported-files.json')
+  const selectionObject = selection && typeof selection === 'object' ? selection : null
+  const selectionKeys = ['studentIds', 'cardIds', 'paperIds', 'reportIds', 'documentIds', 'importedFileIds', 'pdfFiles']
+  const explicitKeys = new Set(selectionKeys.filter(key => Array.isArray(selectionObject?.[key])))
+  const hasSelection = explicitKeys.size > 0
+  const selectedSetFor = key => new Set(hasSelection ? stringArray(selectionObject?.[key]) : [])
+  const selectedStudentIds = selectedSetFor('studentIds')
+  const selectedCardIds = selectedSetFor('cardIds')
+  const selectedPaperIds = selectedSetFor('paperIds')
+  const selectedReportIds = selectedSetFor('reportIds')
+  const selectedDocumentIds = selectedSetFor('documentIds')
+  const selectedImportedFileIds = selectedSetFor('importedFileIds')
+  const selectedPdfFiles = new Set(hasSelection && Array.isArray(selectionObject?.pdfFiles) ? stringArray(selectionObject.pdfFiles) : [])
+  const allStudentGroupIdByExportId = new Map()
+  const allStudentGroupIds = allStudents.map((raw, index) => {
+    const id = importGroupId(raw, index, 'student')
+    if (raw?.exportId) allStudentGroupIdByExportId.set(String(raw.exportId), id)
+    return id
+  })
+  const exportStudents = hasSelection ? allStudents.filter((raw, index) => selectedStudentIds.has(allStudentGroupIds[index])) : allStudents
+  const selectedStudentExportIds = new Set(exportStudents.map(raw => String(raw?.exportId || '')).filter(Boolean))
+  const selectedStudentNames = new Set(exportStudents.map(raw => String(raw?.name || '').trim()).filter(Boolean))
+  const recordMatchesSelectedStudents = raw => {
+    const ids = Array.isArray(raw?.studentExportIds) && raw.studentExportIds.length
+      ? raw.studentExportIds
+      : (raw?.studentExportId ? [raw.studentExportId] : [])
+    if (ids.length) return ids.some(id => selectedStudentExportIds.has(String(id)))
+    return selectedStudentNames.has(String(raw?.student || '').trim())
+  }
+  const exportCards = !hasSelection
+    ? allCards
+    : explicitKeys.has('cardIds')
+      ? allCards.filter((raw, index) => selectedCardIds.has(importGroupId(raw, index, 'card')))
+      : (() => {
+        const wrong = allCards.filter(raw => raw?.type !== 'similar' && raw?.studentExportId && selectedStudentExportIds.has(String(raw.studentExportId)))
+        const wrongIds = new Set(wrong.map(raw => String(raw?.sourceId || '')))
+        return allCards.filter(raw => {
+          if (raw?.type === 'similar') {
+            return (raw?.studentExportId && selectedStudentExportIds.has(String(raw.studentExportId)))
+              || (raw?.relatedWrongIds || []).some(id => wrongIds.has(String(id)))
+          }
+          return raw?.studentExportId && selectedStudentExportIds.has(String(raw.studentExportId))
+        })
+      })()
+  const filterByExplicitOrStudent = (list, key, prefix, idSet) => !hasSelection
+    ? list
+    : explicitKeys.has(key)
+      ? list.filter((raw, index) => idSet.has(importGroupId(raw, index, prefix)))
+      : list.filter(recordMatchesSelectedStudents)
+  const exportPapers = filterByExplicitOrStudent(allPapers, 'paperIds', 'paper', selectedPaperIds)
+  const exportReports = filterByExplicitOrStudent(allReports, 'reportIds', 'report', selectedReportIds)
+  const exportOtherDocs = filterByExplicitOrStudent(allOtherDocs, 'documentIds', 'document', selectedDocumentIds)
+  const exportImportedFiles = filterByExplicitOrStudent(allImportedFiles, 'importedFileIds', 'import-file', selectedImportedFileIds)
+  if (hasSelection && !exportStudents.length && !exportCards.length && !exportPapers.length && !exportReports.length && !exportOtherDocs.length && !exportImportedFiles.length && !selectedPdfFiles.size) throw new Error('请至少选择一组要导入的内容')
   const existingStudents = await db.collection('students').find({ ownerId }).toArray()
   const usedNames = new Set(existingStudents.map(student => student.name).filter(Boolean))
   const studentMap = new Map()
@@ -704,6 +976,8 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
     importedStudentNames.set(originalName, name)
       if (raw?.exportId) studentMap.set(String(raw.exportId), name)
     }
+    const importNameAliases = new Map([...importedStudentNames.entries()].sort((a, b) => b[0].length - a[0].length))
+    const applyImportNames = value => importNameAliases.size ? replaceNamesDeep(value, importNameAliases) : value
     if (hasSelection) {
       for (const raw of exportCards) {
         const studentExportId = String(raw?.studentExportId || '')
@@ -716,21 +990,6 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
   for (const raw of exportCards) {
     if (!raw?.sourceId) continue
     cardIdMap.set(String(raw.sourceId), `import_card_${crypto.randomUUID()}`)
-  }
-    const fileEntries = []
-    for (const meta of Array.isArray(manifest.papers) ? manifest.papers : []) {
-      const file = String(meta.file || '')
-      if (hasSelection && !selectedPdfFiles.has(file)) continue
-      const data = zip.get(file)
-    if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
-    fileEntries.push({ kind: 'paper_pdf', entry: data, meta })
-  }
-    for (const meta of Array.isArray(manifest.reports) ? manifest.reports : []) {
-      const file = String(meta.file || '')
-      if (hasSelection && !selectedPdfFiles.has(file)) continue
-      const data = zip.get(file)
-    if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
-    fileEntries.push({ kind: 'report_pdf', entry: data, meta })
   }
   let cardCount = 0
   const skippedCards = []
@@ -786,40 +1045,212 @@ export async function importExportPackage(ownerId, buffer, sourceAccount = {}, s
       const mappedStudent = importedStudentNames.get(originalStudent)
       if (!mappedStudent) continue
       const newId = `import_profile_${crypto.randomUUID()}`
-      const doc = {
-        ...stripOwner(raw),
-        _id: newId,
-        ownerId,
-        student: mappedStudent,
-        importedFrom: {
-          exportId, exportedAt: manifest.exportedAt || '',
-          sourceAccountId: manifest.sourceAccount?.accountId ?? null,
-          sourceProfileId: String(raw?._id || raw?.sourceId || ''),
-          originalStudent,
-        },
-        importedAt: new Date(),
-      }
+      const doc = applyImportNames(stripOwner(raw))
+      doc._id = newId
+      doc.ownerId = ownerId
+      doc.type = '学生画像分析'
+      doc.kind = 'student_profile_analysis'
+      doc.student = mappedStudent
+      doc.path = `${mappedStudent}/画像分析/${newId}`
       delete doc.profileExportId
-      if (doc.title && originalStudent && mappedStudent !== originalStudent) {
-        doc.title = String(doc.title).split(originalStudent).join(mappedStudent)
+      delete doc.exportId
+      delete doc.sourceId
+      delete doc.studentExportId
+      delete doc.studentExportIds
+      doc.importedFrom = {
+        exportId, exportedAt: manifest.exportedAt || '',
+        sourceAccountId: manifest.sourceAccount?.accountId ?? null,
+        sourceProfileId: String(raw?._id || raw?.sourceId || ''),
+        originalStudent,
       }
+      doc.importedAt = new Date()
       await db.collection('documents').insertOne(doc)
       profileCount += 1
     }
-    let paperCount = 0
-  let reportCount = 0
-  for (const file of fileEntries) {
-    const id = `import_file_${crypto.randomUUID()}`
-    const title = file.meta.title || (file.kind === 'paper_pdf' ? '导入组卷' : '导入报告')
-    await db.collection('imported_files').insertOne({
-      _id: id, ownerId, kind: file.kind, title, name: `${title}.pdf`, student: file.meta.student || '',
-      date: file.meta.date || '', period: file.meta.period || {}, createdAt: new Date(), data: file.entry,
-      importedFrom: { exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null },
-    })
-    if (file.kind === 'paper_pdf') paperCount += 1
-    else reportCount += 1
-  }
-    const counts = { students: studentCount, cards: cardCount, profiles: profileCount, papers: paperCount, reports: reportCount }
+    const importedPaperRecordIds = new Set()
+    let paperStructuredCount = 0
+    for (let index = 0; index < exportPapers.length; index += 1) {
+      const raw = exportPapers[index]
+      const originalStudent = String(raw?.student || '').trim()
+      let doc = applyImportNames(stripOwner(raw))
+      const sourceId = String(raw?.sourceId || raw?.exportId || '')
+      const oldItemIdToNew = new Map()
+      doc.items = (Array.isArray(doc.items) ? doc.items : []).map(item => {
+        const oldId = String(item.id || item.file || '')
+        const oldFile = String(item.file || oldId).split('#')[0]
+        const mappedFile = cardIdMap.get(oldId) || cardIdMap.get(oldFile)
+        const newItemId = mappedFile || `import_paper_item_${crypto.randomUUID()}`
+        oldItemIdToNew.set(oldId, newItemId)
+        return { ...item, id: newItemId, file: mappedFile || newItemId }
+      })
+      doc.results = (Array.isArray(doc.results) ? doc.results : []).map(result => {
+        const newItemId = oldItemIdToNew.get(String(result.id || '')) || cardIdMap.get(String(result.id || ''))
+        return newItemId ? { ...result, id: newItemId } : null
+      }).filter(Boolean)
+      const newId = `import_paper_${crypto.randomUUID()}`
+      delete doc._id
+      delete doc.path
+      doc._id = newId
+      doc.ownerId = ownerId
+      doc.path = newId
+      doc.importedFrom = {
+        exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null,
+        sourcePaperId: sourceId, sourcePaperExportId: raw?.exportId || '', originalStudent,
+      }
+      doc.importedAt = new Date()
+      delete doc.exportId
+      delete doc.sourceId
+      delete doc.studentExportId
+      delete doc.studentExportIds
+      doc.createdAt = raw?.createdAt || new Date().toISOString()
+      doc.updatedAt = raw?.updatedAt || doc.createdAt
+      await db.collection('papers').insertOne(doc)
+      paperStructuredCount += 1
+      const recordId = String(raw?.exportId || importGroupId(raw, index, 'paper'))
+      if (recordId) importedPaperRecordIds.add(recordId)
+    }
+    let reportStructuredCount = 0
+    const importedReportRecordIds = new Set()
+    for (let index = 0; index < exportReports.length; index += 1) {
+      const raw = exportReports[index]
+      const originalStudent = String(raw?.student || '').trim()
+      const mappedStudent = importedStudentNames.get(originalStudent)
+      if (originalStudent && !mappedStudent) return
+      const doc = applyImportNames(stripOwner(raw))
+      const newId = `import_report_${crypto.randomUUID()}`
+      delete doc._id
+      delete doc.path
+      doc._id = newId
+      doc.ownerId = ownerId
+      doc.type = '学习报告'
+      doc.kind = 'learning_report'
+      if (mappedStudent) doc.student = mappedStudent
+      doc.cardIds = (Array.isArray(raw?.cardIds) ? raw.cardIds : []).map(id => cardIdMap.get(String(id))).filter(Boolean)
+      doc.path = `${doc.student || ''}/学习报告/${newId}`
+      doc.createdAt = raw?.createdAt || new Date().toISOString()
+      doc.updatedAt = raw?.updatedAt || doc.createdAt
+      doc.importedFrom = {
+        exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null,
+        sourceReportId: String(raw?._id || raw?.sourceId || ''), sourceReportExportId: raw?.exportId || '', originalStudent,
+      }
+      doc.importedAt = new Date()
+      delete doc.exportId
+      delete doc.sourceId
+      delete doc.studentExportId
+      delete doc.studentExportIds
+      const recordId = String(raw?.exportId || importGroupId(raw, index, 'report'))
+      if (recordId) importedReportRecordIds.add(recordId)
+      await db.collection('documents').insertOne(doc)
+      reportStructuredCount += 1
+    }
+    let otherDocumentCount = 0
+    for (let index = 0; index < exportOtherDocs.length; index += 1) {
+      const raw = exportOtherDocs[index]
+      const originalStudent = String(raw?.student || '').trim()
+      const mappedStudent = importedStudentNames.get(originalStudent)
+      if (originalStudent && !mappedStudent) return
+      const doc = applyImportNames(stripOwner(raw))
+      const newId = `import_document_${crypto.randomUUID()}`
+      delete doc._id
+      delete doc.path
+      doc._id = newId
+      doc.ownerId = ownerId
+      if (mappedStudent) doc.student = mappedStudent
+      if (Array.isArray(doc.cardIds)) doc.cardIds = doc.cardIds.map(id => cardIdMap.get(String(id))).filter(Boolean)
+      if (doc.student) doc.path = `${doc.student}/${doc.type || '文档'}/${newId}`
+      doc.importedFrom = {
+        exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null,
+        sourceDocumentId: String(raw?._id || raw?.sourceId || ''), sourceDocumentExportId: raw?.exportId || '', originalStudent,
+      }
+      doc.importedAt = new Date()
+      delete doc.exportId
+      delete doc.sourceId
+      delete doc.studentExportId
+      delete doc.studentExportIds
+      await db.collection('documents').insertOne(doc)
+      otherDocumentCount += 1
+    }
+    let importedFileCount = 0
+    for (const raw of exportImportedFiles) {
+      const originalStudent = String(raw?.student || '').trim()
+      const mappedStudent = importedStudentNames.get(originalStudent)
+      if (originalStudent && !mappedStudent) continue
+      const file = String(raw?.file || '')
+      const data = file ? zip.get(file) : null
+      if (!data || !data.length) continue
+      const doc = applyImportNames(stripOwner(raw))
+      const newId = `import_file_${crypto.randomUUID()}`
+      delete doc._id
+      delete doc.file
+      delete doc.exportId
+      delete doc.sourceId
+      delete doc.importedFrom
+      delete doc.studentExportId
+      delete doc.studentExportIds
+      doc._id = newId
+      doc.ownerId = ownerId
+      if (mappedStudent) doc.student = mappedStudent
+      doc.kind = raw?.kind || doc.kind || ''
+      doc.title = doc.title || doc.name || '导入文件'
+      doc.name = doc.name || `${doc.title}.pdf`
+      doc.date = raw?.date || ''
+      doc.period = raw?.period && typeof raw.period === 'object' ? raw.period : {}
+      doc.createdAt = raw?.createdAt || new Date()
+      doc.data = data
+      doc.importedFrom = {
+        exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null,
+        sourceImportedFileId: String(raw?.sourceId || ''), originalStudent,
+      }
+      doc.importedAt = new Date()
+      await db.collection('imported_files').insertOne(doc)
+      importedFileCount += 1
+    }
+    const fileEntries = []
+    for (const meta of Array.isArray(manifest.papers) ? manifest.papers : []) {
+      const file = String(meta.file || '')
+      if (hasSelection && !selectedPdfFiles.has(file)) continue
+      const recordId = String(meta.recordExportId || '')
+      if (meta.companion && recordId && importedPaperRecordIds.has(recordId)) continue
+      const data = zip.get(file)
+      if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
+      fileEntries.push({ kind: 'paper_pdf', entry: data, meta })
+    }
+    for (const meta of Array.isArray(manifest.reports) ? manifest.reports : []) {
+      const file = String(meta.file || '')
+      if (hasSelection && !selectedPdfFiles.has(file)) continue
+      const recordId = String(meta.recordExportId || '')
+      if (meta.companion && recordId && importedReportRecordIds.has(recordId)) continue
+      const data = zip.get(file)
+      if (!data || data.subarray(0, 5).toString() !== '%PDF-') continue
+      fileEntries.push({ kind: 'report_pdf', entry: data, meta })
+    }
+    let paperPdfCount = 0
+    let reportPdfCount = 0
+    for (const file of fileEntries) {
+      const id = `import_file_${crypto.randomUUID()}`
+      let title = file.meta.title || (file.kind === 'paper_pdf' ? '导入组卷' : '导入报告')
+      title = applyImportNames(title)
+      const rawStudent = String(file.meta.student || '')
+      const student = rawStudent ? (importedStudentNames.get(rawStudent) || applyImportNames(rawStudent)) : ''
+      await db.collection('imported_files').insertOne({
+        _id: id, ownerId, kind: file.kind, title, name: `${title}.pdf`, student,
+        date: file.meta.date || '', period: file.meta.period || {}, createdAt: new Date(), data: file.entry,
+        importedFrom: { exportId, exportedAt: manifest.exportedAt || '', sourceAccountId: manifest.sourceAccount?.accountId ?? null },
+      })
+      if (file.kind === 'paper_pdf') paperPdfCount += 1
+      else reportPdfCount += 1
+      importedFileCount += 1
+    }
+    const counts = {
+      students: studentCount, cards: cardCount, profiles: profileCount,
+      papers: paperStructuredCount + paperPdfCount,
+      reports: reportStructuredCount + reportPdfCount,
+      documents: otherDocumentCount,
+      importedFiles: importedFileCount,
+      pdfs: importedFileCount,
+      paperRecords: paperStructuredCount,
+      reportRecords: reportStructuredCount,
+    }
   const importRecord = {
     ownerId, exportId, importedAt: new Date(), counts, renamedStudents, skippedCards,
     fileName: String(options.fileName || '').trim().slice(0, 200),
@@ -904,7 +1335,7 @@ export function previewImportPackage(buffer) {
   if (!manifestEntry) throw new Error('导出包缺少 manifest.json')
   let manifest
   try { manifest = JSON.parse(manifestEntry.toString('utf8')) } catch { throw new Error('导出包 manifest.json 格式无效') }
-  if (manifest?.format !== 'cuoti-export' || Number(manifest.version) !== 1) throw new Error('不支持的导出包格式')
+  if (manifest?.format !== 'cuoti-export' || ![1, 2].includes(Number(manifest.version))) throw new Error('不支持的导出包格式')
   const readJson = name => {
     const entry = zip.get(name)
     if (!entry) return []
@@ -917,13 +1348,21 @@ export function previewImportPackage(buffer) {
   const rawStudents = readJson('students.json')
   const rawCards = readJson('cards.json')
   const rawProfiles = readJson('profile-analyses.json')
+  const rawPapers = readJson('papers.json')
+  const rawReports = readJson('reports.json')
+  const rawDocuments = readJson('documents.json')
+  const rawImportedFiles = readJson('imported-files.json')
   const studentGroupIdByExportId = new Map()
   const studentIds = rawStudents.map((raw, index) => {
     const id = importGroupId(raw, index, 'student')
     if (raw?.exportId) studentGroupIdByExportId.set(String(raw.exportId), id)
     return id
   })
-  const cards = rawCards.map((raw, index) => ({
+  const groupIdsForExportIds = value => {
+    const list = Array.isArray(value) ? value : (value ? [value] : [])
+    return [...new Set(list.map(id => studentGroupIdByExportId.get(String(id)) || String(id)).filter(Boolean))]
+  }
+  const baseCards = rawCards.map((raw, index) => ({
     id: importGroupId(raw, index, 'card'),
     studentId: raw?.studentExportId ? (studentGroupIdByExportId.get(String(raw.studentExportId)) || String(raw.studentExportId)) : '',
     student: raw?.student || '',
@@ -934,14 +1373,88 @@ export function previewImportPackage(buffer) {
     status: raw?.status || '',
     preview: importCardPreviewText(raw),
   }))
-  const students = rawStudents.map((raw, index) => ({
-    id: studentIds[index],
-    name: raw?.name || '',
-    grade: raw?.grade || '',
-    group: raw?.group || raw?.class_name || '',
-    cardCount: cards.filter(card => card.studentId ? card.studentId === studentIds[index] : card.student && card.student === raw?.name).length,
-    profileCount: rawProfiles.filter(profile => String(profile?.student || '') === String(raw?.name || '')).length,
-  }))
+  const cardGroupIdBySourceId = new Map()
+  rawCards.forEach((raw, index) => {
+    if (raw?.sourceId) cardGroupIdBySourceId.set(String(raw.sourceId), importGroupId(raw, index, 'card'))
+  })
+  const cardStudentIdByGroupId = new Map(baseCards.map(card => [card.id, card.studentId]))
+  const cards = baseCards.map((card, index) => {
+    const raw = rawCards[index]
+    const linkedFromWrong = (Array.isArray(raw?.relatedWrongIds) ? raw.relatedWrongIds : [])
+      .map(id => cardGroupIdBySourceId.get(String(id)))
+      .filter(Boolean)
+      .map(id => cardStudentIdByGroupId.get(id))
+      .filter(Boolean)
+    const linkedStudentIds = [...new Set([card.studentId, ...linkedFromWrong].filter(Boolean))]
+    return {
+      ...card,
+      ownStudentId: card.studentId,
+      studentId: card.studentId || linkedStudentIds[0] || '',
+      linkedStudentIds,
+    }
+  })
+  const paperRecords = rawPapers.map((raw, index) => {
+    const id = importGroupId(raw, index, 'paper')
+    const studentIdsForPaper = groupIdsForExportIds(raw?.studentExportIds?.length ? raw.studentExportIds : raw?.studentExportId)
+    return {
+      id, exportId: raw?.exportId || id, sourceId: raw?.sourceId || '',
+      title: raw?.title || (raw?.scope === 'all' ? '跨学生组卷' : '错题重组卷'),
+      student: raw?.student || '', studentId: studentIdsForPaper[0] || '', studentIds: studentIdsForPaper,
+      date: raw?.date || '', itemCount: Array.isArray(raw?.items) ? raw.items.length : 0,
+      scope: raw?.scope === 'all' ? 'all' : 'student',
+    }
+  })
+  const reportRecords = rawReports.map((raw, index) => {
+    const id = importGroupId(raw, index, 'report')
+    const studentIdsForReport = groupIdsForExportIds(raw?.studentExportIds?.length ? raw.studentExportIds : raw?.studentExportId)
+    return {
+      id, exportId: raw?.exportId || id, sourceId: raw?.sourceId || '',
+      title: raw?.title || raw?.data?.title || '学习报告', student: raw?.student || '',
+      studentId: studentIdsForReport[0] || '', studentIds: studentIdsForReport,
+      createdAt: raw?.createdAt || '', period: raw?.period || raw?.data?.period || {},
+    }
+  })
+  const documentRecords = rawDocuments.map((raw, index) => {
+    const id = importGroupId(raw, index, 'document')
+    const studentIdsForDoc = groupIdsForExportIds(raw?.studentExportIds?.length ? raw.studentExportIds : raw?.studentExportId)
+    return {
+      id, exportId: raw?.exportId || id, sourceId: raw?.sourceId || '',
+      title: raw?.title || raw?.type || '未命名文档', type: raw?.type || '', kind: raw?.kind || '',
+      student: raw?.student || '', studentId: studentIdsForDoc[0] || '', studentIds: studentIdsForDoc,
+      createdAt: raw?.createdAt || raw?.created_at || '',
+    }
+  })
+  const importedFileRecords = rawImportedFiles.map((raw, index) => {
+    const id = importGroupId(raw, index, 'import-file')
+    const studentIdsForFile = groupIdsForExportIds(raw?.studentExportIds?.length ? raw.studentExportIds : raw?.studentExportId)
+    return {
+      id, exportId: raw?.exportId || id, sourceId: raw?.sourceId || '',
+      title: raw?.title || raw?.name || '导入文件', name: raw?.name || '',
+      kind: raw?.kind || 'imported_file', student: raw?.student || '',
+      studentId: studentIdsForFile[0] || '', studentIds: studentIdsForFile,
+      date: raw?.date || '', createdAt: raw?.createdAt || '',
+      file: raw?.file || '',
+    }
+  })
+  const linkedToStudent = (item, studentId) => item.studentId === studentId || (item.studentIds || []).includes(studentId)
+  const students = rawStudents.map((raw, index) => {
+    const id = studentIds[index]
+    const studentCards = cards.filter(card => card.studentId === id || (card.linkedStudentIds || []).includes(id))
+    return {
+      id,
+      name: raw?.name || '',
+      grade: raw?.grade || '',
+      group: raw?.group || raw?.class_name || '',
+      cardCount: studentCards.length,
+      wrongCardCount: studentCards.filter(card => card.type !== 'similar').length,
+      similarCardCount: studentCards.filter(card => card.type === 'similar').length,
+      paperCount: paperRecords.filter(paper => linkedToStudent(paper, id)).length,
+      reportCount: reportRecords.filter(report => linkedToStudent(report, id)).length,
+      profileCount: rawProfiles.filter(profile => String(profile?.student || '') === String(raw?.name || '')).length,
+      documentCount: documentRecords.filter(doc => linkedToStudent(doc, id)).length,
+      importedFileCount: importedFileRecords.filter(file => linkedToStudent(file, id)).length,
+    }
+  })
   const pdfs = []
   for (const [kind, list] of [['paper_pdf', manifest.papers], ['report_pdf', manifest.reports]]) {
     for (const meta of Array.isArray(list) ? list : []) {
@@ -952,6 +1465,9 @@ export function previewImportPackage(buffer) {
         id: file, kind,
         title: meta?.title || (kind === 'paper_pdf' ? '未命名组卷' : '未命名报告'),
         student: meta?.student || '', date: meta?.date || '',
+        studentId: meta?.studentExportId ? (studentGroupIdByExportId.get(String(meta.studentExportId)) || String(meta.studentExportId)) : '',
+        studentIds: groupIdsForExportIds(meta?.studentExportIds?.length ? meta.studentExportIds : meta?.studentExportId),
+        companion: meta?.companion === true, recordExportId: meta?.recordExportId || '',
       })
     }
   }
@@ -963,6 +1479,10 @@ export function previewImportPackage(buffer) {
       : null,
     counts: manifest.counts || {},
     students, cards, pdfs,
+    papers: paperRecords,
+    reports: reportRecords,
+    documents: documentRecords,
+    importedFiles: importedFileRecords,
     warnings: Array.isArray(manifest.warnings) ? manifest.warnings : [],
   }
 }

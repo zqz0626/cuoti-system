@@ -276,7 +276,9 @@ content-type: application/json
 {"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic","card.tags"],"privacy":{"anonymizeName":false,"hideGrade":false,"hideGroup":false,"hideQuestion":false,"hideMyAnswer":false,"hideCorrectAnswer":false,"hideAnalysis":false,"hideImages":false,"hidePoint":false,"hideCause":false,"hideDifficulty":false,"hideDate":false}}
 ```
 
-返回一个 ZIP 文件。选择学生会连同该学生的所有错题和关联同类型题一起导出；只选错题时会带上所属学生的基本资料。传入 `"includeStudentCards": false` 时只导出 `studentIds` 指定的学生记录和 `cardIds` 指定的错题，不再自动带出这些学生的全部错题；传入 `"expandLinkedSimilar": false` 时不再自动追加关联同类型题。传入 `"includeStudentProfiles": true` 时，会同时把所选学生名下的 `学生画像分析` 文档写入 `profile-analyses.json`，manifest 的 `counts.profiles` 和 `profiles` 记录对应信息；导入选中学生时也会连同这些画像分析一起导入。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文和 PDF）；`hideGrade`、`hideGroup`、`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应内容/属性（作用于 JSON 与题卡正文）。只选组卷或报告时，ZIP 只包含 `manifest.json` 和对应 PDF（`manifest.pdfOnly: true`），不生成空的 `students.json` / `cards.json`。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
+返回一个 ZIP 文件。选择学生时，默认导出该学生关联的全部资料：`students.json`、`cards.json`（错题与关联同类型题，含图片 `images/`）、`papers.json`、`reports.json`、`profile-analyses.json`、`documents.json`（其他学生文档）、`imported-files.json`（该学生名下的导入 PDF）和对应的 `papers/`、`reports/`、`imports/` 文件。组卷和报告会同时生成结构化 JSON 和 PDF 副本；`manifest.version` 为 2，`counts.papers`/`counts.reports` 为结构化记录数，`counts.pdfs` 为附带 PDF 数，另有 `paperRecords`/`reportRecords`/`documents`/`importedFiles` 等明细；导入兼容 version 1 旧包。
+
+默认情况下 `includeStudentCards`、`includeStudentProfiles`、`includeStudentPapers`、`includeStudentReports`、`includeStudentDocuments`、`includeStudentImportedFiles` 都为 true，`expandLinkedSimilar` 也为 true；可用这些开关或 `includeStudentRelated:false` 关闭自动带出的对应关联资料。为兼容旧调用，传入 `"includeStudentCards": false` 而未单独指定其他关联开关时，不再自动带出众图纸卡、组卷、报告、其他文档和原导入 PDF；`"expandLinkedSimilar": false` 时不再自动追加关联同类型题。仍显式传入的 `cardIds`、`paperIds`、`reportIds` 按所选处理。只选错题时会带上所属学生的基本资料；单独选择组卷或报告而没有选择学生时，ZIP 只包含 `manifest.json` 和对应 PDF（`manifest.pdfOnly: true`），不生成空的 `students.json` / `cards.json`。固定导出字段（学生姓名、年级、分组/班级，题目、学生答案、正确答案、解析、知识点、错因、难度、日期、图片，以及用于导入关联的内部字段）始终包含，不能通过 `fields` 省略；`fields` 只控制可选字段（专题、标签、来源、状态），省略时导出全部可选字段，历史字段 `card.content` 仍兼容。`privacy` 单独擦除固定字段里的敏感内容：`anonymizeName` 替换学生姓名（包括卡片关联学生、正文、结构化组卷/报告、画像和 PDF）；`hideGrade`、`hideGroup`、`hideQuestion`、`hideMyAnswer`、`hideCorrectAnswer`、`hideAnalysis`、`hideImages`、`hidePoint`、`hideCause`、`hideDifficulty`、`hideDate` 分别隐藏对应内容/属性（作用于 JSON、题卡正文和结构化组卷）。`manifest.json` 的 `selectedFields` 记录未隐藏字段，`anonymous`、`privacy` 记录隐私处理。不包含账号密码、邮箱验证码、AI API Key、审计日志或未选数据。
 
 学生画像分析导出：
 
@@ -296,7 +298,7 @@ content-type: application/zip
 <上一步导出的 ZIP 二进制>
 ```
 
-将数据包全部内容导入到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。组卷/报告 PDF 存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看，不能还原成可编辑数据。同一个导出包对同一账号只能导入一次，重复导入返回 400。
+将数据包全部内容导入到当前账号的独立工作区；同名学生会自动改成「（导入）」之类的不重名名称。学生、题卡、结构化组卷、学习报告、学生画像分析、其他学生文档会作为独立副本还原，组卷的题目引用、作答结果、报告关联的题卡会重映射到新题卡 ID，学生和标题里的姓名会同步替换。学生资料包中的组卷/报告附带的 PDF 若对应结构化记录已经导入，不会重复建档为 `imported_files`；旧版数据包、单独导出的组卷/报告 PDF，或用户明确选中而对应结构化记录未导入的 PDF，会存入 `imported_files`，可通过 `GET /api/imported-files/<id>` 只读查看。同一个导出包对同一账号只能导入一次，重复导入返回 400。
 
 导入前预览与按组导入：
 
@@ -307,22 +309,22 @@ content-type: application/zip
 <ZIP 二进制>
 ```
 
-返回 `token`、`exportId`、`exportedAt`、`sourceAccount`（导出账号信息）以及按组划分的 `students`、`cards`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount/profileCount`，题目组具有 `id/studentId/student/preview` 等，PDF 组具有 `id/kind/title`。`studentId` 指向该题所属的学生组；`profileCount` 是该学生随包附带的画像分析数量。预览不会写入数据库。
+返回 `token`、`exportId`、`exportedAt`、`sourceAccount`（导出账号信息）以及按组划分的 `students`、`cards`、`papers`、`reports`、`documents`、`importedFiles`、`pdfs` 列表；学生组具有 `id/name/grade/group/cardCount/wrongCardCount/similarCardCount/paperCount/reportCount/profileCount/documentCount/importedFileCount`，题目组具有 `id/studentId/student/preview/relatedWrongIds`（未指定学生的同类型题通过 `studentId`/`linkedStudentIds` 关联到原学生的题卡），组卷/报告/文档/导入文件组具有 `id/studentId/studentIds/title/student` 等，PDF 组具有 `id/kind/title` 和 `companion`/`recordExportId`。预览不会写入数据库。
 
 ```http
 POST /api/data/import/confirm
 content-type: application/json
 
-{"token":"预览返回的 token","fileName":"学生导出.zip","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"pdfFiles":["papers/paper-1.pdf"]}}
+{"token":"预览返回的 token","fileName":"学生导出.zip","selection":{"studentIds":["student-1"],"cardIds":["card-1"],"paperIds":["paper-1"],"reportIds":["report-1"],"documentIds":["document-1"],"importedFileIds":["import-file-1"],"pdfFiles":["papers/paper-1.pdf"]}}
 ```
 
-只导入选中分组，返回导入数量 `counts`（含 `profiles`）、重命名学生 `renamedStudents` 等信息，并直接写入当前账号数据库。选择学生分组时会自动导入该学生随包附带的画像分析；选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的 PDF 不会导入。预览 token 与当前账号绑定，30 分钟内有效。`fileName` 可省略，会记入导入历史。
+只导入选中分组，返回导入数量 `counts`、重命名学生 `renamedStudents`、未导入题目 `skippedCards` 等信息，并直接写入当前账号数据库。`selection` 可包含 `studentIds`、`cardIds`、`paperIds`、`reportIds`、`documentIds`、`importedFileIds`、`pdfFiles`；选择学生会自动选中其关联的题卡、结构化组卷、报告、画像、其他文档和导入资料，若请求只给 `studentIds` 而不带其他 `*Ids`/`pdfFiles` 数组，后端也会按原学生关联自动导入全部关联资料。选择题目时需要同时选择其 `studentId` 所属学生，否则返回 400；未选中的记录/PDF 不会导入。学生包中结构化组卷/报告已导入时，对应附带 PDF 不会重复导入为只读 PDF；只选 PDF 时仍可只导入 PDF。预览 token 与当前账号绑定，30 分钟内有效。`fileName` 可省略，会记入导入历史。
 
 ```http
 GET /api/data/import/history
 ```
 
-返回当前账号最近 100 条成功导入记录 `imports`，按 `importedAt` 倒序；每条包含 `id/exportId/fileName/importedAt/exportedAt/sourceAccount/counts/renamedStudents/skippedCards`。`counts` 包含 `students/cards/profiles/papers/reports`；旧记录没有 `fileName` 时该字段为空字符串。
+返回当前账号最近 100 条成功导入记录 `imports`，按 `importedAt` 倒序；每条包含 `id/exportId/fileName/importedAt/exportedAt/sourceAccount/counts/renamedStudents/skippedCards`。`counts` 包含 `students/cards/profiles/papers/reports/documents/importedFiles/pdfs/paperRecords/reportRecords`；其中 `papers`/`reports` 为结构化记录与独立 PDF 导入数量之和，`pdfs`/`importedFiles` 为写入 `imported_files` 的 PDF 总数，`paperRecords`/`reportRecords` 为结构化组卷/报告数量；旧记录没有 `fileName` 时该字段为空字符串。
 
 ```http
 GET /api/data/export/history
@@ -337,7 +339,7 @@ content-type: application/json
 {"studentIds":["学生 _id"],"cardIds":["错题 _id"],"paperIds":["组卷 _id"],"reportIds":["报告 _id"],"fields":["card.topic"],"privacy":{"anonymizeName":true,"hideGrade":false,"hideGroup":false},"targetUserId":"接收账号内部id"}
 ```
 
-仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与 `privacy` 与导出包使用同一套可选字段和隐私规则。目标账号中同名学生会自动加「（导入）」后缀，组卷/报告仍然只保存为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
+仅超级管理员可调用。把当前账号所选数据直接复制到 `targetUserId` 的已启用工作区，不需要下载 ZIP；原账号保留副本，目标账号得到独立副本。`fields` 与 `privacy` 与导出包使用同一套可选字段和隐私规则。选择学生会复制该学生关联的全部结构化资料（题卡、组卷、报告、画像、其他文档和导入 PDF）；目标账号中同名学生会自动加「（导入）」后缀。单独选择组卷或报告仍为只读 PDF。不能复制给自己，目标账号不存在或未启用时返回 400。
 
 超级管理员的数据审计接口：
 
