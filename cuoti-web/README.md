@@ -1,5 +1,7 @@
 # 错题系统 · 浏览器前端
 
+> **日常开发约定（2026-12-31 起）**：主工作副本在 `G:\work\cuoti-web`（Git 分支 `feature/vue3-ts`）。后端默认使用 **Java / Spring Boot**（`backend-java/`），前端默认使用 **Vue 3 + TypeScript**（`web/`）。一键启动：在 `cuoti-web` 目录运行 `.\start-java.ps1`，然后访问 `http://127.0.0.1:8080/app/`（旧版页面仍在 `/`）。旧的 Node 后端（`server.js` + `lib/`）仅作为尚未迁移功能的实现与回退保留，**不再新增功能**；新接口只写 Java，新页面只用 Vue。详见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)。
+
 独立浏览器版，不依赖 DSH 侧边栏，也不需要 AI agent 在后台。
 
 ## 单独启动

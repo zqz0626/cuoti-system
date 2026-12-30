@@ -1,5 +1,7 @@
 # cuoti-web 开发交接指南（给 AI Agent）
 
+> **主工作副本（2026-12-31 起）**：`G:\work\cuoti-web`（Git 分支 `feature/vue3-ts`）。后端默认只开发 **Java / Spring Boot**（`backend-java/`，IDEA 打开 `pom.xml`）；前端默认只用 **Vue 3 + TypeScript**（`web/`）。Node 后端（`server.js` + `lib/`）冻结为未迁移功能的实现与回退参考，不再新增功能；旧版 `public/` 页面只维持尚未迁移到 Vue 的功能。一键启动：在 `cuoti-web` 运行 `.\start-java.ps1`（默认 `http://127.0.0.1:8080/app/`）；前端热更新 `npm run dev:web` 默认代理到 Java 后端 8080。C 盘旧副本仅作参考/回退。
+
 本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。**接手顺序：先看 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 的交接流程，再看 [ARCHITECTURE.md](./ARCHITECTURE.md) 的系统结构，然后按任务读本文件、[API.md](./API.md)、[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)、[BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)；功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。**
 
 > 本文档按 **2026-12-30** 当前代码梳理。规模参考：`server.js` 约 1,590 行、`public/app.js` 约 13,100 行、`public/styles.css` 约 5,250 行；行数会变化，定位代码以函数名和章节为准。最后两章是验证清单和快速索引。
@@ -262,7 +264,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 6.1 运行方式
 
-- **新版 Vue 3 + TS**：源码在 `web/`，构建产物在 `public/app/`，访问 `/app/`（hash 路由 `#/overview`、`#/students`、`#/bank`、`#/tasks`、`#/settings`）。开发用 `npm run dev:web`（Vite 5174，代理 `/api` 到 `CUOTI_DEV_PROXY`，默认 `http://127.0.0.1:8787`）；改完源码运行 `npm run build:web` 并提交 `public/app/`。共用纯函数从 `public/core/*.js` import，颜色/组件沿用 `public/styles.css` 的 `cuoti-*` 类和 canonical token，补充样式在 `web/src/styles/app.css`。未迁移页面继续使用旧版。
+- **新版 Vue 3 + TS**：源码在 `web/`，构建产物在 `public/app/`，访问 `/app/`（hash 路由 `#/overview`、`#/students`、`#/bank`、`#/tasks`、`#/settings`）。开发用 `npm run dev:web`（Vite 5174，代理 `/api` 到 `CUOTI_DEV_PROXY`，默认已改为 Java 后端 `http://127.0.0.1:8080`；如临时连 Node 后端，设 `CUOTI_DEV_PROXY=http://127.0.0.1:8787`）；改完源码运行 `npm run build:web` 并提交 `public/app/`。共用纯函数从 `public/core/*.js` import，颜色/组件沿用 `public/styles.css` 的 `cuoti-*` 类和 canonical token，补充样式在 `web/src/styles/app.css`。未迁移页面继续使用旧版。
 - **旧版**：`public/app.js` 现为 **ES Module**（`<script type="module">`），顶部 import `public/core/text.js|tags.js|bank.js` 并定义 `state`、`esc`、`fmt` 等；没有组件框架。`node --check public/app.js` 可检查语法；必须经服务访问 `/`，不能按经典脚本直接打开。
 - `render()` 按 `state.view` 把整个 `#content.innerHTML` 重绘成模板字符串。
 - 弹窗、卡片查看、AI 分析弹窗在 `#modal-root` 中单独渲染（如 `renderAiRunModal()`、`openAiStandardModal()`、`openCard()`）；不要直接把弹窗塞到 `#content`。确认框由 `#confirm-root` 控制，图片灯箱由 `#lightbox-root` 控制，均独立于 `modalRoot`。

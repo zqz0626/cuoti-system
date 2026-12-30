@@ -2,6 +2,16 @@
 
 > 决策时间：**2026-12-30**。按用户要求，后端从 Node.js 渐进迁移到 **Java / Spring Boot**，以便用 IntelliJ IDEA 阅读和开发；前端继续保持 **Vue 3 + TypeScript + Vite** 不变。迁移期间 Node 后端（`server.js` + `lib/`）保留为可回退实现，未完成功能仍由 Node 承担。
 
+## 0. 当前工作约定（2026-12-31 起）
+
+- **主工作副本**：`G:\work\cuoti-web`（Git 仓库根 `G:\work`，分支 `feature/vue3-ts`）。之后只在 G 盘开发；C 盘 `Desktop\work` 下的旧副本保留作参考/回退，不再作为默认开发位置。
+- **后端默认只开发 Java 版**（`backend-java/`）。Node 后端（`server.js` + `lib/`）冻结：不再新增功能，只保留尚未迁移接口的实现与回退能力；接口补齐后由 Java 接管。
+- **前端默认只用 Vue 3 + TypeScript**（`web/`，构建到 `public/app/`，访问 `/app/`）。旧版 `public/` 页面仅维持尚未迁移到 Vue 的功能，新页面不再写旧版。
+- **日常启动**：在 `G:\work\cuoti-web` 运行 `.\start-java.ps1`（默认 `http://127.0.0.1:8080/app/`，同时托管旧页面）；可选 `-Port 8795`、`-RebuildWeb`。IDEA 直接打开 `G:\work\cuoti-web\backend-java\pom.xml`。
+- **前端热更新开发**：先启动 Java 后端，再在 `cuoti-web` 运行 `npm run dev:web`；`web/vite.config.ts` 的代理默认已改为 Java 后端 `http://127.0.0.1:8080`（连 Node 时设 `CUOTI_DEV_PROXY=http://127.0.0.1:8787`）。
+- **本机工具链**：`G:\dev-tools`（`jdk` JDK 21、`maven` Maven 3.9、`m2` 本地仓库、`tmp` 临时目录）。IDEA 可把 Project SDK 指向 `G:\dev-tools\jdk`，Maven 设置指向 `G:\dev-tools\maven`、本地仓库 `G:\dev-tools\m2`。
+- 生产 Node 进程与真实库暂不在此轮切换：先从 G 盘 Java 后端继续开发/验证；**不要同时让 Node 与 Java 对真实库执行写操作/后台任务**，切流步骤仍见第 4 节 Phase J6。
+
 ## 1. 目标架构
 
 ```text
