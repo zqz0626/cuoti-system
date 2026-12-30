@@ -39,7 +39,7 @@ cuoti-web/
 
 > 首轮集成测试已经验证：Node 生成的密码哈希在 Java 中可以通过校验；Node 签发（`secret=java-test-secret`）的会话 cookie 直接访问 Java `/api/account` 成功；Java 登录签发的 cookie 使用相同算法。
 
-## 3. 本轮已完成（Phase J1）
+## 3. 已完成（Phase J1 + J2-AI）
 
 | 能力 | 状态 | 说明 |
 |---|---|---|
@@ -51,17 +51,20 @@ cuoti-web/
 | `GET/POST /api/logout`、`GET /logout` | ✅ | 清除 cookie / 302 |
 | `GET /api/mongo/status` | ✅ | enabled/ready/database/cards 等 |
 | `GET /api/dashboard` | ✅ | 与 Node `buildMongoDashboard()` 对齐：totals、topics、causes、trend、students、similarQuestions、recent |
+| AI 设置（模型配置 + 提示词/标准/大纲） | ✅ | `GET/POST /api/settings/ai` 及全部子接口：配置新增/编辑/测试连接/激活/删除；标准与大纲新增/编辑/删除、场景默认、恢复默认、旧 `/api/settings/ai/prompts` 兼容。读写**同一份** `CUOTI_HOME/ai-settings-accounts/<ownerId>.json`，API Key 只在服务端 |
+| 提示词解析与默认值 | ✅ | `PromptSettingsService` 移植 `resolvePromptSettings`（六个场景、默认标准只读、副本/默认规则、场景默认回退）；默认文案来自 Node 导出的 `analysis-prompts-defaults.json`，用 `npm run java:sync-prompts` 重新同步 |
 | 静态页面 | ✅ | `/` 旧版页面壳、`/app/` Vue 页面、`/login` 等；`public/` 原样复用 |
 | 空库管理员初始化 | ✅ | Mongo 空库 + `CUOTI_PASSWORD` 时按 Node users 文档结构创建 super_admin（已有账号不动） |
-| 测试 | ✅ | `mvn test`：3 个兼容性黄金向量 + 6 个真实 MongoDB 集成测试（临时库/临时 home，清理） |
-| 浏览器验证 | ✅ | 用 `scripts/dev-seed.mjs` 的临时数据启动 Java 服务，Playwright 打开 `/app/`：总览学生=2、学生详情、题库 5 行、搜索“三角形”筛到 1 行 |
+| 测试 | ✅ | `mvn test` **15/15**：Node 兼容黄金向量 3 + 基础 API 集成 6 + 提示词解析 2 + AI 设置/连接测试（本地 stub 上游）4；均使用临时库/临时 home 并清理 |
+| 浏览器验证 | ✅ | 用 `scripts/dev-seed.mjs` 的临时数据启动 Java 服务：Playwright 验证 `/app/` 总览（学生=2）、学生详情、题库筛选；**AI 设置页**在 Java 后端上完成模型配置保存（密钥不回显）、默认标准只读、自定义标准/大纲新增编辑删除、设为默认、最终预览合并与页面内确认删除，控制台 0 错误 |
 
-**已验证可用的前端页面（Java 后端）**：新版 `/app/` 的「总览、学生、题库（只读筛选/搜索）、后台任务（空列表提示）、AI 设置（能从文件读取配置列表）」。其中后台任务与 AI 写入尚待 J2；旧版 `/` 只有登录/首页框架，其余旧业务 API 仍会 404。
+**已验证可用的前端页面（Java 后端）**：新版 `/app/` 的「总览、学生、题库（只读筛选/搜索）、AI 设置（完整读写/测试连接/预览）」。后台任务（读取/创建/下载）尚待 J2-Jobs；旧版 `/` 只有登录/首页框架，其余旧业务 API 仍会 404。
 
 ## 4. 未迁移清单（后续阶段）
 
-### Phase J2：AI 设置 + 后台任务（优先）
-- `GET/POST /api/settings/ai`、`/api/settings/ai/*`（模型配置增删改/激活/测试连接；提示词标准/大纲/场景默认；完整移植 `resolvePromptSettings`、映射/默认只读校验）。
+### Phase J2：AI 设置（✅ 已完成）+ 后台任务（进行中）
+- ✅ `GET/POST /api/settings/ai`、`/api/settings/ai/*` 已全部迁移；`resolvePromptSettings` 已移植；测试见 `PromptSettingsTest`、`AiSettingsIntegrationTest`。
+- ⏳ 待做：`/api/jobs` 与后台任务（见下面两条）。
 - `lib/job-queue.js` → Java 任务队列：Mongo `generation_jobs` 原子 `findOneAndUpdate` 领取、`job_files` GridFS、并发（`CUOTI_JOB_CONCURRENCY`）、租约回收、过期清理、错误脱敏；`/api/jobs` 全套接口。
 - PDF：Java `ProcessBuilder` 调 Edge/Chrome/Chromium（`--headless=new --print-to-pdf`），复用同一套参数与 30s 超时；`data-export` 调导出包生成器；并发限制（`CUOTI_PDF_CONCURRENCY` / `CUOTI_AI_CONCURRENCY`）。
 
@@ -112,12 +115,13 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 ## 6. 已知差异与风险
 
-- **未迁移接口**：除 J1 列表外的 API 在 Java 中会返回 404；旧版页面的大部分操作、AI 设置写入、后台任务、导出导入暂不可用 → 目前只适合演示/验证 `/app/` 的 4 个只读页与登录，不适合直接替换生产 Node。
+- **未迁移接口**：除 J1/J2-AI 列表外的 API 在 Java 中会返回 404；旧版页面的大部分操作、后台任务、导出导入等暂不可用 → 目前只适合演示/验证 `/app/` 的总览/学生/题库/AI 设置与登录，不适合直接替换生产 Node。
 - **审计日志**：Java 登录暂未写 `account_audit`（`login_success`），J5 补齐；不影响登录本身。
 - **文件模式**：Node 在无 Mongo 时有历史文件回退；Java 首版只支持 MongoDB（生产当前就是 Mongo），不实现文件回退。
 - **时区**：`dateMs`、trend 周起点按 JVM 默认时区计算（与 Node 的本地时区一致；服务器/Docker 请保持 `Asia/Shanghai` 或用 `-Duser.timezone=Asia/Shanghai`）。
 - **JSON 序列化**：Java 的 `Map` 顺序按插入顺序；字段取值/默认值与 Node 对齐，但数字类型（int/long）、空字符串/缺省字段可能有细微差别，切流前应做字段级对比（计划 J6）。
 - **并发/限流**：`AuthFilter` 每次请求可能进行一次 Mongo `ping`/count；登录限流在内存中（重启重置）；多实例部署前需共享化。
+- **AI 设置的细节差异**：环境变量配置（`CUOTI_AI_*`）只对当前超级管理员（无账号时为 `local`）可见，与 Node 的 `legacyEnvOwnerId` 大致一致；默认提示词资源需在 Node 修改默认提示词后运行 `npm run java:sync-prompts` 重新生成；测试连接的模型错误文案为 Java 侧近似实现（中文、脱敏），不保证逐字等于 Node `model-errors.js`。
 - **密码兼容**：只读取 `salt`+`passwordHash`（或旧 `hash`）；如果未来改密码哈希算法，需要 Node/Java 双写迁移，不要单边修改。
 - **双端同时运行**：共享 Mongo，但不要同时让两端执行后台任务/导出等写操作；静态资源由各自的进程提供，`public/` 是同一份。
 
@@ -134,6 +138,7 @@ npm run test:backend
 npm run test:web
 npm run test:e2e
 npm run build:web
+npm run java:sync-prompts   # 仅在 Node 侧改动了默认提示词/标准/大纲时
 ```
 
-本轮记录：`mvn test` 9/9 通过；Java 服务 + 种子库浏览器 smoke 通过（见第 3 节）；Node 侧 4 条 Playwright E2E 在重新构建 Vue 后仍全部通过。
+本轮记录：`mvn test` **15/15** 通过（含 AI 设置读写与本地 stub 上游测试连接）；Java 服务 + 种子库浏览器 smoke 通过（总览/学生/题库/AI 设置，见第 3 节）；Node 侧 4 条 Playwright E2E 仍全部通过。

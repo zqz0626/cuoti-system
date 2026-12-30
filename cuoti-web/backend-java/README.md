@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性单测 + 真实 Mongo 集成测试（9 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（15 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -32,16 +32,19 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 | `CUOTI_SECURE_COOKIE=1` | 会话 cookie 加 `Secure`（HTTPS 部署） |
 | `CUOTI_PUBLIC_DIR` | 静态资源目录，默认 `../public` |
 | `CUOTI_SMTP_HOST` | 只用于 `emailConfigured` 展示；邮件功能尚未迁移 |
+| `CUOTI_AI_SETTINGS_FILE` | 每账号 AI 设置的基础路径，默认 `CUOTI_HOME/ai-settings.json`（实际写入同目录下 `ai-settings-accounts/<ownerId>.json`） |
+| `CUOTI_AI_BASE_URL` / `CUOTI_AI_API_KEY` / `CUOTI_AI_MODEL` | 环境变量模型配置（只对当前超级管理员；无账号时为 `local` 可见，与 Node 类似） |
 
 ## 当前已实现（Phase J1）
 
 - `GET /api/health`、`GET /healthz`
 - `GET /api/auth/config`、`POST /api/login`、`GET /api/account`、`GET/POST /api/logout`、`GET /logout`
 - `GET /api/mongo/status`、`GET /api/dashboard`
+- `GET/POST /api/settings/ai`、`/api/settings/ai/activate`、`/api/settings/ai/delete`、`/api/settings/ai/standards`、`/api/settings/ai/standards/restore-defaults`、`/api/settings/ai/scenario-default`、`/api/settings/ai/templates`、`/api/settings/ai/prompts`、`/api/settings/ai/test`、`/api/settings/ai/outlines/default/{delete,restore}`（与 Node 同一份 AI 设置 JSON 文件，API Key 不回显）
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
-尚未迁移：AI 设置与提示词读写、后台任务、AI 分析、学生/题卡/组卷/报告/导出导入 CRUD、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。
+尚未迁移：后台任务（`/api/jobs` 与 PDF/导出）、AI 分析、学生/题卡/组卷/报告/导出导入 CRUD、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`，Node 侧改默认值后在 `cuoti-web/` 运行 `npm run java:sync-prompts` 重新生成。
 
 ## 代码结构
 
@@ -50,12 +53,15 @@ src/main/java/com/cuoti/web/
 ├─ CuotiApplication.java
 ├─ config/      CuotiSettings, CuotiConfig, MongoService, WebConfig
 ├─ security/    SessionTokens(Node 兼容 HMAC/scrypt), SessionService, AuthFilter, LoginRateLimiter
-├─ service/     UserService, DashboardService, AccountBootstrap
-└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器
+├─ service/     UserService, DashboardService, AccountBootstrap, AiConfigService, PromptSettingsService, PromptDefaults
+└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（含 AiSettingsController）
 src/main/resources/application.yml
+src/main/resources/analysis-prompts-defaults.json   Node 默认提示词导出（npm run java:sync-prompts）
 src/test/java/com/cuoti/web/
 ├─ CompatibilityTest.java      Node 黄金向量（密码哈希、会话签名）
-└─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
+├─ PromptSettingsTest.java     默认提示词/标准解析（不依赖 Spring）
+├─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
+└─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
 ```
 
 ## 注意

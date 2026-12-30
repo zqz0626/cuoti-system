@@ -15,6 +15,10 @@ public record CuotiSettings(
         String registrationMode,
         String publicDir,
         boolean secureCookie,
-        boolean smtpConfigured
+        boolean smtpConfigured,
+        String aiSettingsFile,
+        String aiBaseUrl,
+        String aiApiKey,
+        String aiModel
 ) {
 }

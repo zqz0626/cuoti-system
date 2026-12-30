@@ -40,8 +40,14 @@ public class CuotiConfig {
         String publicDir = resolvePublicDir(property(env, "cuoti.public-dir", "CUOTI_PUBLIC_DIR", "../public"));
         boolean secureCookie = "1".equals(property(env, "cuoti.secure-cookie", "CUOTI_SECURE_COOKIE", ""));
         boolean smtpConfigured = !property(env, "cuoti.smtp-host", "CUOTI_SMTP_HOST", "").isBlank();
+        String aiSettingsFile = property(env, "cuoti.ai-settings-file", "CUOTI_AI_SETTINGS_FILE",
+                home.resolve("ai-settings.json").toString());
+        String aiBaseUrl = property(env, "cuoti.ai-base-url", "CUOTI_AI_BASE_URL", "");
+        String aiApiKey = property(env, "cuoti.ai-api-key", "CUOTI_AI_API_KEY", "");
+        String aiModel = property(env, "cuoti.ai-model", "CUOTI_AI_MODEL", "");
         return new CuotiSettings(home, mongoUri, mongoDb, sessionSecret, username, password,
-                registrationMode, publicDir, secureCookie, smtpConfigured);
+                registrationMode, publicDir, secureCookie, smtpConfigured,
+                aiSettingsFile, aiBaseUrl, aiApiKey, aiModel);
     }
 
     private static String property(Environment env, String springKey, String envKey, String fallback) {
