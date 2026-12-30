@@ -10,7 +10,7 @@ import { savePaper, listPapers, recordPaperResults, adjustReviewCount, deletePap
 import { taxonomyData, analyzeDraft, saveIntakeCard } from './lib/intake.js'
 import { publicAiConfig, saveAiConfig, activateAiConfig, deleteAiConfig, saveAiPromptSettings, saveAiPromptStandard, restoreDefaultStandards, setScenarioDefaultStandard, saveAiPromptTemplate, deleteAiPromptTemplate, deleteDefaultPromptOutline, restoreDefaultPromptOutline, resetAiPrompts, testAiConfig, bindLegacyAiSettings } from './lib/ai-config.js'
 import { addStudent } from './lib/students.js'
-import { initMongo, mongoEnabled, mongoStatus, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
+import { initMongo, mongoEnabled, mongoStatus, mongoDatabase, syncFromFiles, readMongoDashboard, readMongoCard, mongoAddStudent, mongoUpdateStudent, mongoSaveCard, mongoUpdateCard, mongoUpdateReviews, mongoAdjustReviewCount, mongoSavePaper, mongoListPapers, mongoDeletePaper, mongoRecordPaperResults, mongoStudentReport, mongoDocuments, mongoListReports, mongoSaveReport, mongoDeleteReport, mongoListProfileAnalyses, mongoSaveProfileAnalysis, mongoUpdateProfileAnalysis, mongoDeleteProfileAnalysis, mongoGetCardDoc, mongoSaveSimilarItems, claimUnownedData } from './lib/mongo-store.js'
 import { listDataAudits, getDataAudit, listDataAuditLog, listAccountAuditSummaries, getAccountAudit, listAccountAuditSummariesPage, getAccountAuditOverview, queryAccountAuditSection, getAccountAuditItem, listAllAuditLogs, getDataAuditOverview, queryArchiveAuditSection, getArchiveAuditItem } from './lib/data-audit.js'
 import { exportCatalog, buildExportPackage, buildProfileExportPackage, previewImportPackage, importExportPackage, listImportHistory, recordExportHistory, listExportHistory, getImportedFile, transferExportToAccount, paperPdfHtml, reportPdfHtml } from './lib/data-transfer.js'
 import { runAnalysis, listScenarios } from './lib/analysis.js'
@@ -18,6 +18,7 @@ import { markdownSection, normalizeSimilarAnalysis, normalizeSimilarItems } from
 import { initAccounts, authRequired, registrationAvailable, authenticate, changePassword, createRegistration, getSessionUser, listUsers, listUsersAdmin, registrationMode, reviewUser, updateUserBySuperAdmin, deleteUserBySuperAdmin, deleteUsersBySuperAdmin, updateProfile, getAccountAvatar, sendIdentityCode, verifyIdentityCode, sendLoginCode, verifyLoginCode, sendRegistrationEmailCode, requestPasswordReset, resetPassword, accountStoreReady, listAccountRequests, listAccountRequestsPage, createAccountRequest, updateAccountRequest, withdrawAccountRequest, deleteAccountRequest, deleteAccountRequestsBatch, reviewAccountRequest, sendPasswordChangeCode } from './lib/accounts.js'
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
+import { createJobQueue } from './lib/job-queue.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -33,6 +34,7 @@ const registerAttempts = new Map()
 const passwordResetAttempts = new Map()
 const pendingImportUploads = new Map()
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000
+let jobQueue = null
 if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
 
 function cleanupPendingImports() {
@@ -40,6 +42,10 @@ function cleanupPendingImports() {
   for (const [token, item] of pendingImportUploads) {
     if (!item || now - Number(item.createdAt || 0) > IMPORT_PREVIEW_TTL_MS) pendingImportUploads.delete(token)
   }
+}
+
+function jobStringArray(value) {
+  return Array.isArray(value) ? [...new Set(value.map(item => String(item || '').trim()).filter(Boolean))] : []
 }
 
 function savePendingImport(ownerId, buffer) {
@@ -64,6 +70,9 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
 }
 
 function json(res, status, body) {
@@ -818,8 +827,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/data/export/catalog') {
       const current = await sessionUser(req)
-      if (!current) { json(res, 401, { ok: false, error: '需要登录' }); return }
-      json(res, 200, { ok: true, data: await exportCatalog(current.id) })
+      const ownerId = current?.id || 'local'
+      json(res, 200, { ok: true, data: await exportCatalog(ownerId) })
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/data/export/history') {
@@ -947,6 +956,113 @@ const server = http.createServer(async (req, res) => {
         json(res, 400, { ok: false, error: error.message || '复制失败' })
       }
       return
+    }
+    if (req.method === 'GET' && url.pathname === '/api/jobs') {
+      const current = await sessionUser(req)
+      const ownerId = current?.id || 'local'
+      if (!jobQueue) { json(res, 503, { ok: false, error: '后台任务队列未就绪' }); return }
+      const limit = Number(url.searchParams.get('limit') || 20)
+      json(res, 200, { ok: true, data: { jobs: await jobQueue.listJobs(ownerId, { limit }) } })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/jobs') {
+      const current = await sessionUser(req)
+      const ownerId = current?.id || 'local'
+      if (!jobQueue) { json(res, 503, { ok: false, error: '后台任务队列未就绪' }); return }
+      const body = await readBody(req)
+      const type = String(body.type || '').trim()
+      let taskPayload = body.payload
+      if (type === 'pdf') {
+        if (!taskPayload || typeof taskPayload !== 'object' || Array.isArray(taskPayload)) {
+          json(res, 400, { ok: false, error: 'PDF 任务缺少 payload' }); return
+        }
+        const html = typeof taskPayload.html === 'string' ? taskPayload.html : ''
+        if (!html.trim()) { json(res, 400, { ok: false, error: 'PDF 任务缺少 HTML 内容' }); return }
+        if (Buffer.byteLength(html, 'utf8') > 12 * 1024 * 1024) { json(res, 413, { ok: false, error: 'PDF HTML 内容过大' }); return }
+        taskPayload = { html, filename: String(taskPayload.filename || 'export.pdf').slice(0, 160) }
+      } else if (type === 'data-export') {
+        if (!taskPayload || typeof taskPayload !== 'object' || Array.isArray(taskPayload)) {
+          json(res, 400, { ok: false, error: '导出任务缺少 selection' }); return
+        }
+        const selectionKeys = ['studentIds', 'cardIds', 'paperIds', 'reportIds']
+        const hasSelection = selectionKeys.some(key => Array.isArray(taskPayload[key]) && taskPayload[key].length > 0)
+        if (!hasSelection) { json(res, 400, { ok: false, error: '请至少选择一名学生、一道错题、一份组卷或一份报告' }); return }
+        taskPayload = {
+          studentIds: jobStringArray(taskPayload.studentIds),
+          cardIds: jobStringArray(taskPayload.cardIds),
+          paperIds: jobStringArray(taskPayload.paperIds),
+          reportIds: jobStringArray(taskPayload.reportIds),
+          fields: taskPayload.fields,
+          privacy: taskPayload.privacy && typeof taskPayload.privacy === 'object' ? taskPayload.privacy : null,
+          includeStudentCards: taskPayload.includeStudentCards,
+          includeStudentProfiles: taskPayload.includeStudentProfiles,
+          expandLinkedSimilar: taskPayload.expandLinkedSimilar,
+          includeStudentRelated: taskPayload.includeStudentRelated,
+          includeStudentPapers: taskPayload.includeStudentPapers,
+          includeStudentReports: taskPayload.includeStudentReports,
+          includeStudentDocuments: taskPayload.includeStudentDocuments,
+          includeStudentImportedFiles: taskPayload.includeStudentImportedFiles,
+        }
+      } else {
+        json(res, 400, { ok: false, error: '不支持的后台任务类型' }); return
+      }
+      try {
+        const job = await jobQueue.enqueue({
+          ownerId,
+          type,
+          payload: taskPayload,
+          meta: { sourceAccount: { accountId: current?.accountId ?? null, displayName: current?.displayName || '' } },
+        })
+        json(res, 202, { ok: true, data: job })
+      } catch (error) {
+        json(res, Number(error?.statusCode) || 400, { ok: false, error: error.message || '创建后台任务失败' })
+      }
+      return
+    }
+    const jobMatch = url.pathname.match(/^\/api\/jobs\/([^/]+)(?:\/(download|cancel|retry))?$/)
+    if (jobMatch) {
+      const current = await sessionUser(req)
+      const ownerId = current?.id || 'local'
+      if (!jobQueue) { json(res, 503, { ok: false, error: '后台任务队列未就绪' }); return }
+      const jobId = decodeURIComponent(jobMatch[1])
+      const action = jobMatch[2] || ''
+      if (!action) {
+        if (req.method !== 'GET') { json(res, 405, { ok: false, error: '不支持的请求方法' }); return }
+        const job = await jobQueue.getJob(ownerId, jobId)
+        if (!job) { json(res, 404, { ok: false, error: '找不到这个后台任务' }); return }
+        json(res, 200, { ok: true, data: job })
+        return
+      }
+      if (action === 'download') {
+        if (req.method !== 'GET') { json(res, 405, { ok: false, error: '不支持的请求方法' }); return }
+        const job = await jobQueue.getJob(ownerId, jobId)
+        if (!job) { json(res, 404, { ok: false, error: '找不到这个后台任务' }); return }
+        if (job.status !== 'succeeded') { json(res, 409, { ok: false, error: '后台任务尚未完成' }); return }
+        const download = await jobQueue.getDownload(ownerId, jobId)
+        if (!download) { json(res, 404, { ok: false, error: '任务结果文件不存在或已过期' }); return }
+        res.writeHead(200, {
+          'content-type': download.contentType,
+          'content-length': download.size,
+          'content-disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(download.filename)}`,
+          'cache-control': 'no-store',
+        })
+        download.stream.on('error', () => { try { res.destroy() } catch {} })
+        download.stream.pipe(res)
+        return
+      }
+      if (req.method !== 'POST') { json(res, 405, { ok: false, error: '不支持的请求方法' }); return }
+      if (action === 'cancel') {
+        const job = await jobQueue.cancelJob(ownerId, jobId)
+        if (!job) { json(res, 409, { ok: false, error: '只有排队中的任务可以取消' }); return }
+        json(res, 200, { ok: true, data: job })
+        return
+      }
+      if (action === 'retry') {
+        const job = await jobQueue.retryJob(ownerId, jobId)
+        if (!job) { json(res, 409, { ok: false, error: '只有失败或已取消的任务可以重试' }); return }
+        json(res, 200, { ok: true, data: job })
+        return
+      }
     }
     const importedFileMatch = url.pathname.match(/^\/api\/imported-files\/([^/]+)$/)
     if (req.method === 'GET' && importedFileMatch) {
@@ -1577,6 +1693,10 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true, data })
       return
     }
+    if (req.method === 'GET' && (url.pathname === '/app' || url.pathname === '/app/')) {
+      serveStatic(res, '/app/index.html')
+      return
+    }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
       serveStatic(res, url.pathname)
       return
@@ -1608,6 +1728,45 @@ if (mongoEnabled()) {
   const status = mongoStatus()
   if (status.ready) console.log(`MongoDB: ${status.database}, ${status.cards} cards`)
   else console.error(`MongoDB disabled: ${status.error}`)
+}
+if (mongoStatus().ready) {
+  try {
+    jobQueue = createJobQueue({ db: mongoDatabase() })
+    jobQueue.registerHandler('pdf', async ({ job, updateProgress }) => {
+      const html = String(job.payload?.html || '')
+      if (!html.trim()) throw new Error('PDF 任务缺少 HTML 内容')
+      await updateProgress(10)
+      const pdf = await printPdf(html, String(job.payload?.filename || 'export.pdf'))
+      await updateProgress(95)
+      return { buffer: pdf, filename: String(job.payload?.filename || 'export.pdf'), contentType: 'application/pdf' }
+    })
+    jobQueue.registerHandler('data-export', async ({ job, updateProgress }) => {
+      await updateProgress(5)
+      const selection = job.payload || {}
+      const result = await buildExportPackage(job.ownerId, selection, {
+        sourceAccount: job.meta?.sourceAccount || {},
+        pdfForPaper: paper => printPdf(paperPdfHtml(paper), `${paper.title || '错题重组卷'}.pdf`),
+        pdfForReport: doc => printPdf(reportPdfHtml(doc), `${doc.title || '学习报告'}.pdf`),
+      })
+      await updateProgress(90)
+      const date = new Date().toLocaleDateString('sv-SE')
+      const sourceAccount = job.meta?.sourceAccount || {}
+      const filename = `cuoti-export-${sourceAccount.accountId ?? job.ownerId}-${date}.zip`
+      await recordExportHistory(job.ownerId, result.manifest, filename)
+      return {
+        buffer: result.buffer,
+        filename,
+        contentType: 'application/zip',
+        meta: { exportId: result.manifest.exportId, counts: result.manifest.counts },
+      }
+    })
+    await jobQueue.init()
+    jobQueue.start()
+    console.log(`后台任务队列已启动（并发 ${jobQueue.concurrency}）`)
+  } catch (error) {
+    jobQueue = null
+    console.error(`后台任务队列启动失败：${error.message || error}`)
+  }
 }
 server.listen(PORT, HOST, () => {
   console.log(`cuoti web: http://${HOST}:${PORT}`)

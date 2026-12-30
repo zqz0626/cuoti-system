@@ -1,17 +1,17 @@
 # 系统架构（Architecture）
 
-> 适用代码：`main` 与 `feature/community`（以 `main` 为基线；社区差异只在 `feature/community`，见文末）。2026-12-30 核对，基于 `main` `3bb78ca`。
+> 适用代码：`main` 与 `feature/community`（以 `main` 为基线；社区差异只在 `feature/community`，见文末）。后台任务队列与 Vue 3 新版前端在 `feature/vue3-ts` 分支开发（尚未合并 `main`），下文分别标注。2026-12-30 核对。
 > 本文回答“系统由什么组成、请求怎么流、数据怎么关联、改动落点在哪”。具体字段看 [API.md](./API.md)，开发约束看 [AGENTS.md](./AGENTS.md)、[BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)、[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)。
 
 ## 1. 系统边界
 
 `cuoti-web` 是一个给老师/教培机构内部使用的**初中数学错题管理系统**，不是多租户 SaaS，也不是 DSH 插件或移动应用。
 
-- **前端**：`public/` 下原生 HTML + CSS + JavaScript，无构建、无前端框架。主应用壳 `index.html` + `app.js` + `styles.css`；登录/注册/重置密码是独立页面。
-- **后端**：单 Node.js ESM 进程 `server.js`，全部 HTTP 路由、鉴权、静态文件和 PDF 打印都在这里；业务模块在 `lib/`。唯一 npm 运行依赖是 `mongodb`。
+- **前端**：有两套并存的界面。旧版是 `public/` 下的原生 HTML + CSS + JavaScript（`index.html` + `app.js` + `styles.css`，`/` 直接访问），覆盖全部功能；`public/core/` 放两套界面共用的纯函数 ES Module。新版是 `web/` 下的 **Vue 3 + TypeScript + Vite** 应用，构建输出到 `public/app/`，由服务端在 `/app/` 提供；目前已迁移总览、学生、题库（只读）与后台任务，其余页面仍回旧版。登录/注册/重置密码仍是独立的原生页面。
+- **后端**：单 Node.js ESM 进程 `server.js`，全部 HTTP 路由、鉴权、静态文件和 PDF 打印都在这里；业务模块在 `lib/`。唯一 npm 运行依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 都在 `devDependencies`，只用于开发、构建和测试。
 - **数据**：正常部署走 MongoDB；无 Mongo 时的文件模式仅为历史兼容，功能不等价（详见 AGENTS 4.2/4.3）。数据按账号 `ownerId` 隔离。
 - **外部依赖**：可选的 OpenAI 兼容聊天模型（AI 分析/找同类型题/报告/画像）、SMTP（验证码邮件）、本机 Edge/Chrome（PDF 导出）。AI 设置按账号保存在 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`，不存 MongoDB。
-- **部署形态**：本机 Windows 脚本，或 Docker/云端 Node 服务。当前没有独立 worker、消息队列、缓存服务或微服务。
+- **部署形态**：本机 Windows 脚本，或 Docker/云端 Node 服务。没有独立 worker 进程、消息中间件、缓存服务或微服务；后台任务队列是进程内 worker + MongoDB 原子领取（`generation_jobs`），同一套队列可被多个服务实例同时消费。
 
 > 版本/仓库根：`cuoti-web/` 是 Git 根下的一个目录；工作区根是 `C:\Users\zqz06\Desktop\work`（本机）。不要把其它项目目录（`cuoti-dashboard`、`cuoti-android` 等）当成这个应用的模块。
 
@@ -26,6 +26,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
   ├─ lib/accounts.js ──► MongoDB users / account_* / GridFS account_avatars
   ├─ lib/workspace.js ─► AsyncLocalStorage 当前账号 ownerId
   ├─ lib/mongo-store.js ─► MongoDB 业务集合
+  ├─ lib/job-queue.js ──► MongoDB generation_jobs / GridFS job_files（任务领取、结果文件）
   ├─ lib/ai-config.js ─► ~/.cuoti-system/ai-settings-accounts/<ownerId>.json
   └─ lib/data.js / paper.js / students.js ─► 文件模式（历史兼容）
 ```
@@ -40,7 +41,8 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 2. 建索引后会运行幂等迁移：`migrateEmbeddedSimilars()`、`normalizeLegacyCardStatuses()`、`quarantineNonQuestionCards()`、`backfillProfileAnalysisTitles()`。
 3. `await initAccounts(...)`：初始化账号/验证码/审批相关集合；首次无账号时可用环境变量创建超级管理员；处理旧 `users.json` 迁移、旧数据归属和旧 AI 设置迁移。
 4. 无账号模式下把未归属数据归给 `local`；有账号时由请求鉴权后 `enterWorkspace(user.id)`。
-5. `server.listen(...)`。
+5. （`feature/vue3-ts`）若 Mongo 已连接：创建 `createJobQueue({db})`，注册 `pdf` / `data-export` 两个 handler，`await jobQueue.init()` 后 `start()`；启动失败时 `jobQueue = null`，任务接口返回 503，不影响其他功能。
+6. `server.listen(...)`。
 
 `POST /api/mongo/sync` 是**破坏性**操作：会用文件数据重建错题/学生。除非用户明确确认且已备份，否则不要执行；做自动测试/种子脚本时设置 `CUOTI_MONGO_AUTOSYNC=0`。
 
@@ -49,6 +51,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 - 登录/注册/找回密码限流计数（`loginAttempts` 等 Map）。
 - 导入预览缓存 `pendingImportUploads`（默认 30 分钟）；预览 token 绑定当前账号，重启后失效。
 - `mongo-store.js` 的 `state`：Mongo 连接、`ready`、`cards` 计数等。
+- 后台任务队列的运行态：内存中的并发计数 `running`、`active` Promise 集合、轮询/清理定时器、已注册 handler 表。任务记录、租约和结果在 MongoDB 中；进程重启后由 `recoverStale()` 回收超时的 `running` 任务并重试。
 - 前端 `state`、当前视图、临时弹窗/预览状态；Service Worker 缓存是浏览器侧静态壳资源。
 
 ## 3. 后端分层与模块职责
@@ -60,6 +63,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 | `lib/workspace.js` | 用 `AsyncLocalStorage` 注入当前 `ownerId` | `enterWorkspace(ownerId)`、`currentOwnerId()` |
 | `lib/mongo-store.js` | 工作区 Mongo 数据读写、索引/迁移、dashboard、题卡 CRUD、同类题、组卷、报告/画像、文件同步 | `initMongo`、`workspaceCollection`、`buildMongoDashboard`、`mongoSaveCard`、`mongoUpdateCard`、`mongoSavePaper`、`mongoRecordPaperResults`、`mongoSaveReport`、`mongoSaveProfileAnalysis` |
 | `lib/data-transfer.js` | 数据导出/导入、画像单独导出、超管直接复制、导入/导出历史 | `exportCatalog`、`buildExportPackage`、`importExportPackage`、`previewImportPackage`、`transferExportToAccount` |
+| `lib/job-queue.js` | 基于 MongoDB 的持久化后台任务队列：原子领取、并发控制、租约回收、过期清理、结果写 GridFS、错误脱敏 | `createJobQueue`、`enqueue`、`listJobs`、`getJob`、`getDownload`、`cancelJob`、`retryJob`、`recoverStale`、`cleanupExpired` |
 | `lib/data-audit.js` | 超管账号数据审计、日志、注销归档、归档查看；`data_audit_log` 写入 | `listAccountAuditSummariesPage`、`getAccountAuditOverview`、`queryAccountAuditSection`、`archiveAndDeleteWorkspace`、`queryArchiveAuditSection` |
 | `lib/ai-config.js` | 每账号模型配置与提示词/标准/大纲持久化、公开脱敏摘要 | `saveAiConfig`、`publicAiConfig`、`promptSettings`、`aiConfig`、`getAccountAiAuditSummary`、`bindLegacyAiSettings` |
 | `lib/analysis-prompts.js` | 六个固定场景、默认标准/大纲、消息拼装、占位符解析 | `DEFAULT_PROMPT_SCENARIO_IDS`、`DEFAULT_STANDARDS`、`buildAnalysisMessages`、`resolvePromptSettings` |
@@ -130,6 +134,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 - 账号：`users`、`account_counters`、`account_verifications`、`account_audit`、`account_requests`；头像文件在 GridFS `account_avatars`。
 - 审计：`data_audits`、`data_audit_records`、`data_audit_log`。
 - 导入导出：`data_imports`（唯一索引 `{ownerId, exportId}`，防重复导入）、`data_exports`（导出历史）。
+- 后台任务：`generation_jobs`（`_id`、`ownerId`、`type`、`status`、`progress`、`payload`、`meta`、`result{fileId,filename,contentType,size,meta}`、`error`、`attempts`、`createdAt/updatedAt/queuedAt/startedAt/finishedAt`、`lockedBy/lockedAt`、`expiresAt`；索引 `{status,createdAt}`、`{ownerId,createdAt}`）与 GridFS 桶 `job_files`（任务结果文件）。
 
 ### 5.3 数据导入导出格式（当前）
 
@@ -145,6 +150,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 
 ## 6. 前端架构
 
+- **新版 Vue 3 应用（`web/`，构建到 `public/app/`，访问 `/app/`）**：`web/src/App.vue` 提供侧栏/顶栏外壳（复用 `public/styles.css` 与 canonical token，主题键仍是 `cuoti-theme-v2`），`web/src/router.ts` 使用 hash 路由（`#/overview`、`#/students`、`#/bank`、`#/tasks`），`web/src/api/client.ts` 统一处理 JSON/401 跳登录，`web/src/views/*.vue` 为已迁移页面。`public/core/*.js`（`text/tags/bank`）由旧版 `public/app.js`（已转为 ES Module）与 Vue 版共同 import，规则只写一处。`npm run build:web` 重新生成 `public/app/`；`npm run dev:web` 在 5174 启动 Vite 并代理 `/api` 到 `CUOTI_DEV_PROXY`（默认 `http://127.0.0.1:8787`）。未迁移页面（录入、组卷、报告、AI 设置、导入导出、数据审计、账号管理）继续走旧版，界面内有“旧版界面”入口。
 - `public/app.js` 是单个全局脚本：顶部 `state` 对象、`esc()`、API 辅助函数；`render()` 按 `state.view` 整页重绘 `#content`；导航、表单、表格、弹窗模板都是字符串模板。
 - 弹窗/确认框/灯箱有独立 root：`#modal-root`、`#confirm-root`、`#lightbox-root`。**禁止原生 `alert/confirm/prompt`**，用 `openConfirmDialog` / `openNoticeDialog` 等页面内弹窗。
 - 事件：`content` 与 `modalRoot` 的委托监听；模板用 `data-*` 钩子，不用内联 onclick。若输入控件每次输入会触发 `render()`，会丢焦点；应像现有搜索框一样局部更新或恢复焦点/光标。
@@ -181,6 +187,15 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 
 `main` 下没有 `lib/community.js`、`/api/community/*`、社区视图/样式/数据审计社区分区；社区在 `feature/community` 分支开发，不合并回 `main`。社区数据不在普通工作区集合（社区集合/媒体 GridFS 桶，详见该分支 AGENTS/代码）。跨分支改动前先 `git status` 和安全切分支；只在对应分支验证，不要把社区代码/文档带回 main。
 
+### 7.5 后台任务（PDF / 数据导出，`feature/vue3-ts`）
+
+- 入口：`POST /api/jobs`（`type: 'pdf' | 'data-export'`）→ `jobQueue.enqueue({ownerId, type, payload, meta})` 写入 `generation_jobs`（`status:'queued'`）→ 若队列已启动，立即触发一次 `tick()`，否则仅等待轮询。
+- 执行：`tick()` 在 `running < concurrency` 时循环 `claimNext()`（`findOneAndUpdate` 原子把最早的 queued 任务改为 running，并写入 `lockedBy/lockedAt`）→ 调用对应 handler → handler 返回 `{buffer, filename, contentType, meta}` → 上传结果到 GridFS `job_files` → 更新任务为 `succeeded`、`progress:100`、清空 `payload`、写 `result` 与 `expiresAt`；失败时按 `maxAttempts`（默认 2）重试，超过后标记 `failed` 并保存脱敏错误。
+- 查询/控制：`GET /api/jobs`、`GET /api/jobs/:id`、`GET /api/jobs/:id/download`、`POST /api/jobs/:id/cancel`、`POST /api/jobs/:id/retry`；均按 `ownerId` 隔离，仅 owner 可读/下载/取消/重试。未启用账号的本机模式统一使用 `local` owner（与现有数据接口一致）。
+- 清理：`recoverStale()` 按租约（默认 10 分钟）回收超时 running 任务；`cleanupExpired()` 删除过期任务及其 GridFS 文件（默认保留 7 天）。清理定时器与轮询同生命周期（`start()` 注册、`stop()` 清理）。
+- handler 目前在 `server.js` 启动段注册：`pdf` 调 `printPdf(html, filename)`；`data-export` 调 `buildExportPackage(job.ownerId, job.payload, {sourceAccount, pdfForPaper, pdfForReport})` 并 `recordExportHistory`。
+- 前端：新版 `/app/#/tasks`（`web/src/views/TasksView.vue`）可勾选学生提交 `data-export`、轮询任务状态、下载结果、取消/重试；旧版界面目前仍用同步导出，后续可切到后台任务接口。
+
 ## 8. 安全与数据不变量
 
 - 密码/session/验证码/API Key/其他账号数据绝不打印、返回、写日志或提交；`.env` 不入库；AI API Key 只在服务端使用，前端只有 `hasKey`。
@@ -189,14 +204,15 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 - 不能为方便测试关闭真实环境鉴权；不要运行 `syncFromFiles`/`force` 清理数据；不要修改已有用户自定义提示词/模型配置。
 - 导入/导出、删除、账号注销、批量操作等写操作要写正确审计事件；导入包 `exportId` 防重，Preview token 绑定账号且有过期。
 - 前端动态文本用 `esc()`；弹窗/二次确认用页面内组件；删除操作必须有确认（现有页面内 `#confirm-root`）。
+- 后台任务结果只能被所属 `ownerId` 读取/下载；任务序列化不暴露 `ownerId`/`payload`/`meta`；错误信息脱敏；任务结果仅 `succeeded` 后可下载，下载流错误要销毁响应。创建任务前校验类型与 payload 白名单，不能把任意 HTML/路径/文件写入任务。
 
 ## 9. 当前已知限制与未完成需求
 
 > 只记录接手时的真实状态；实现后请同步更新本节和相关文档。
 
 - **上一条产品需求尚未实现**：导入导出的四个入口（学生/题目/组卷/报告）拆成各自独立校验与独立预览模态框、导出包类型前缀和跨类型拒绝、导入内容可逐项点开看详情、导航调整（导入导出移到 AI 设置上方；个人资料改为右上角帮助右侧头像入口）、个人资料页右侧空白、AI 设置页下部对齐问题。当前代码仍是共用的数据导入预览和现有布局，详见 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 的“待办需求”。
-- 没有正式测试框架或提交在仓库里的自动化测试；本地测试脚本位于工作区外部/未跟踪目录，接手后需新建/运行验证并清理临时数据。
-- 前端是单文件/单进程架构，大文件（`app.js`/`styles.css`）修改需谨慎；没有构建步骤或类型检查。
+- 已建立自动化测试（`feature/vue3-ts`）：后端 `node --test`（纯函数、任务队列、真实 HTTP 任务 API，使用临时 Mongo 库）、前端 Vitest（共用核心函数 + Vue 组件）、Playwright E2E（旧版首页、Vue 页面、真实 PDF/数据导出任务）。仍需要在合并前/CI 中固定运行，详见 AI-DEVELOPMENT 第 6 节。没有 GitHub Actions CI 配置。
+- 前端正在渐进迁移：旧版 `public/app.js` 仍是全部功能的单文件实现；新版 Vue 3 只覆盖总览/学生/题库（只读）/后台任务，其余页面在旧版。`web/` 有 Vue + TypeScript + Vite + 类型检查，但旧版页面没有类型检查。
 - Mongo 模式与文件模式不是等价功能；部分接口在无 Mongo 时返回 409/503。生产核心数据在 Mongo，不要用文件模式写入冒充真实数据。
 - 旧数据迁移、兼容字段（如旧 `similar` 内嵌候选、旧文档类型、旧快照集合、旧兼容接口）仍在；不要因为“看起来没用”删除，先查引用和历史数据。
 - `main` 与 `feature/community` 是并行分支：改动导出导入/架构/样式时需考虑同步到 community 分支并分别回归（保留社区差异）。
@@ -211,8 +227,10 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 | 账号/登录/超管 | `lib/accounts.js`、`server.js` 账号路由、`lib/docs/HELP-ADMIN.md` / 帮助、`API.md` |
 | AI 配置/提示词/模型调用 | `lib/ai-config.js`、`lib/analysis-prompts.js`、`lib/analysis.js`，查 AGENTS 5.3–5.4 的冻结场景 ID 与默认项规则 |
 | 导入导出 | `lib/data-transfer.js`（v2 包/预览/导入）、`API.md` 导入导出、帮助三份文档；改格式要考虑 version 1 兼容、回归和 `data_audit_log` |
+| 后台任务/队列 | `lib/job-queue.js`、`server.js` 的 `/api/jobs` 路由与启动段 handler、`web/src/views/TasksView.vue`、`API.md`“后台任务”、`tests/backend/job-queue.test.mjs` / `jobs-api.test.mjs` |
 | 数据审计/归档 | `lib/data-audit.js`、`server.js` 超管 audit 路由、`HELP-ADMIN.md`、不要恢复快照分区 |
-| 前端页面/交互 | `public/app.js` 的 `state`、`render()`、事件委托/对应 `*Html()` 函数，`public/index.html` 导航，`DESIGN-SYSTEM.md`、`public/sw.js` 版本 |
+| 新版前端（Vue 3 + TS） | `web/src/`：`App.vue`、`router.ts`、`api/client.ts`、`views/*.vue`、`lib/job-utils.ts`；共用纯函数在 `public/core/`；`npm run build:web` 输出 `public/app/`；测试在 `tests/frontend/`、`tests/e2e/` |
+| 旧版前端页面/交互 | `public/app.js` 的 `state`、`render()`、事件委托/对应 `*Html()` 函数，`public/index.html` 导航，`DESIGN-SYSTEM.md`、`public/sw.js` 版本 |
 | 样式/主题 | `public/styles.css` 顶部 token + 末尾覆盖规则；`DESIGN-SYSTEM.md`；优先现有组件类 |
 | 帮助文档 | `lib/docs/HELP.md` / `HELP-ADMIN.md`（只支持受限 Markdown）；`使用文档.md`、`README.md` 按影响同步 |
 | 社区功能 | 切到 `feature/community` 后读该分支 AGENTS/API 与 `lib/community.js`；不要在 main 引入社区 |

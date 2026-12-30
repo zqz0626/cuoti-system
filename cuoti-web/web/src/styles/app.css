@@ -1,0 +1,182 @@
+/* Vue 3 新版界面的补充样式。颜色/圆角等只使用 public/styles.css 顶部的 canonical token。 */
+
+.v2-side-note {
+  margin: 14px 4px 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--cuoti-border);
+  border-radius: 10px;
+  color: var(--cuoti-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.v2-side-note a { color: var(--cuoti-accent); }
+
+.v2-content { display: block; }
+.v2-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cuoti-gap-md);
+  padding-bottom: 28px;
+  min-width: 0;
+}
+
+.v2-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.v2-search { flex: 0 1 360px; min-width: 200px; }
+.v2-input, .v2-select {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: var(--cuoti-radius-sm);
+  background: var(--cuoti-surface);
+  color: var(--cuoti-text);
+  font: inherit;
+  font-size: 13px;
+}
+.v2-input:focus, .v2-select:focus { outline: none; border-color: var(--cuoti-accent); }
+.v2-count { color: var(--cuoti-muted); font-size: 12px; margin-left: auto; }
+.v2-filter-row .v2-chips { flex: 0 1 auto; }
+.v2-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.v2-chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: var(--cuoti-radius-pill);
+  background: var(--cuoti-surface);
+  color: var(--cuoti-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.v2-chip[data-active="true"] {
+  border-color: var(--cuoti-accent);
+  background: var(--cuoti-accent-soft);
+  color: var(--cuoti-accent);
+  font-weight: 600;
+}
+
+.v2-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--cuoti-danger);
+  border-radius: var(--cuoti-radius-sm);
+  background: var(--cuoti-danger-soft);
+  color: var(--cuoti-danger);
+  font-size: 13px;
+}
+.v2-hint { margin: 0; color: var(--cuoti-muted); font-size: 12px; line-height: 1.7; }
+.v2-hint a { color: var(--cuoti-accent); }
+
+.v2-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.v2-account { cursor: default; }
+
+.v2-status {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--cuoti-radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.v2-status[data-tone="pending"] { background: var(--cuoti-warning-soft); color: var(--cuoti-warning); }
+.v2-status[data-tone="done"] { background: var(--cuoti-success-soft); color: var(--cuoti-success); }
+.v2-status[data-tone="error"] { background: var(--cuoti-danger-soft); color: var(--cuoti-danger); }
+.v2-status[data-tone="muted"] { background: var(--cuoti-surface-2); color: var(--cuoti-muted); }
+
+.v2-students-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.v2-student-list-panel, .v2-student-detail { min-width: 0; }
+.v2-student-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: var(--cuoti-radius-sm);
+  background: var(--cuoti-surface);
+  color: var(--cuoti-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.v2-student-card:hover { border-color: var(--cuoti-border-strong); background: var(--cuoti-surface-2); }
+.v2-student-card[data-active="true"] { border-color: var(--cuoti-accent); background: var(--cuoti-accent-soft); }
+.v2-student-name { font-size: 14px; font-weight: 700; }
+.v2-student-meta, .v2-student-counts { color: var(--cuoti-muted); font-size: 11px; }
+
+.v2-detail-stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 14px; }
+.v2-detail-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 84px;
+  padding: 8px 12px;
+  border-radius: var(--cuoti-radius-sm);
+  background: var(--cuoti-surface-2);
+}
+.v2-detail-stats strong { font-size: 17px; }
+.v2-detail-stats span { color: var(--cuoti-muted); font-size: 11px; }
+
+.v2-table-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.v2-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  color: var(--cuoti-muted);
+  font-size: 12px;
+}
+.v2-sort-button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.v2-export-students {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin: 4px 0;
+}
+.v2-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: var(--cuoti-radius-sm);
+  background: var(--cuoti-surface);
+  font-size: 13px;
+  cursor: pointer;
+}
+.v2-check small { flex: 1 1 100%; color: var(--cuoti-muted); font-size: 11px; padding-left: 24px; }
+.v2-message { font-size: 12px; color: var(--cuoti-success); }
+.v2-message[data-error="true"] { color: var(--cuoti-danger); }
+
+.v2-progress-cell { display: flex; align-items: center; gap: 8px; min-width: 120px; font-size: 12px; color: var(--cuoti-muted); }
+.v2-progress { flex: 1 1 auto; height: 8px; border-radius: 99px; background: var(--cuoti-surface-2); overflow: hidden; }
+.v2-progress i { display: block; height: 100%; background: var(--cuoti-accent); transition: width .25s ease; }
+.v2-job-file { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-job-size { color: var(--cuoti-muted); font-size: 11px; }
+.v2-job-error { color: var(--cuoti-danger); font-size: 12px; }
+.v2-job-actions { white-space: nowrap; }
+.v2-job-actions > * + * { margin-left: 6px; }
+
+@media (max-width: 900px) {
+  .v2-students-layout { grid-template-columns: 1fr; }
+  .v2-count { margin-left: 0; }
+}

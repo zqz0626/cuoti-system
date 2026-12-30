@@ -24,6 +24,8 @@ cuoti-web\start-cuoti.cmd
 
 左侧竖向导航：`错题系统` 是总览入口，下面依次是 `学生`、`题库`、`录入`、`组卷`、`报告`、`AI 设置`；`录入` 下分 `错题` / `同类型题`，`组卷` 下分 `开始组卷` / `组卷历史`，`报告` 下分 `生成报告` / `报告历史`；三个分组每次打开/刷新页面都默认收起，点标题可临时展开/收起；`帮助` 在右上角刷新右边。学生检索框在左侧学生列表顶部，题库检索框在筛选工具栏第一行左侧，顶栏不放置检索框。
 
+右上角还有「新版界面」入口（`/app/`）：这是正在迁移中的 Vue 3 + TypeScript 界面，已提供总览、学生、题库（只读筛选/搜索）、后台任务（后台生成数据导出 ZIP 并下载）四个页面。录入、组卷、报告、AI 设置、导入导出、账号/审计仍请使用 `/` 旧版界面；两边登录会话共用。
+
 完整教师使用文档：[使用文档.md](使用文档.md)  
 云服务器部署：[CLOUD.md](CLOUD.md)  
 手机录入 API：[API.md](API.md)  
@@ -224,11 +226,26 @@ F:\错题系统样例
 - 题卡：正文、同类型题/关联错题、复习次数、题卡图片（同目录自动显示，或 Markdown 图片，点击放大）、左侧题卡导航栏（按日期分组、搜索筛选、点击跳转、上一张/下一张）；
 - 帮助：页面地图与上手流程、模型与提示词、学生与分组、录入与题库、组卷、报告、数据备份、常见问题；配置了错题库目录时还会合并其中的难度标定、错因分类、老师手册。
 
+## 开发、构建与测试
+
+在 `cuoti-web/` 下（需要 Node 与 npm；Vue/Vite/TypeScript/Vitest/Playwright 都是 `devDependencies`）：
+
+```powershell
+npm run dev:web        # Vite 开发服务器（5174），/api 代理到 CUOTI_DEV_PROXY（默认 127.0.0.1:8787）
+npm run build:web      # 重新生成 public/app/（已提交，可直接由 node server.js 在 /app/ 提供）
+npm run typecheck      # vue-tsc 检查 web/（Vue 3 + TypeScript）
+npm run test:backend   # node --test：纯函数、任务队列、真实 HTTP 任务 API（临时库；无 Mongo 时部分 skip）
+npm run test:web       # Vitest：共用前端纯函数、Vue 组件
+npm run test:e2e       # Playwright：旧版首页、Vue 页面、后台任务（需本地 MongoDB 与 Edge/Chrome）
+```
+
+`npm run dev:web` 只服务新版界面；旧版页面/登录仍由 `node server.js` 提供。修改 `web/src/` 或 `public/core/*.js` 后要重新 `npm run build:web` 并提交 `public/app/`。测试会使用独立的临时 MongoDB 库、临时端口和临时 `CUOTI_HOME`，不会读写真实数据；详细说明见 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 第 6 节。
+
 ## 说明
 
 - 这是浏览器前端，不是 DSH 插件；DSH 侧边栏版本仍然保留。
-- 前端是原生 HTML/CSS/JS，没有构建步骤。
-- 后端 `server.js` 是唯一入口，默认经 `lib/mongo-store.js` 读写 MongoDB；未配置 MongoDB 时回退到 `lib/data.js` 读取题卡、`lib/paper.js` 保存组卷和回写复习次数。目录自包含，不依赖 DSH 插件目录。
+- 前端有两套：旧版 `/` 是原生 HTML + CSS + ES Module JavaScript（`public/app.js` 已拆分出共用 `public/core/`，无构建）；新版 `/app/` 是 `web/` 下的 Vue 3 + TypeScript + Vite，构建到 `public/app/`。两套共用 `public/styles.css` 的 `cuoti-*` 设计 token。旧版覆盖全部功能，新版仍在渐进迁移（总览/学生/题库只读/后台任务）。
+- 后端 `server.js` 是唯一入口，默认经 `lib/mongo-store.js` 读写 MongoDB；未配置 MongoDB 时回退到 `lib/data.js` 读取题卡、`lib/paper.js` 保存组卷和回写复习次数。目录自包含，不依赖 DSH 插件目录。后台任务队列 `lib/job-queue.js` 使用 MongoDB `generation_jobs` + GridFS `job_files`，无需 Redis 或独立 worker。
 - 题卡图片通过 `/api/asset` 按题卡目录读取，只允许图片文件，不能读取目录外文件。
 - 深色/浅色两套都是固定实色、不透明，不跟随 DSH 主题背景。
 

@@ -1,7 +1,10 @@
-const CACHE = 'cuoti-shell-v188'
+const CACHE = 'cuoti-shell-v189'
 const SHELL = [
   '/',
   '/app.js',
+  '/core/text.js',
+  '/core/tags.js',
+  '/core/bank.js',
   '/styles.css',
   '/manifest.webmanifest',
   '/icons/icon-192.png',

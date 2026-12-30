@@ -371,6 +371,58 @@ GET /api/superadmin/audit/archive-item?archiveId=&section=&itemId=
 - `audit/archive?section=overview` 返回注销归档的元信息、计数、`recentLogs` 和 `facets`；可用 `section=students|cards|papers|documents|logs` 分别筛选、搜索、分页；`audit/archive-item` 按归档记录 ID 返回完整归档内容。归档分类的筛选参数与账号审计对应分类一致。
 - `audit/logs` 是全局账号操作 + 数据操作时间线，支持按 `accountId`（可输入已注销账号 ID）、`category`、`event`、`q`、`dateFrom`、`dateTo`、`page`、`pageSize` 筛选，返回 `items`、`total`、`totalPages`、`eventOptions`。
 
+## 后台任务（PDF / 数据导出）
+
+任务队列在 `server.js` 启动时创建（MongoDB 可用时），实现见 `lib/job-queue.js` 与 [ARCHITECTURE.md](./ARCHITECTURE.md)。所有接口需要有效登录；未启用账号的本机模式归入 `local` 工作区。任务按账号 `ownerId` 隔离，默认并发 2（`CUOTI_JOB_CONCURRENCY`），轮询间隔 `CUOTI_JOB_POLL_MS`（默认 1000ms）。
+
+```http
+GET  /api/jobs?limit=20
+POST /api/jobs
+GET  /api/jobs/:id
+GET  /api/jobs/:id/download
+POST /api/jobs/:id/cancel
+POST /api/jobs/:id/retry
+```
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/jobs?limit=20` | 当前账号最近的任务，按创建时间倒序；`limit` 取值 1–100，默认 20 |
+| `POST /api/jobs` | 创建任务，成功返回 `202` 与任务对象。`pdf`：`{type:'pdf', payload:{html, filename}}`，`html` 必填非空且 ≤12MB；`data-export`：`{type:'data-export', payload:{studentIds?, cardIds?, paperIds?, reportIds?, fields?, privacy?, includeStudentCards?, includeStudentProfiles?, expandLinkedSimilar?, includeStudentRelated?, includeStudentPapers?, includeStudentReports?, includeStudentDocuments?, includeStudentImportedFiles?}}`，至少选择一名学生/一道错题/一份组卷或报告之一 |
+| `GET /api/jobs/:id` | 查询单个任务；不存在或不属于当前账号返回 `404` |
+| `GET /api/jobs/:id/download` | 下载成功任务的结果文件（`Content-Disposition: attachment`）；任务未完成返回 `409`，不存在/已过期返回 `404` |
+| `POST /api/jobs/:id/cancel` | 只能取消排队中（`queued`）的任务，否则 `409` |
+| `POST /api/jobs/:id/retry` | 只能重试失败（`failed`）或已取消（`cancelled`）的任务，否则 `409` |
+
+任务对象（不返回 `ownerId`、`payload`、`meta` 等内部字段）：
+
+```json
+{
+  "id": "job_1767000000000_ab12cd34ef",
+  "type": "pdf",
+  "status": "succeeded",
+  "progress": 100,
+  "error": "",
+  "attempts": 1,
+  "createdAt": "2026-12-30T06:00:00.000Z",
+  "queuedAt": "2026-12-30T06:00:00.000Z",
+  "startedAt": "2026-12-30T06:00:00.120Z",
+  "finishedAt": "2026-12-30T06:00:02.500Z",
+  "expiresAt": "2027-01-06T06:00:02.500Z",
+  "result": {
+    "filename": "jobs-api.pdf",
+    "contentType": "application/pdf",
+    "size": 12345,
+    "downloadUrl": "/api/jobs/job_1767000000000_ab12cd34ef/download"
+  }
+}
+```
+
+- `status`：`queued`（排队）→ `running`（执行中）→ `succeeded`（成功）/ `failed`（失败）；`queued` 可被取消为 `cancelled`，`failed`/`cancelled` 可重试回到 `queued`。`progress` 为 0–100。
+- 结果保存在 MongoDB GridFS 桶 `job_files`，任务记录在 `generation_jobs` 集合；成功后清空任务 payload，默认保留 7 天（`retentionMs`），过期任务及文件自动清理；`running` 任务租约 10 分钟，进程崩溃后会被其他 worker 回收重试（最多 2 次）。
+- 错误信息返回前会脱敏 `sk-*` 与 `Bearer *`，并截断到 500 字。
+- `pdf` 任务复用 `printPdf()`（本机 Edge/Chrome/Chromium headless）；`data-export` 任务复用 `buildExportPackage()` 并写入导出历史 `data_exports`（`recordExportHistory`）。
+- 典型用法：`POST /api/jobs` 创建 → 轮询 `GET /api/jobs/:id` 直到 `succeeded` → 请求 `result.downloadUrl` 下载；前端新版「后台任务」页面即按此实现。
+
 ## 大纲
 
 ```http

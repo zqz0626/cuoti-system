@@ -8,11 +8,11 @@
 
 - **这不是 DSH 插件**，而是独立运行的浏览器应用。不要修改 DSH、DSH Web GUI 或其他项目目录来解决本应用的问题。
 - 仓库根目录是工作区根目录；本应用在 `cuoti-web/`。提交前用 `git status --short` 确认范围，通常只提交 `cuoti-web/`。
-- 技术栈非常克制：
-  - 前端：原生 HTML / CSS / JavaScript，**无构建步骤**；
+- 技术栈（`feature/vue3-ts` 起）：
+  - 前端双轨：旧版 `public/` 原生 HTML / CSS / JavaScript（`app.js` 已转为 ES Module，无构建）仍覆盖全部功能；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`（访问 `/app/`），已迁移总览 / 学生 / 题库（只读）/ 后台任务，其余页面回旧版。两套共用的纯函数在 `public/core/*.js`。
   - 后端：Node.js ESM（`type: module`），单文件进程 `server.js` + `lib/*.js`；
-  - 唯一 npm 运行依赖是 `mongodb`；
-  - 不要为了普通页面调整擅自引入 React/Vue、打包器或测试框架。
+  - 唯一 npm **运行**依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 在 `devDependencies`，仅用于开发/构建/测试；
+  - 不要再引入第三套前端或新的 UI 框架；后台任务队列基于现有 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
 - 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
 - 本机日常启动脚本是 `start-cuoti.ps1 -Port 8788`，它会准备 MongoDB、启动 Web 服务并打开浏览器。**8788 是启动脚本的参数，不一定是所有人固定的端口**；操作前先探测实际端口和 `/api/dashboard`。
 - 工作区里还有 `cuoti-dashboard`、`cuoti-system`、`cuoti-android` 等独立项目，除非用户明确要求，否则不要改动它们。
@@ -57,6 +57,7 @@ node server.js
 cuoti-web/
 ├─ server.js                  HTTP 服务、鉴权、静态文件、全部路由
 ├─ lib/
+│  ├─ job-queue.js            MongoDB 持久化后台任务队列（generation_jobs + GridFS job_files）
 │  ├─ data.js                 文件模式：读题卡、看板、帮助文档、题卡图片
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
@@ -78,10 +79,17 @@ cuoti-web/
 │  └─ docs/HELP.md            应用内“帮助”的完整说明
 ├─ public/
 │  ├─ index.html              页面外壳：侧栏、顶栏、#content、#modal-root、#confirm-root、#lightbox-root
-│  ├─ app.js                  全部前端逻辑、状态、模板、事件委托（约 13,100 行）
+│  ├─ app.js                  旧版全部前端逻辑、状态、模板、事件委托（ES Module，约 13,100 行）
+│  ├─ core/text.js|tags.js|bank.js  旧版与 Vue 版共用的纯函数（转义/数字、标签、题库筛选搜索排序）
+│  ├─ app/                    Vue 3 构建产物（index.html + assets/*），由服务端 /app/ 提供，不要手改
 │  ├─ styles.css              全部样式（含大量后置覆盖，约 5,250 行 / 450KB）
 │  ├─ sw.js                   Service Worker，缓存版本在 CACHE 常量
 │  ├─ login.html / manifest.webmanifest / icons/
+├─ web/                       Vue 3 + TypeScript + Vite 源码（App.vue、router.ts、api/client.ts、views/*.vue、lib/*.ts、styles/app.css）
+├─ tests/backend/*.test.mjs   node --test：纯函数、任务队列、真实 HTTP 任务 API（临时库）
+├─ tests/frontend/*.test.ts   Vitest：core 函数、Vue lib/组件
+├─ tests/e2e/app.spec.ts      Playwright：旧版首页、Vue 页面、后台任务与下载
+├─ vitest.config.ts / playwright.config.ts / vite 配置在 web/vite.config.ts
 └─ scripts/mongo-sync.js      手动同步入口
 ```
 
@@ -178,6 +186,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 | 题卡 / 图片 | `POST /api/cards`、`GET/PATCH /api/card`、`POST /api/card/review`、`GET /api/asset` |
 | 组卷 / PDF | `GET /api/papers`、`POST /api/paper`、`DELETE /api/paper`、`POST /api/paper/result`、`POST /api/export/pdf` |
 | 报告 / 文档 | `GET/POST/DELETE /api/reports/saved`、`GET /api/reports/weekly`、`GET /api/reports/profile`、`GET /api/documents` |
+| 后台任务（`feature/vue3-ts`） | `GET/POST /api/jobs`、`GET /api/jobs/:id`、`GET /api/jobs/:id/download`、`POST /api/jobs/:id/cancel`、`POST /api/jobs/:id/retry` |
 
 ### 5.2 鉴权与安全
 
@@ -249,7 +258,8 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 6.1 运行方式
 
-- `public/app.js` 是**单个全局脚本**，顶部定义 `state`、`esc()` 等；没有组件框架。
+- **新版 Vue 3 + TS**：源码在 `web/`，构建产物在 `public/app/`，访问 `/app/`（hash 路由 `#/overview`、`#/students`、`#/bank`、`#/tasks`）。开发用 `npm run dev:web`（Vite 5174，代理 `/api` 到 `CUOTI_DEV_PROXY`，默认 `http://127.0.0.1:8787`）；改完源码运行 `npm run build:web` 并提交 `public/app/`。共用纯函数从 `public/core/*.js` import，颜色/组件沿用 `public/styles.css` 的 `cuoti-*` 类和 canonical token，补充样式在 `web/src/styles/app.css`。未迁移页面继续使用旧版。
+- **旧版**：`public/app.js` 现为 **ES Module**（`<script type="module">`），顶部 import `public/core/text.js|tags.js|bank.js` 并定义 `state`、`esc`、`fmt` 等；没有组件框架。`node --check public/app.js` 可检查语法；必须经服务访问 `/`，不能按经典脚本直接打开。
 - `render()` 按 `state.view` 把整个 `#content.innerHTML` 重绘成模板字符串。
 - 弹窗、卡片查看、AI 分析弹窗在 `#modal-root` 中单独渲染（如 `renderAiRunModal()`、`openAiStandardModal()`、`openCard()`）；不要直接把弹窗塞到 `#content`。确认框由 `#confirm-root` 控制，图片灯箱由 `#lightbox-root` 控制，均独立于 `modalRoot`。
 - 事件使用委托：
@@ -361,20 +371,26 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ## 8. 修改后的验证清单
 
-没有自动化测试框架；以下是项目实际使用的验证方式。
+仓库已有自动化测试（`feature/vue3-ts` 起）；仍要配合真实浏览器/接口验证。命令在 `cuoti-web/` 执行，需要 Node 与 npm（本机无 npm 时使用 DSH 运行时，见 AI-DEVELOPMENT 第 3 节）。
 
 ### 必做
 
 ```powershell
 node --check server.js
 node --check public/app.js
-node --check lib/ai-config.js
+node --check lib/job-queue.js
+npm run typecheck        # 改了 web/ 或 public/core/
+npm run test:backend     # tests/backend/*.test.mjs（node --test，需 MongoDB；无库时部分 skip）
+npm run test:web         # tests/frontend/*.test.ts（Vitest）
+npm run test:e2e         # tests/e2e（Playwright + 本机 Edge + 临时库，需 MongoDB；会占用 8791）
+npm run build:web        # 改了 web/ 或 public/core/，产物 public/app/ 要提交
 ```
 
-如改了其他 lib 文件也做 `node --check`。
+按改动范围至少运行相关测试；`test:backend` 的 `jobs-api` 与 `test:e2e` 会真实调用本机 Edge/Chrome 生成 PDF、创建并删除临时 Mongo 库/临时 `CUOTI_HOME`，不会触碰真实数据；无 MongoDB 时 `test:e2e` 会直接失败并有明确提示。如改了其他 lib 文件也做 `node --check`。
 
 - 后端改动 → 重启 Node → 调相应 API 看 HTTP 状态和 JSON；
-- 前端改动 → 浏览器硬刷新 → 操作真实交互（不是只看代码）；
+- 前端改动 → 旧版浏览器硬刷新 `/`，新版访问 `/app/`（改 `web/` 先 `npm run build:web`）→ 操作真实交互（不是只看代码）；
+- 后台任务改动 → 验证创建/轮询/下载/取消/重试与 owner 隔离；`generation_jobs`/`job_files` 只在测试库中检查；
 - 涉及 AI 设置：确认 `GET /api/settings/ai` 中默认六项标准仍在，用户自定义大纲/配置未丢失；
 - 涉及数据：用测试对象验证后清理，确认学生/题卡数量未变；
 - 查看浏览器控制台：应为 0 个未捕获异常。
@@ -400,6 +416,8 @@ GET /api/help
 - 不要在未验证时声称“完成”或“测试通过”；至少执行真实接口或浏览器操作。
 - 不要为了省事绕开鉴权、路径校验或密钥脱敏。
 - 不要用“新建一套样式/编辑器”的方式修 AI 界面问题；优先复用现有组件和类。
+- 不要把后台任务结果、GridFS fileId、任务 payload 暴露给非 owner 或前端列表；不要绕过 `/api/jobs/:id/download` 的 owner 校验；不要在任务错误/日志里输出 API Key、`.env` 或学生隐私。
+- 不要手改 `public/app/` 构建产物或把 Vue/Vite 加进 `dependencies`；`public/core/*.js` 改动后要同时回归旧版与新版。
 - 不要把 DSH 的页面/端口/工具当成这个应用的页面；它只通过本机 HTTP 服务访问 `cuoti-web`。
 
 ## 10. 交付约定
@@ -412,7 +430,8 @@ GET /api/help
   - API 路由、字段、响应形状、错误行为 → `API.md`；
   - 前端状态/页面入口/交互约定 → 本文件第 5–7 节；长期限制 → 6.5；
   - AI 场景/提示词/模型配置 → 本文件 5.3–5.4 + `HELP.md` 的 AI 章节；
-  - `public/` 应用壳改动 → `sw.js` 的 `CACHE` 版本一起递增；
+  - `public/` 应用壳改动（含 `public/core/`）→ `sw.js` 的 `CACHE` 版本一起递增；`public/app/` 是 `npm run build:web` 产物，改 `web/` 后重新构建并提交；
+  - 后台任务/队列改动 → `API.md`“后台任务”、`ARCHITECTURE.md` §7.5、本文件 5.1、`AI-DEVELOPMENT.md` 5.7 与 `tests/backend`；
   - 迁移/云部署/环境变量 → `CLOUD.md`、启动脚本注释（如涉及）。
 - 改完文档要反向检查：在仓库搜旧按钮名、旧数量（如“四套”）、旧流程词（如“查看报告弹窗”）和“本地”，确认没有遗留矛盾；不要把已移除入口写进新的帮助或交接说明。
 

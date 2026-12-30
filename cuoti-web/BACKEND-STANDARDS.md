@@ -2,7 +2,7 @@
 
 本文件是 `cuoti-web` 后端（`server.js` + `lib/*.js`）的开发和评审标准。接手修改前先读 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)、[ARCHITECTURE.md](./ARCHITECTURE.md) 和 `AGENTS.md` 的架构/数据存储章节，再看本文件和 [API.md](./API.md)。
 
-> 技术栈：Node.js ESM，单进程 `server.js`，业务模块在 `lib/`，唯一 npm 运行依赖 `mongodb`。不引入框架、ORM、构建器或测试框架。
+> 技术栈：Node.js ESM，单进程 `server.js`，业务模块在 `lib/`，唯一 npm 运行依赖 `mongodb`。不引入 Web 框架或 ORM。开发/测试工具（Vue 3 + TypeScript + Vite、Vitest、Playwright）在 `devDependencies`，后台任务队列基于 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
 
 ## 1. 模块边界
 
@@ -13,6 +13,7 @@
 | 工作区存储 | `lib/mongo-store.js`、`lib/workspace.js` | 学生/题卡/组卷/文档读写，`ownerId` 隔离 | 绕过 `workspaceCollection()` 写用户数据 |
 | 数据审计/归档 | `lib/data-audit.js` | 审计查询、脱敏、归档读取、`data_audit_log` | 把 `ownerId`、API Key 等字段返回给前端 |
 | 数据导入导出 | `lib/data-transfer.js` | ZIP 导出（学生完整资料包=结构化 JSON+PDF；单独组卷/报告=PDF-only）、导入预览/还原、旧版 PDF 只读兼容、超管转交 | 在别处另写一套打包逻辑 |
+| 后台任务队列 | `lib/job-queue.js` | MongoDB 持久化任务、原子领取、并发/租约/过期清理、GridFS 结果文件、错误脱敏 | 在路由里直接跑长任务；绕开 owner 校验读任务结果；把 payload/GridFS fileId 返回前端 |
 | AI 配置与提示词 | `lib/ai-config.js`、`lib/analysis*.js` | 每账号配置、提示词解析、模型调用、错误包装 | 把 `apiKey` 返回浏览器或写日志 |
 | 文件模式兼容 | `lib/data.js`、`lib/paper.js` 等 | 无 Mongo 时的历史读取/写入路径 | 假设 Mongo 模式下一定走文件 |
 | 无依赖工具 | `lib/zip.js`、`lib/tags.js`、`lib/cards.js` 等 | 通用纯函数 | 引入第三方包做本来很小的事 |
@@ -57,6 +58,14 @@
 - **分页**：`pageSize` 在服务端 clamp（例如账号管理/审计为 5–50，其他列表按模块现状），`page` 最小 1；返回 `{ items, total, page, pageSize, totalPages }`（或模块既有等价结构）。
 - **日期**：日期字符串格式 `YYYY-MM-DD`；范围含首尾。账号注册/审计时间按 `+08:00` 当天 00:00:00.000 到 23:59:59.999；历史接口若约定本地时间则保持模块一致性。非法日期忽略或返回空结果，不要产生 `Invalid Date` 查询条件。
 - 账号管理的筛选：信息变更只按账号 ID + 提交时间；账号审批/账号状态只按账号 ID + 注册时间。后端可保留旧参数（`pendingType`、`historyStatus`、`status` 等）兼容，但新前端不再发送。
+
+### 2.4 后台任务路由（`feature/vue3-ts`）
+
+- 任务创建 `POST /api/jobs` 必须按 `type` 白名单校验 payload（`pdf`: 非空 html ≤12MB；`data-export`: 至少一个选择键并按白名单整理）；拒绝未知类型，成功用 `202` 返回 `{ok:true, data:公共任务对象}`。
+- 任务查询/下载/取消/重试只允许任务 `ownerId`；公共任务对象不返回 `ownerId`、`payload`、`meta`、GridFS fileId；下载只允许 `succeeded` 任务（未完成 409），用 `result.downloadUrl`（`/api/jobs/:id/download`）。
+- 排队中可取消（`cancelJob`），失败/取消可重试（`retryJob`），状态不符合时返回 409；任务状态：`queued/running/succeeded/failed/cancelled`。
+- 任务 handler 在 `server.js` 启动段注册，返回 `{buffer, filename, contentType, meta?}`；不要在 handler 中直接写 HTTP 响应。
+- 未启用账号的本机模式沿用现有数据接口约定：使用 `local` 工作区 owner。
 
 ## 3. 业务模块书写规范
 
@@ -147,10 +156,11 @@
 node --check server.js
 node --check public/app.js
 node --check lib/<changed>.js
+npm run test:backend
 ```
 
 - 改后端后重启 Node，调用实际接口确认 HTTP 状态与 `{ ok, data }`；改前端后用真实浏览器操作关键路径、检查 console；不能只说“代码检查通过”。
-- 当前仓库无正式自动化测试框架；本地测试脚本若存在，不提交到仓库，使用独立临时数据库和端口，不污染真实数据。
+- 自动化测试在 `tests/backend/*.test.mjs`（node --test）、`tests/frontend/*.test.ts`（Vitest）、`tests/e2e/app.spec.ts`（Playwright）；测试必须使用独立临时数据库、临时端口与临时 `CUOTI_HOME`，结束清理，不污染真实数据。新增/修改任务队列或路由要补对应测试；`jobs-api.test.mjs` 会真实打印 PDF，需要本机 Edge/Chrome。
 
 ## 10. 近期已建立的约定（不要回退）
 

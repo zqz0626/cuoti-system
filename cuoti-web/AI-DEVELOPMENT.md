@@ -1,27 +1,31 @@
 # AI 开发接手手册（AI Development Handoff）
 
-> 最后核对：**2026-12-30**，`main` 分支 `3bb78ca`；`feature/community` 为 `5173a88`。代码在变，定位以函数名和文件为准；本文件要在架构/约定变化时同步更新。
+> 最后核对：**2026-12-30**。`main` 基线为 `b893f13`（含架构与 AI 交接文档）；`feature/community` 为 `d94772e`；**后台任务队列、自动化测试和 Vue 3 + TypeScript 新版前端在 `feature/vue3-ts` 分支开发，尚未合并 `main`**。代码在变，定位以函数名和文件为准；本文件要在架构/约定变化时同步更新。
 
 ## 0. 可以直接贴给下一位 AI 的启动提示
 
 ```text
-你在开发 cuoti-web（初中数学错题系统，独立 Node.js + 原生前端 + MongoDB 应用）。
+你在开发 cuoti-web（初中数学错题系统，独立 Node.js + MongoDB 应用；旧版原生前端 + 正在迁移的 Vue 3 + TypeScript 前端）。
 请先阅读 cuoti-web/AI-DEVELOPMENT.md、ARCHITECTURE.md、AGENTS.md 与本次任务相关的
 API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 先运行 git status --short、git branch --show-current、git log -5 --oneline 确认现场；
 不要修改用户数据，不要运行 mongo sync/force，不要打印或提交 .env、API Key、真实学生信息。
-优先复用现有函数、组件和样式；改 public/ 要递增 public/sw.js 的 CACHE 版本并硬刷新验证。
-完成后做语法检查、真实 API/浏览器验证、文档同步，并报告改动、验证方式和提交哈希。
+优先复用现有函数、组件和样式；改 public/ 要递增 public/sw.js 的 CACHE 版本；
+改 web/ 后运行 npm run build:web；改 public/core/ 后需要重新构建 web/。
+完成后运行相关测试（npm run test:backend / test:web / test:e2e）、类型检查、真实浏览器验证、文档同步，并报告改动、验证方式和提交哈希。
 ```
 
 ## 1. 30 秒系统事实
 
 - **不是 DSH 插件**，是独立 Web 应用，位于 `cuoti-web/`；不要把 DSH 的页面、端口、工具混进来。
-- 前端：`public/app.js` 单文件经典脚本 + `public/styles.css`，无构建、无框架；全局 `state` + `render()` 重绘 + HTML 模板字符串。
-- 后端：单进程 `server.js`（所有 HTTP 路由/鉴权/静态页/PDF）+ `lib/*.js` 业务模块；唯一 npm 依赖 `mongodb`。
+- 前端：旧版 `public/app.js`（已转为 ES Module，单文件）+ `public/styles.css`，全局 `state` + `render()` 重绘 + HTML 模板字符串，覆盖全部功能，访问 `/`；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`，访问 `/app/`，已迁移总览/学生/题库（只读）/后台任务，其余页面仍回旧版。共用纯函数在 `public/core/*.js`（`text/tags/bank`），两套前端都 import 它。
+- 后端：单进程 `server.js`（所有 HTTP 路由/鉴权/静态页/PDF）+ `lib/*.js` 业务模块；唯一运行依赖 `mongodb`；Vue/Vite/TS/Vitest/Playwright 是 `devDependencies`，仅用于开发/构建/测试。
 - 数据：正常用 MongoDB；文件模式只作历史兼容。当前账号通过 `lib/workspace.js` 的 AsyncLocalStorage 注入 `ownerId`；普通业务数据不要绕开 `workspaceCollection` 做无 owner 查询。
 - AI：每账号配置文件 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`；6 个场景 ID 冻结；API Key 永不返回前端。
 - 当前导入导出：`format:"cuoti-export"`, `version:2`；学生包默认是完整结构化资料包，单独选组卷/报告仍 PDF-only，旧 v1 包兼容导入。
+- 后台任务（`feature/vue3-ts`）：`lib/job-queue.js` 基于 MongoDB `generation_jobs` + GridFS `job_files`，原子领取、并发默认 2、租约回收、保留 7 天；`/api/jobs` 支持 `pdf` 与 `data-export` 两类任务；启动段在 `server.js` 注册 handler。新版 `/app/#/tasks` 已接入。
+- 自动化测试（`feature/vue3-ts`）：`tests/backend/*.test.mjs`（node --test，含临时 Mongo 库的真实 API 测试）、`tests/frontend/*.test.ts`（Vitest）、`tests/e2e/app.spec.ts`（Playwright，使用本机 Edge 与临时库）。命令见第 6 节。
+- 运行依赖已从 `mongodb ^6.12.0` 升级到 **`mongodb ^8.0.0`**（修复 `npm audit --omit=dev` 报的 critical 驱动漏洞；`npm audit --omit=dev` 现在 0 vulnerabilities；完整 audit 仍有 5 个 dev 工具链 moderate：glob/minimatch）。
 - **快照功能已移除**（2026-12-25）：没有快照 UI/审计分区/新写入；`snapshots` 集合可能有历史记录，只作为遗留处理，不要恢复。画像文档的 `snapshot` 字段是另一个概念。
 - 社区只在 `feature/community`；`main` 没有 `lib/community.js` 与 `/api/community/*`。
 
@@ -36,7 +40,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 3. **找运行实例**：先探测实际端口/进程（不能假设永远 8788）；本机可能有多个测试临时服务和真实服务并存。看 `GET /api/auth/config` 是否 200，不要直接杀无关进程。
 4. **定位**：先用 `grep`/`glob` 找函数和模板，再读上下文；不要凭文件名猜行为。参考下方“代码地图”。
 5. **设计最小改动**：确认是否同时影响 Mongo/文件模式、账号隔离、超管审计、导出导入、帮助、前端缓存。
-6. **验证**：`node --check` → 重启后端（如果改了 server/lib）→ 真实 API/浏览器操作 → 检查 console → 核对测试数据后清理。
+6. **验证**：`npm run test:backend` / `npm run test:web` / `npm run test:e2e`（按改动范围取）→ `npm run typecheck`、`npm run build:web`（改了 `web/` 或 `public/core/`）→ 重启后端（改了 server/lib）→ 真实 API/浏览器操作 → 检查 console → 核对测试数据后清理。
 7. **同步文档**：按 AGENTS 第 10 节“文档同步矩阵”和本文件第 10 节。
 8. **交付**：按仓库惯例提交到当前正确分支并 push（通常 main；不要 force push）；说清楚改了什么、怎么验证、用户要刷新还是重启。
 
@@ -49,7 +53,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
   - `GET /api/auth/config`（服务是否活着、是否需要账号）
   - `GET /api/account`（当前登录信息；未登录 401）
   - `GET /api/dashboard`、`GET /api/settings/ai`、`GET /api/mongo/status`（需登录时带 Cookie）
-- 生产真实数据不要用于试错。需要动数据时优先用独立临时 MongoDB 库 + 临时端口/临时实例；测试结束删库并停临时进程。当前仓库没有官方自动化测试套件，没有 `pnpm test` 路线。
+- 生产真实数据不要用于试错。自动化测试已经用独立临时 MongoDB 库/临时端口/临时 `CUOTI_HOME`；`npm run test:backend` 在无 MongoDB 时部分测试会 skip，`test:e2e` 需要本地 MongoDB 且端口 8791 空闲；结束会删临时库和临时目录。测试脚本不要指向真实库。
 - Windows 本机 Node 不在 PATH 时，DSH 环境下通常是 `C:\Users\zqz06\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe`；通用仓库文档里不写死该路径。
 - 禁止：运行 `POST /api/mongo/sync`（尤其 `force`）、对真实账号执行注销/批量注销、打印 `.env`/API Key/真实学生姓名、提交 `data/`、`node_modules/`、`.env`、临时脚本或截图。
 
@@ -62,11 +66,13 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 | 工作区/数据模型/迁移 | `lib/mongo-store.js`、`lib/workspace.js` | owner 隔离；Mongo vs 文件双路径都要检查；迁移要幂等 |
 | 题卡/同类型题 | `mongoSaveCard`/`mongoUpdateCard`、`mongoSaveSimilarItems`、`lib/similar.js`、`lib/tags.js` | 同类型题 `type:'similar'`，`relatedWrongIds` 多对多；`dedupeKey` 去重 |
 | 组卷/报告/画像 | `mongoSavePaper`/`mongoRecordPaperResults`/`mongoSaveReport`/`mongoSaveProfileAnalysis`；前端 `report*`、`compose*` | 报告使用 `documents(type:'学习报告')`；画像每次追加历史 |
-| 导入导出 | `lib/data-transfer.js` 的 `exportCatalog`/`buildExportPackage`/`previewImportPackage`/`importExportPackage`；`server.js` 导入导出路由；前端 `dataExport` 状态/函数 | 改格式要兼容 v1、更新 `API.md`/帮助，并考虑 `feature/community` 同步 |
+| 导入导出 | `lib/data-transfer.js` 的 `exportCatalog`/`buildExportPackage`/`previewImportPackage`/`importExportPackage`；`server.js` 导入导出路由；前端 `dataExport` 状态/函数（旧版） | 改格式要兼容 v1、更新 `API.md`/帮助，并考虑 `feature/community` 同步；后台 `data-export` 任务也走 `buildExportPackage` |
+| 后台任务/队列 | `lib/job-queue.js`、`server.js` 的 `/api/jobs` 路由与启动段 `createJobQueue`/handler、`web/src/views/TasksView.vue`、`API.md`“后台任务” | 任务按 `ownerId` 隔离；改任务类型同时改路由校验、handler、前端 `jobTypeLabel` 和测试；`tests/backend/job-queue.test.mjs`、`jobs-api.test.mjs` 覆盖 |
+| 新版前端（Vue 3 + TS） | `web/src/`：`App.vue`、`router.ts`、`api/client.ts`、`views/*.vue`、`lib/*.ts`；样式补充 `web/src/styles/app.css`；共用纯函数 `public/core/*.js` | 改完运行 `npm run typecheck`、`npm run build:web`；`public/app/` 是构建产物也要提交；未迁移页面继续回旧版 `/` |
 | 数据审计/注销归档 | `lib/data-audit.js`、`server.js` 超管 audit 路由、前端 `audit*` 函数 | 只读审计、脱敏、不混合归档到工作区；快照分区已删除 |
 | AI 配置/提示词/分析 | `lib/ai-config.js`、`lib/analysis-prompts.js`、`lib/analysis.js`、`lib/intake.js` | 六个场景 ID/默认项冻结；API Key 不回前端；前端预览再应用 |
 | 帮助中心 | `lib/docs/HELP.md`、`lib/docs/HELP-ADMIN.md`、`lib/data.js` 的 `helpDocs`、前端帮助渲染 | 只认 `##`，不支持表格/嵌套列表/链接；修改后 `/api/help` 验证 |
-| 前端页面/交互 | `public/app.js` 的 `state`、`render()`、`*Html()`、事件委托；`public/index.html` | 不要恢复已删除入口；弹窗用 `modalRoot`/确认框用 `confirm-root` |
+| 旧版前端页面/交互 | `public/app.js` 的 `state`、`render()`、`*Html()`、事件委托；`public/index.html` | 不要恢复已删除入口；弹窗用 `modalRoot`/确认框用 `confirm-root`；`app.js` 是 ES Module，顶部 import `public/core/` |
 | 样式/设计 token | `public/styles.css` 顶部 token + 后置覆盖规则；[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md) | 颜色用语义 token；不要新增第二套主题变量；改 public 升 SW 版本 |
 | 社区 | 切到 `feature/community` 后看 `lib/community.js`、该分支 AGENTS/API/样式 | 不要带回 main；主分支不提供社区路由 |
 
@@ -77,6 +83,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 - 工作区数据：优先走 `workspaceCollection()`/store 函数；审计/归档/transfer 是显式跨 owner 的例外；`ownerId` 不返回给浏览器。
 - AI 请求：`runAnalysis()` → `aiConfig()`/`promptSettings()` → `buildAnalysisMessages()` → 上游 `/chat/completions` → JSON 解析 → 错误包装。`/api/analyze` 本地草稿可 200 带 `aiError`。
 - 导出 v2：学生选择自动关联 cards + 结构化 papers/reports/profiles/其他 documents/imported-files + 附带 PDF；导入重映射题卡引用、替换姓名、保留旧 v1 兼容；预览 token 绑定账号、30 分钟过期、导入 `exportId` 防重。
+- 后台任务：`POST /api/jobs` → `enqueue` 写 `generation_jobs(queued)` → 启动后的队列 `tick()` 原子 `claimNext()`（并发上限默认 2）→ handler 返回 buffer → 写 GridFS `job_files` → 任务 `succeeded` + `result.downloadUrl`；完成/取消/失败/重试均按 ownerId 隔离，错误脱敏后保存。
 - 审计归档：注销先 `archiveAndDeleteWorkspace` 到 `data_audits`/`data_audit_records` 再删工作区/账号；不会把归档混回工作区；`snapshots` 是已移除功能的历史集合，不读不展示。
 
 ## 5. 常见任务的改动配方
@@ -90,6 +97,19 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 5. 更新 `API.md`、相关帮助/使用文档；验证未登录、普通用户、超管、错误参数、真实成功路径。
 
 ### 5.2 前端页面/交互
+
+先判断改哪套前端：总览/学生/题库（只读）/后台任务已迁移到 Vue 3（`web/src/views/`，访问 `/app/`）；其余页面（录入、组卷、报告、AI 设置、导入导出、账号管理、数据审计）仍在旧版 `public/app.js`（访问 `/`）。只改共用规则/纯函数时改 `public/core/*.js`，它同时影响两套界面，改完要重新构建 Vue（`npm run build:web`）。
+
+**新版（Vue 3 + TS）**
+
+1. `web/src/App.vue` 是侧栏/顶栏外壳；`web/src/router.ts` 定义 hash 路由与标题；`web/src/api/client.ts` 统一 `apiGet/apiSend`（JSON、错误包装、401 跳 `/login`）。
+2. 新视图在 `web/src/views/XxxView.vue`：加载/错误/空态、刷新（外壳用 `refreshKey` 重挂载 RouterView）、筛选、窄屏都要处理；复用 `public/styles.css` 的 `cuoti-*` 类，补充样式放 `web/src/styles/app.css`，颜色只用 canonical token。
+3. 动态文本用 Vue 插值（自动转义），不要 `v-html` 拼接用户内容。
+4. 回到旧版用普通 `<a href="/">`（整页导航，不是 RouterLink）。
+5. 测试：纯逻辑放 `web/src/lib/*.ts` 并在 `tests/frontend/*.test.ts` 覆盖；组件测试用 `@vue/test-utils` + happy-dom；页面流程补 `tests/e2e/app.spec.ts`。
+6. 运行 `npm run typecheck`、`npm run build:web`（产物 `public/app/` 要提交）；只改 `web/` 不需要递增旧版 SW 版本。
+
+**旧版（原生 JS）**
 
 1. 看 `public/index.html` 侧栏/顶栏结构 + `public/app.js` 的 `state`、`render()`、路由、`load*()`、事件委托。
 2. 新视图要处理：`state.view`、侧栏激活/折叠态、加载/错误/空态、返回/刷新按钮、移动端/窄屏；用户文案用中文。
@@ -125,15 +145,27 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 - `styles.css` 的后置覆盖很重：改前搜索同名选择器；先追加小块覆盖或复用类，避免大范围重排；改后用真实浏览器看浅/深主题和窄屏。
 - `public/` 改动递增 `public/sw.js` 的 `sw` 版本；只改 `lib/docs/HELP.md` 不用 bump。
 
-## 6. 验证流程（没有正式测试框架）
+### 5.7 后台任务/队列
 
-1. 静态检查：`node --check server.js`、`node --check public/app.js`、`node --check lib/<changed>.js`（改 CSS/文档除外）。
-2. 启动/重启：只改 lib/server 才需要重启 Node；只改 public 刷新浏览器（建议 Ctrl+F5）。确认实际端口与 `/api/auth/config`。
-3. API 验证：真实登录/会话 Cookie；检查未登录 401、普通用户/超管权限、成功数据结构、错误输入。写操作后回读列表/数据库确认数量和内容。
-4. 浏览器验证：实际点按钮/筛选/弹窗/导入预览，不只看代码；检查浏览器 console 0 未捕获异常。
-5. 数据安全：只使用测试学生/测试账号/临时 Mongo 库；完成后清理测试对象，确认真实学生/题卡数量未变。不要测注销/force sync。
-6. 文档验证：Markdown 相对链接存在；改帮助后 `GET /api/help` 内容含新标题；不要在帮助中写表格/嵌套列表/可跳转链接。
-7. 如适用：跑分支自己的完整回归。当前本地曾用的测试脚本/截图在 `_mongo-build/`（未跟踪），不能假设新环境仍有；正式交付不依赖它们。
+- 新任务类型：`lib/job-queue.js` 的 `registerHandler(type, handler)`，然后在 `server.js` 启动段注册；handler 接收 `{job, updateProgress}`，返回 `{buffer, filename, contentType, meta?}`（meta 仅保存在结果里，不返回给前端）。
+- 创建接口在 `server.js` 的 `POST /api/jobs` 里按白名单校验 payload；新类型要加分支并同步 `web/src/lib/job-utils.ts` 的 `jobTypeLabel`、`API.md` 和测试。
+- 队列保证：`enqueue` 只在已 `start()` 时立即触发 `tick()`，否则等待轮询；`claimNext` 用 `findOneAndUpdate` 原子领取；`recoverStale` 按 `lockedAt` 回收超时任务，`cleanupExpired` 按 `expiresAt` 删除任务及 GridFS 文件。改这些行为要跑 `tests/backend/job-queue.test.mjs`。
+- 任务结果文件只通过 `/api/jobs/:id/download` 下载，且必须 `ownerId` 匹配；不要把 GridFS fileId 暴露成通用下载入口。任务 payload 可能包含题卡/学生内容：成功后会被清空，失败保留到过期，不返回给前端。
+- 环境变量：`CUOTI_JOB_CONCURRENCY`（默认 2）、`CUOTI_JOB_POLL_MS`（默认 1000）。
+
+## 6. 验证流程（自动化测试 + 手工验证）
+
+先看是否能用仓库脚本（需要 Node 与 npm；本机无 npm 时用 DSH 运行时，见第 3 节）：
+
+1. **静态检查**：`node --check server.js`、`node --check public/app.js`、`node --check lib/job-queue.js`、`node --check public/core/*.js`；Git Bash 下展开 glob。
+2. **后端测试**：`npm run test:backend`（`node --test "tests/backend/*.test.mjs"`）。`pure.test.mjs` 纯函数；`job-queue.test.mjs` 队列语义（需要 MongoDB，连不上会 skip）；`jobs-api.test.mjs` 启动临时 server + 临时 Mongo 库 + 临时 `CUOTI_HOME`，真实创建 PDF 与数据导出任务并校验下载、参数校验、冲突状态，**需要本机 Edge/Chrome**，耗时约 2–5 秒，结束自动删库。
+3. **前端单元/组件测试**：`npm run test:web`（Vitest + happy-dom；`tests/frontend/`）。覆盖 `public/core` 的标签/题库/文本、`web/src/lib/*` 与 `StatusPill` 组件。
+4. **类型检查与构建**：`npm run typecheck`（vue-tsc 检查 `web/tsconfig.json`）、`npm run build:web`（输出 `public/app/`，要提交）。只改 `web/` 或 `public/core/` 时必做。
+5. **端到端测试**：`npm run test:e2e`（Playwright，`channel: 'msedge'` 用本机 Edge；WebServer 由配置启动在 8791，临时库 `cuoti_e2e`、临时 `CUOTI_HOME=tests/e2e/.tmp-e2e-home`，`global-setup/teardown` 负责清库与清理目录）。覆盖旧版首页启动与跳转、Vue 总览/学生/题库筛选/主题切换、提交数据导出并等待 PDF 与 ZIP 任务完成、真实点击下载。需要本地 MongoDB 在 27017；如果改了端口/DB 用 `CUOTI_E2E_PORT`、`CUOTI_E2E_DB`、`MONGODB_URI`。测试结束 `test-results/` 与临时目录已 gitignore。
+6. **真实浏览器手工验证**（测试之外仍要做）：确认实际端口与 `/api/auth/config`；新版进入 `/app/`，旧版进入 `/`；用户可见流程在浅/深主题、窄屏下点一遍；console 应 0 未捕获异常。
+7. **数据安全**：只使用测试学生/测试账号/临时 Mongo 库；完成后清理测试对象，确认真实学生/题卡数量未变。不要测注销/force sync。
+8. **文档验证**：Markdown 相对链接存在；改帮助后 `GET /api/help` 内容含新标题；不要在帮助中写表格/嵌套列表/可跳转链接。
+9. **没有 CI / 依赖说明**：没有 GitHub Actions。`npm audit --omit=dev` 为 0（已把 mongodb 升到 `^8.0.0` 修复驱动 critical）；完整 `npm audit` 仍有 5 个 moderate，来自 dev 工具链的 glob/minimatch，不要用 `--force` 盲目修复。`playwright` 浏览器用本机 Edge channel，不下载 Chromium。
 
 ## 7. 必须保持的约定（快速索引）
 
@@ -168,7 +200,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 - **`ownerId` 与 `accountId` 不同**：路由里用 `current.id`/owner 隔离；展示数字账号 ID 用 `accountId`。
 - **`student` 是姓名关联**：改名/导入同名时要同步题卡、组卷、报告、画像和文档；复制数据走导入/转移。
 - **`main` 与 `feature/community` 不同**：社区功能只在 feature 分支；改公共功能要检查是否两个分支都要同步、分别验证。
-- **没有构建步骤**：不要引入 React/Vue/打包器；`public/app.js` 是经典脚本，`node --check` 可检查语法，但行为要靠浏览器验证。
+- **前端现在是双轨**：旧版 `public/app.js` 已转为 ES Module（顶部 import `public/core/*.js`），必须经服务访问 `/`，不能再按“单文件经典脚本”改；新版是 `web/` 的 Vue 3 + TS + Vite，构建产物在 `public/app/`（不要手改构建产物，改 `web/src/` 后运行 `npm run build:web` 并提交）。不要再新增第三套前端。`public/core/*.js` 是两套界面共用规则，改完两套都要回归。
 - **不要只跑语法检查就交付**：接口/浏览器实际验证是 AGENTS 的必需步骤。
 - **本地测试脚本未跟踪**：`_mongo-build/` 内的临时 API/UI 测试和截图可能来自上一轮；不可提交，也不代表新环境一定有。
 
@@ -181,7 +213,8 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 
 验证：
 - 分支 / 提交：
-- 语法检查：...
+- 语法检查 / 类型检查 / 构建：...
+- `npm run test:backend`：...；`npm run test:web`：...；`npm run test:e2e`：...
 - API/浏览器：...（测试账号/临时库，是否清理）
 - 文档同步：...
 

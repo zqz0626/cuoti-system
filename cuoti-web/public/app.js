@@ -1,3 +1,7 @@
+import { escapeHtml as esc, formatNumber as fmt } from './core/text.js'
+import { normalizeTagList } from './core/tags.js'
+import { bankFilterOptions, bankFilterValue, bankSearchText, filterBankCards, gradeGroup, sortBankCards } from './core/bank.js'
+
 const content = document.getElementById('content')
 const modalRoot = document.getElementById('modal-root')
 const confirmRoot = document.getElementById('confirm-root')
@@ -383,19 +387,6 @@ const state = {
   selected: '',
 }
 
-function esc(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-function fmt(n) {
-  return new Intl.NumberFormat('zh-CN').format(Number(n) || 0)
-}
-
 function icon(kind) {
   const paths = {
     users: ['M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M2.5 19c.5-3.2 2.6-5 5.5-5s5 1.8 5.5 5', 'M14 5.5a3 3 0 0 1 0 5.8', 'M15.5 14.5c2.4.3 4 2 4.4 4.5'],
@@ -515,20 +506,6 @@ function mediaHtml(images, label = '题图 / 图片', body = '') {
     const url = assetUrl(image.path)
     return `<button class="cuoti-media-item" type="button" data-zoom-src="${url}" data-zoom-alt="${esc(image.name)}"><img src="${url}" alt="${esc(image.name)}" loading="lazy"></button>`
   }).join('')}</div></div>`
-}
-
-function normalizeTagList(value) {
-  const raw = Array.isArray(value) ? value : String(value ?? '').split(/[,，\s]+/)
-  const seen = new Set()
-  const tags = []
-  for (const item of raw) {
-    const tag = Array.from(String(item ?? '').trim()).slice(0, 7).join('')
-    if (!tag || seen.has(tag)) continue
-    seen.add(tag)
-    tags.push(tag)
-    if (tags.length >= 20) break
-  }
-  return tags
 }
 
 function inline(text, baseDir = '') {
@@ -708,21 +685,7 @@ function bankCards() {
       grade: card.grade || card.studentGrade || card.meta?.grade || '',
     }))
     : []
-  const direction = state.bankSort === 'asc' ? 1 : -1
-  return [...wrong, ...similars].sort((a, b) => (
-    String(a.date || '').localeCompare(String(b.date || '')) * direction
-    || String(a.studentName || '').localeCompare(String(b.studentName || ''), 'zh-CN')
-    || String(a.topic || '').localeCompare(String(b.topic || ''), 'zh-CN')
-  ))
-}
-
-function bankSearchText(card) {
-  return [
-    card.student, card.studentName, card.topic, card.point, card.cause, card.source, card.date, card.status,
-    card.question, card.answer, card.analysis, card.similarity,
-    card.type === 'similar' ? '同类型题' : '错题',
-    ...(card.tags || []),
-  ].filter(Boolean).join(' ').toLowerCase()
+  return sortBankCards([...wrong, ...similars], state.bankSort)
 }
 
 function cardNavMatches(card, query) {
@@ -777,11 +740,6 @@ function cardNavHtml(path) {
       </div>`).join('')}
     </div>
   </aside>`
-}
-
-function gradeGroup(grade) {
-  const first = String(grade || '').charAt(0)
-  return { 七: '七年级', 八: '八年级', 九: '九年级' }[first] || '其他'
 }
 
 function studentFilters() {
@@ -1186,51 +1144,10 @@ function errorFilters() {
 function errorCards() {
   const all = bankCards()
   normalizeBankFilters(all)
-  const q = state.query.trim().toLowerCase()
-  let list = all
-  if (state.errorFilter.startsWith('grade:')) {
-    const grade = state.errorFilter.slice('grade:'.length)
-    list = list.filter(card => gradeGroup(card.grade || card.studentGrade) === grade)
-  }
-  if (state.errorTag !== 'all') {
-    list = list.filter(card => (card.tags || []).includes(state.errorTag))
-  }
-  if (state.bankType !== 'all') {
-    list = list.filter(card => (card.type === 'similar' ? 'similar' : 'wrong') === state.bankType)
-  }
-  if (state.bankStatus !== 'all') {
-    list = list.filter(card => bankFilterValue(card, 'status') === state.bankStatus)
-  }
-  if (state.bankTopic !== 'all') {
-    list = list.filter(card => bankFilterValue(card, 'topic') === state.bankTopic)
-  }
-  if (state.bankPoint !== 'all') {
-    list = list.filter(card => bankFilterValue(card, 'point') === state.bankPoint)
-  }
-  if (state.bankCause !== 'all') {
-    list = list.filter(card => bankFilterValue(card, 'cause') === state.bankCause)
-  }
-  if (q) {
-    list = list.filter(card => bankSearchText(card).includes(q))
-  }
-  return list
-}
-
-function bankFilterValue(card, field) {
-  if (field === 'status') return card.status === '已分析' ? '已分析' : '待分析'
-  if (field === 'topic') return String(card.topic || '未分类')
-  if (field === 'point') return String(card.point || '未填写')
-  if (field === 'cause') return String(card.cause || '未填写')
-  return ''
-}
-
-function bankFilterOptions(cards, field) {
-  if (field === 'status') return ['待分析', '已分析']
-  const values = [...new Set(cards.map(card => bankFilterValue(card, field)).filter(Boolean))]
-  return values.sort((left, right) => {
-    const leftMissing = left.startsWith('未') ? 1 : 0
-    const rightMissing = right.startsWith('未') ? 1 : 0
-    return leftMissing - rightMissing || left.localeCompare(right, 'zh-CN')
+  const grade = state.errorFilter.startsWith('grade:') ? state.errorFilter.slice('grade:'.length) : ''
+  return filterBankCards(all, {
+    query: state.query, type: state.bankType, status: state.bankStatus, topic: state.bankTopic,
+    point: state.bankPoint, cause: state.bankCause, tag: state.errorTag, grade,
   })
 }
 
