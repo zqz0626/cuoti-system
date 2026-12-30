@@ -19,6 +19,7 @@ import { initAccounts, authRequired, registrationAvailable, authenticate, change
 import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 import { createJobQueue } from './lib/job-queue.js'
+import { createConcurrencyLimiter } from './lib/concurrency.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -35,6 +36,8 @@ const passwordResetAttempts = new Map()
 const pendingImportUploads = new Map()
 const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000
 let jobQueue = null
+// 同时运行的 Chromium 打印进程上限（所有 PDF 导出入口共用，含后台任务）
+const pdfLimiter = createConcurrencyLimiter({ max: Number(process.env.CUOTI_PDF_CONCURRENCY) || 2 })
 if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
 
 function cleanupPendingImports() {
@@ -257,6 +260,10 @@ function edgePath() {
 }
 
 function printPdf(html, filename) {
+  return pdfLimiter.run(() => printPdfWorker(html, filename))
+}
+
+function printPdfWorker(html, filename) {
   return new Promise((resolve, reject) => {
     const edge = edgePath()
     if (!edge) {

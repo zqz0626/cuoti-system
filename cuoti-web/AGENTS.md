@@ -98,6 +98,7 @@ cuoti-web/
 - [API.md](./API.md)：接口请求示例和字段；
 - [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)：AI 接手流程、代码地图、改动配方、验证与当前待办；
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块职责、生命周期、数据模型与安全不变量；
+- [ROADMAP.md](./ROADMAP.md)：现代化路线图（阶段计划、当前进度、验收与暂不做清单）；
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：颜色、排版、组件和交互标准（浅色/深色 token 唯一说明）；
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由/响应契约、参数校验、安全与文档规范；
 - [lib/docs/HELP.md](./lib/docs/HELP.md)：**应用内帮助**读取的文档；
@@ -385,6 +386,8 @@ npm run test:web         # tests/frontend/*.test.ts（Vitest）
 npm run test:e2e         # tests/e2e（Playwright + 本机 Edge + 临时库，需 MongoDB；会占用 8791）
 npm run build:web        # 改了 web/ 或 public/core/，产物 public/app/ 要提交
 ```
+
+CI 工作流模板在 `cuoti-web/ci/github-actions.yml`（复制到仓库根 `.github/workflows/ci.yml` 启用，需具备 `workflow` scope 的 GitHub 凭据；尚未首跑）：`static`（typecheck / test:web / build:web / 构建产物一致）、`backend`（MongoDB + Playwright Chromium 跑 test:backend）、`e2e`（MongoDB + `CUOTI_E2E_CHANNEL=chromium` 跑 test:e2e）。本机默认用 Edge；并发/稳定性相关环境变量见 `.env.example`（`CUOTI_JOB_CONCURRENCY`、`CUOTI_PDF_CONCURRENCY`、`CUOTI_AI_CONCURRENCY`）。
 
 按改动范围至少运行相关测试；`test:backend` 的 `jobs-api` 与 `test:e2e` 会真实调用本机 Edge/Chrome 生成 PDF、创建并删除临时 Mongo 库/临时 `CUOTI_HOME`，不会触碰真实数据；无 MongoDB 时 `test:e2e` 会直接失败并有明确提示。如改了其他 lib 文件也做 `node --check`。
 

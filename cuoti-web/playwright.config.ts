@@ -19,7 +19,8 @@ export default defineConfig({
   globalTeardown: './tests/e2e/global-teardown.mjs',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    channel: 'msedge',
+    // 本机默认使用已安装的 Edge；CI/Linux 可设 CUOTI_E2E_CHANNEL=chromium 使用 Playwright 自带 Chromium
+    channel: process.env.CUOTI_E2E_CHANNEL || 'msedge',
     headless: true,
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',

@@ -1,6 +1,8 @@
 # This repository tracks only the two deliverables.
 /*
 !/.gitignore
+!/.github/
+!/.github/**
 !/cuoti-system/
 !/cuoti-system/**
 !/cuoti-web/

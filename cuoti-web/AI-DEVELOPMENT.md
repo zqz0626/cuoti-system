@@ -165,7 +165,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 6. **真实浏览器手工验证**（测试之外仍要做）：确认实际端口与 `/api/auth/config`；新版进入 `/app/`，旧版进入 `/`；用户可见流程在浅/深主题、窄屏下点一遍；console 应 0 未捕获异常。
 7. **数据安全**：只使用测试学生/测试账号/临时 Mongo 库；完成后清理测试对象，确认真实学生/题卡数量未变。不要测注销/force sync。
 8. **文档验证**：Markdown 相对链接存在；改帮助后 `GET /api/help` 内容含新标题；不要在帮助中写表格/嵌套列表/可跳转链接。
-9. **没有 CI / 依赖说明**：没有 GitHub Actions。`npm audit --omit=dev` 为 0（已把 mongodb 升到 `^8.0.0` 修复驱动 critical）；完整 `npm audit` 仍有 5 个 moderate，来自 dev 工具链的 glob/minimatch，不要用 `--force` 盲目修复。`playwright` 浏览器用本机 Edge channel，不下载 Chromium。
+9. **CI / 依赖说明**：GitHub Actions 工作流模板在 `cuoti-web/ci/github-actions.yml`（复制到仓库根 `.github/workflows/ci.yml` 才生效）：`static`（typecheck + test:web + build:web + 构建产物一致性）、`backend`（MongoDB service + Playwright Chromium 设为 `CUOTI_CHROME` 后 `test:backend`）、`e2e`（MongoDB + `CUOTI_E2E_CHANNEL=chromium` + `test:e2e`）。**尚未启用/首跑**：当前 GitHub OAuth 令牌只有 `repo/gist/read:org`，缺少 `workflow` scope，推送 workflow 文件会被拒绝；用有 `workflow` 权限的凭据或 GitHub 网页添加后再验证。本机默认仍用 Edge（`msedge` channel），不下载 Chromium。`npm audit --omit=dev` 为 0（已把 mongodb 升到 `^8.0.0` 修复驱动 critical）；完整 `npm audit` 仍有 5 个 moderate，来自 dev 工具链的 glob/minimatch，不要用 `--force` 盲目修复。
 
 ## 7. 必须保持的约定（快速索引）
 
@@ -228,6 +228,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 ## 11. 文档地图
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块/数据模型、流程、安全不变量、已知限制、改动落点。
+- [ROADMAP.md](./ROADMAP.md)：分阶段路线图（CI、并发保护、页面迁移顺序、图片存储治理、规模化触发条件）；开始一个阶段前先看它的状态与验收。
 - [AGENTS.md](./AGENTS.md)：最详细的开发交接总览、交互约定、验证/交付要求（权威）。
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端书写/接口/审计/导入导出标准。
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：前端视觉/组件/样式标准。

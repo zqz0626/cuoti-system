@@ -1,5 +1,6 @@
 import { aiConfig, promptSettings } from './ai-config.js'
 import { buildAnalysisMessages, listScenarios as listPromptScenarios } from './analysis-prompts.js'
+import { createConcurrencyLimiter } from './concurrency.js'
 import {
   formatModelEmptyResponse,
   formatModelHttpError,
@@ -9,6 +10,9 @@ import {
   formatModelPayloadError,
   formatModelTimeoutError,
 } from './model-errors.js'
+
+// 同时进行中的上游模型请求上限（按进程计）；排队不影响真正的请求超时计时
+const modelLimiter = createConcurrencyLimiter({ max: Number(process.env.CUOTI_AI_CONCURRENCY) || 3 })
 
 function parseJson(text) {
   const raw = String(text || '').trim()
@@ -32,24 +36,28 @@ export async function runAnalysis(input = {}) {
   if (!config.enabled) throw new Error('还没有配置分析模型，请先在设置里填写 API 地址、模型和 Key')
   const built = buildAnalysisMessages(input, promptSettings(), input.promptOverride, input.standardId)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 120000)
   let response
   try {
-    response = await fetch(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.apiKey}` },
-      body: JSON.stringify({
-        model: config.model,
-        messages: built.messages,
-        temperature: built.temperature,
-      }),
-      signal: controller.signal,
+    response = await modelLimiter.run(async () => {
+      const timer = setTimeout(() => controller.abort(), 120000)
+      try {
+        return await fetch(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${config.apiKey}` },
+          body: JSON.stringify({
+            model: config.model,
+            messages: built.messages,
+            temperature: built.temperature,
+          }),
+          signal: controller.signal,
+        })
+      } finally {
+        clearTimeout(timer)
+      }
     })
   } catch (error) {
     if (error.name === 'AbortError') throw new Error(formatModelTimeoutError(120))
     throw new Error(formatModelNetworkError(error))
-  } finally {
-    clearTimeout(timer)
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
