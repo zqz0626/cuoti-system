@@ -2,6 +2,16 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import OverviewView from './views/OverviewView.vue'
 import StudentsView from './views/StudentsView.vue'
 import BankView from './views/BankView.vue'
+import IntakeView from './views/IntakeView.vue'
+import ComposeView from './views/ComposeView.vue'
+import ComposeHistoryView from './views/ComposeHistoryView.vue'
+import ReportView from './views/ReportView.vue'
+import ReportHistoryView from './views/ReportHistoryView.vue'
+import DataExportView from './views/DataExportView.vue'
+import AccountView from './views/AccountView.vue'
+import AdminOverviewView from './views/AdminOverviewView.vue'
+import AdminAccountsView from './views/AdminAccountsView.vue'
+import DataAuditView from './views/DataAuditView.vue'
 import TasksView from './views/TasksView.vue'
 import AiSettingsView from './views/AiSettingsView.vue'
 import HelpView from './views/HelpView.vue'
@@ -20,9 +30,19 @@ const router = createRouter({
     { path: '/overview', name: 'overview', component: OverviewView, meta: { title: '总览' } },
     { path: '/students', name: 'students', component: StudentsView, meta: { title: '学生' } },
     { path: '/bank', name: 'bank', component: BankView, meta: { title: '题库' } },
-    { path: '/help', name: 'help', component: HelpView, meta: { title: '帮助' } },
+    { path: '/intake', name: 'intake', component: IntakeView, meta: { title: '录入' } },
+    { path: '/compose', name: 'compose', component: ComposeView, meta: { title: '开始组卷' } },
+    { path: '/compose/history', name: 'composeHistory', component: ComposeHistoryView, meta: { title: '组卷历史' } },
+    { path: '/report', name: 'report', component: ReportView, meta: { title: '生成报告' } },
+    { path: '/report/history', name: 'reportHistory', component: ReportHistoryView, meta: { title: '报告历史' } },
+    { path: '/export', name: 'export', component: DataExportView, meta: { title: '导入导出' } },
+    { path: '/account', name: 'account', component: AccountView, meta: { title: '个人资料' } },
+    { path: '/admin', name: 'adminOverview', component: AdminOverviewView, meta: { title: '管理概览' } },
+    { path: '/admin/accounts', name: 'adminAccounts', component: AdminAccountsView, meta: { title: '账号管理' } },
+    { path: '/admin/audit', name: 'adminAudit', component: DataAuditView, meta: { title: '数据审计' } },
     { path: '/tasks', name: 'tasks', component: TasksView, meta: { title: '后台任务' } },
     { path: '/settings', name: 'settings', component: AiSettingsView, meta: { title: 'AI 设置' } },
+    { path: '/help', name: 'help', component: HelpView, meta: { title: '帮助' } },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },
   ],
 })
@@ -42,6 +62,8 @@ router.beforeEach(async (to) => {
   if (state.authRequired && !state.user) {
     return { path: '/login', query: to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
   }
+  // 旧版行为：超级管理员的总览页就是「管理概览」；普通用户/本地模式仍是业务总览
+  if (state.user?.role === 'super_admin' && to.path === '/overview') return '/admin'
   return true
 })
 
