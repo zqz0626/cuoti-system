@@ -7,9 +7,9 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * 页面入口：复用现有 public/ 静态资源（旧版 / 与新版 /app/ 均可直接跑在 Java 后端上）。
+ * 页面入口：Vue 3 单页应用（/app/）是唯一前端；旧版 public/ 页面已移除。
  * 登录/注册/找回密码由 Vue 应用（/app/#/login、#/register、#/reset-password）提供，
- * 旧地址 /login、/register、/reset-password 做兼容跳转。
+ * 旧地址 /login、/register、/reset-password 做兼容跳转；访问 / 重定向到 /app/#/overview。
  */
 @Controller
 public class PageController {
@@ -22,7 +22,7 @@ public class PageController {
 
     @GetMapping("/")
     public String index() {
-        return "forward:/index.html";
+        return "redirect:/app/#/overview";
     }
 
     @GetMapping({"/app", "/app/"})

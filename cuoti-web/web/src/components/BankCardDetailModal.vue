@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiSend } from '../api/client'
-import { normalizeTagList } from '../../../public/core/tags.js'
+import { normalizeTagList } from '../lib/core/tags.js'
 import { assetUrl, renderMarkdown } from '../lib/markdown'
 import { DEFAULT_CAUSES } from '../lib/student-profiles'
 import {

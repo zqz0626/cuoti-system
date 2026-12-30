@@ -1,5 +1,7 @@
 # 现代化路线图（ROADMAP）
 
+> **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
+
 > 最后更新：**2026-12-30**，当前开发分支 `feature/vue3-ts`（基线 `main` `b893f13`）。
 > 本文回答“接下来按什么顺序做、做到什么算完成、哪些暂时不做”。接手先读 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) → [ARCHITECTURE.md](./ARCHITECTURE.md) → 本文。
 

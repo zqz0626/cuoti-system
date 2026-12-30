@@ -1,5 +1,7 @@
 # 云服务器部署
 
+> **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
+
 这个版本带登录鉴权、HTTPS 反向代理和服务器端 Chromium PDF 导出，不再使用电脑上的 Edge。
 
 ## 需要什么
@@ -145,7 +147,7 @@ MONGODB_DB=cuoti
 
 数据库可以放在内置 `mongo` 容器，也可以换成云 MongoDB/自建 MongoDB：只要让 `MONGODB_URI`（以及 `MONGODB_DB`）指向它，并允许 `cuoti` 容器访问。**不要把 MongoDB 的 27017 端口直接暴露到公网**；使用 Atlas 时配置数据库用户、IP 白名单和 TLS。
 
-空库启动且自动同步开启（当前 `docker compose` 默认 `CUOTI_MONGO_AUTOSYNC: "1"`）时，系统会从容器 `/data/错题库` 导入文件模式题卡。这是覆盖式初始化，**不是普通的数据库迁移工具**：已有真实数据时不要用 `/api/mongo/sync` 或 `?force=1`，也不要把错误/不完整的 `错题库` 放进 `/data`。
+Java 版不做启动时自动从文件题库导入（不再使用 `CUOTI_MONGO_AUTOSYNC`）；需要从文件题库覆盖重建时，由超级管理员显式调用 `POST /api/mongo/sync?force=1`，这是破坏性操作，务必先备份、不要在已有真实数据上随意 force。
 
 从本机现有 Mongo 迁移到服务器时，推荐用 `mongodump` / `mongorestore`：
 
@@ -161,7 +163,7 @@ docker compose exec -T mongo mongorestore --archive --gzip < cuoti.archive
 docker compose up -d
 ```
 
-迁移前先备份，迁移后检查 `/api/mongo/status` 的 `ready` 和 `/api/dashboard` 的学生/题卡数量。若希望完全禁止启动时从文件自动导入，可在 `docker-compose.yml` 中把 `CUOTI_MONGO_AUTOSYNC` 改为 `"0"`。DSH Skill 在服务器上也可以读同一个 `mongo.json`，或使用 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
+迁移前先备份，迁移后检查 `/api/mongo/status` 的 `ready` 和 `/api/dashboard` 的学生/题卡数量。Java 版没有启动自动导入；真实数据请只使用 `mongodump`/`mongorestore` 迁移。DSH Skill 在服务器上也可以读同一个 `mongo.json`，或使用 `MONGODB_URI`；查询走 `python scripts/db.py`，不要逐张扫 Markdown。
 
 账号数据已经在 MongoDB 里，上面的 `mongodump` / `mongorestore` 会一并迁移 `users`、`account_verifications`、`account_audit` 集合，不需要再单独复制账号文件。
 
@@ -233,7 +235,7 @@ $env:CUOTI_PASSWORD="testpass"
 $env:CUOTI_USERNAME="admin"
 $env:CUOTI_SESSION_SECRET="test-secret"
 $env:CUOTI_WEB_PORT="8790"
-node server.js
+.\start-java.ps1
 ```
 
-打开 `http://127.0.0.1:8790` 会跳转到登录页。账号存储依赖 MongoDB，运行前要先启动 MongoDB；如果数据库里已有超级管理员，上面的 `CUOTI_PASSWORD` 不会覆盖已有账号密码（它是初始超级管理员种子）。
+打开 `http://127.0.0.1:8790/app/`（或访问 `/` 跳转）会进入登录页。账号存储依赖 MongoDB，运行前要先启动 MongoDB；如果数据库里已有超级管理员，上面的 `CUOTI_PASSWORD` 不会覆盖已有账号密码（它是初始超级管理员种子）。

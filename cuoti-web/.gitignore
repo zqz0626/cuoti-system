@@ -5,3 +5,4 @@ backend-java/target/
 test-results/
 playwright-report/
 tests/e2e/.tmp-e2e-home/
+tests/e2e/.tmp-e2e-java-tmp/

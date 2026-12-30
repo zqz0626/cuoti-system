@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
-import { gradeGroup } from '../../../public/core/bank.js'
+import { gradeGroup } from '../lib/core/bank.js'
 import { filterStudents } from '../lib/dashboard'
 import { readPageSize, writePageSize } from '../lib/cuoti-page-size'
 import {

@@ -1,4 +1,4 @@
-import { gradeGroup } from '../../../public/core/bank.js'
+import { gradeGroup } from './core/bank.js'
 import type { BankCard, DashboardData, StudentSummary } from '../types'
 
 /** 学生搜索文本：姓名/年级/分组 + 错题的年级/分组/日期/专题/知识点/错因/来源/难度/状态/标签（不搜题干）。 */

@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiGet } from '../api/client'
-import { bankFilterOptions, filterBankCards, gradeGroup, sortBankCards } from '../../../public/core/bank.js'
+import { bankFilterOptions, filterBankCards, gradeGroup, sortBankCards } from '../lib/core/bank.js'
 import { mergeBankCards, uniqueValues } from '../lib/dashboard'
 import { readPageSize, writePageSize } from '../lib/cuoti-page-size'
 import {

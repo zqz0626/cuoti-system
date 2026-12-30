@@ -1,6 +1,6 @@
 # web/ — 前端源码（Vue 3 + TypeScript + Vite）
 
-这是 cuoti-web 的**唯一前端源码目录**；构建产物输出到 `../public/app/`（由后端作为 `/app/` 托管）。旧版界面（`../public/index.html`、`../public/app.js` 等）是冻结的旧前端，不在本目录维护。
+这是 cuoti-web 的**唯一前端源码目录**；构建产物输出到 `../public/app/`（由后端作为 `/app/` 托管）。旧版 `public/` 页面（`index.html`、`app.js`、登录注册 HTML、`core/`）已移除，`public/` 只保留 `app/` 构建产物、`icons/` 与供 PDF 内联的 `styles.css`。
 
 ## 目录
 
@@ -12,7 +12,7 @@
 | `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`TasksView`、`AiSettingsView`、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
 | `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |
 | `src/components/` | 通用与业务组件（`StatusPill`、`BankCardDetailModal`、`ExportOptionsPanel`、`ReportResult`、`AdminPager`、`audit/`、`intake/` 等） |
-| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染，以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper） |
+| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染，以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper）；`src/lib/core/` 为原 `public/core` 的 `bank.js`/`tags.js`/`text.js` 纯函数 |
 | `src/styles/cuoti.css` | 原 `public/styles.css` 的副本（canonical token 与既有组件类，由 `main.ts` 引入） |
 | `src/styles/app.css` | 新版界面补充样式 |
 | `src/styles/auth.css` | 登录/注册/找回密码页样式 |

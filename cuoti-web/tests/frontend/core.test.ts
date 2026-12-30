@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { escapeHtml, formatNumber } from '../../public/core/text.js'
-import { normalizeTagList } from '../../public/core/tags.js'
-import { bankSearchText, cardType, filterBankCards, gradeGroup, normalizeCardStatus, sortBankCards } from '../../public/core/bank.js'
+import { escapeHtml, formatNumber } from '../../web/src/lib/core/text.js'
+import { normalizeTagList } from '../../web/src/lib/core/tags.js'
+import { bankSearchText, cardType, filterBankCards, gradeGroup, normalizeCardStatus, sortBankCards } from '../../web/src/lib/core/bank.js'
 
 describe('核心文本工具（原生前端与 Vue 共用）', () => {
   it('escapeHtml 转义 HTML 特殊字符并处理空值', () => {

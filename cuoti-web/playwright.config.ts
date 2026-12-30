@@ -26,19 +26,18 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'node server.js',
+    // Java 后端（Spring Boot jar）；需先在 backend-java 执行 mvn -DskipTests package
+    command: 'node tests/e2e/start-java.mjs',
     cwd: here,
-    url: `http://127.0.0.1:${port}/api/dashboard`,
+    url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
-    timeout: 60000,
+    timeout: 120000,
     env: {
       ...process.env,
       CUOTI_HOME: home,
       MONGODB_URI: mongoUri,
       MONGODB_DB: dbName,
-      CUOTI_MONGO_AUTOSYNC: '0',
       CUOTI_WEB_PORT: String(port),
-      CUOTI_WEB_HOST: '127.0.0.1',
       CUOTI_SESSION_SECRET: 'e2e-test-secret',
       CUOTI_PASSWORD: '',
       CUOTI_JOB_CONCURRENCY: '2',

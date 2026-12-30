@@ -5,3 +5,7 @@ data
 screenshots
 docs
 *.zip
+backend-java/target
+tests
+web
+.tmp-e2e-home

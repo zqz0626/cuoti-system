@@ -1,5 +1,7 @@
 # cuoti-web 开发交接指南（给 AI Agent）
 
+> **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
+
 > **主工作副本（2026-12-31 起）**：`G:\work\cuoti-web`（Git 分支 `feature/vue3-ts`）。后端默认只开发 **Java / Spring Boot**（`backend-java/`，IDEA 打开 `pom.xml`）；前端默认只用 **Vue 3 + TypeScript**（`web/`）。Node 后端（`server.js` + `lib/`）冻结为未迁移功能的实现与回退参考，不再新增功能；旧版 `public/` 页面只维持尚未迁移到 Vue 的功能。一键启动：在 `cuoti-web` 运行 `.\start-java.ps1`（默认 `http://127.0.0.1:8080/app/`）；前端热更新 `npm run dev:web` 默认代理到 Java 后端 8080。C 盘旧副本仅作参考/回退。
 
 本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。**接手顺序：先看 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 的交接流程，再看 [ARCHITECTURE.md](./ARCHITECTURE.md) 的系统结构，然后按任务读本文件、[API.md](./API.md)、[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)、[BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)；功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。**

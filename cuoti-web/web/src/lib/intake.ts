@@ -2,8 +2,8 @@
  * 录入页（错题 / 同类型题）的共享类型与纯函数辅助。
  * 字段与旧版 public/app.js 的 intake / similar 流程及 Java 接口保持一致。
  */
-import { gradeGroup } from '../../../public/core/bank.js'
-import { normalizeTagList as normalizeTagListRaw } from '../../../public/core/tags.js'
+import { gradeGroup } from './core/bank.js'
+import { normalizeTagList as normalizeTagListRaw } from './core/tags.js'
 import { assetUrl } from './markdown'
 import type { BankCard, DashboardData, StudentSummary } from '../types'
 

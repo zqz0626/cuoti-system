@@ -17,6 +17,7 @@ services:
       CUOTI_WEB_HOST: 0.0.0.0
       CUOTI_WEB_PORT: 8787
       CUOTI_HOME: /data/.cuoti-system
+      CUOTI_PUBLIC_DIR: /app/public
       CUOTI_CHROME: /usr/bin/chromium
       CUOTI_NO_SANDBOX: "1"
       CUOTI_AI_BASE_URL: ${CUOTI_AI_BASE_URL:-}
@@ -24,7 +25,7 @@ services:
       CUOTI_AI_MODEL: ${CUOTI_AI_MODEL:-}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/cuoti}
       MONGODB_DB: ${MONGODB_DB:-cuoti}
-      CUOTI_MONGO_AUTOSYNC: "1"
+      CUOTI_JOB_WORKER: "1"
     volumes:
       - ./data:/data
     expose:

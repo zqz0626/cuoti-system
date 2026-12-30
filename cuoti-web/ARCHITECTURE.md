@@ -1,5 +1,7 @@
 # 系统架构（Architecture）
 
+> **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
+
 > 适用代码：`main` 与 `feature/community`（以 `main` 为基线；社区差异只在 `feature/community`，见文末）。后台任务队列与 Vue 3 新版前端在 `feature/vue3-ts` 分支开发（尚未合并 `main`），下文分别标注。2026-12-30 核对。
 > 本文回答“系统由什么组成、请求怎么流、数据怎么关联、改动落点在哪”。具体字段看 [API.md](./API.md)，开发约束看 [AGENTS.md](./AGENTS.md)、[BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)、[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)。
 

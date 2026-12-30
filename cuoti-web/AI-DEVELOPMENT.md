@@ -1,5 +1,7 @@
 # AI 开发接手手册（AI Development Handoff）
 
+> **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
+
 > 最后核对：**2026-12-30**。`main` 基线为 `b893f13`（含架构与 AI 交接文档）；`feature/community` 为 `d94772e`；**后台任务队列、自动化测试和 Vue 3 + TypeScript 新版前端在 `feature/vue3-ts` 分支开发，尚未合并 `main`**。代码在变，定位以函数名和文件为准；本文件要在架构/约定变化时同步更新。
 
 ## 0. 可以直接贴给下一位 AI 的启动提示

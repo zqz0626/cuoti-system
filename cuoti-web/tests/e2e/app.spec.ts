@@ -26,18 +26,15 @@ test.beforeAll(async ({ request }) => {
   expect((await card.json()).ok).toBe(true)
 })
 
-test('旧版首页仍正常启动（模块化后），并可跳转到新版界面', async ({ page }) => {
+test('首页重定向到新版 Vue 界面（旧版页面已移除）', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
   await page.goto('/')
+  await expect(page).toHaveURL(/\/app\/#\/overview/)
   await expect(page.locator('#view-title')).toHaveText('总览')
-  await expect(page.locator('#content')).toContainText('错题总数')
-  await expect(page.locator('#content')).toContainText('端到端学生')
-
-  await page.getByRole('link', { name: '新版界面' }).click()
-  await expect(page).toHaveURL(/\/app\//)
-  await expect(page.locator('#view-title')).toHaveText('总览')
+  await expect(page.getByTestId('overview-view')).toContainText('错题总数')
+  await expect(page.getByTestId('overview-view')).toContainText('端到端学生')
   expect(pageErrors).toEqual([])
 })
 
