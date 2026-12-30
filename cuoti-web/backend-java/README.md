@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（21 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（28 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -50,12 +50,20 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
   - `pdf`：`payload { html, filename }` → 无头 Edge/Chrome 生成 PDF（30s 超时）；
   - `data-export`：`payload { studentIds }` → 生成 `cuoti-export` v2 ZIP（默认完整字段，按学生导出关联题卡/同类题/画像/组卷/报告/文档/导入文件，并附组卷与报告 PDF），写入 `data_exports` 与 `data_audit_log`。
 - `GET /api/data/export/catalog`：后台任务页的学生/资料目录（字段清单来自 `export-field-groups.json`）。
+- 分类数据：`GET /api/taxonomy`（年级、30 个专题及知识点/常见错误、错因、难度、状态、`aiEnabled`；资源来自 Node `lib/taxonomy.json`）。
+- 学生：`POST /api/students`（新增，重名 409）、`PATCH /api/student`（改当前年级）。
+- 题卡：`POST /api/cards`、`GET /api/card`、`PATCH /api/card`、`POST /api/card/review`、`GET /api/asset`（前者含 Markdown 正文模板/标签规范化/默认值/同类型题摘要；`PATCH` 含 `拓展` 归并、同类型题正文重建、`relatedWrongIds` 校验；复习次数不小于 0 并同步 `meta.review_count`）。
+- 组卷：`GET /api/papers`、`POST /api/paper`、`DELETE /api/paper?path=`、`POST /api/paper/result`（记录结果并使题卡复习次数 +1）。
+- 学习报告/文档：`GET/POST/DELETE /api/reports/saved`、`GET /api/documents`、`GET /api/reports/weekly`、`GET /api/reports/profile`。
+- 同步 PDF：`POST /api/export/pdf`。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
 **数据导出范围限制**：Java 版 `data-export` 目前只支持按学生导出默认完整字段；若 payload 含非空的 `cardIds/paperIds/reportIds`、`fields` 数组或为 true 的 `privacy` 开关，提交时返回 400 中文说明（这些场景由 Node 版本继续提供）。其余 `data-export` 开关（`includeStudentCards`、`includeStudentProfiles`、`expandLinkedSimilar`、`includeStudentRelated`、`includeStudentPapers`、`includeStudentReports`、`includeStudentDocuments`、`includeStudentImportedFiles`）已支持。
 
-尚未迁移：AI 分析、学生/题卡/组卷/报告/导出导入 CRUD、旧版数据导出/导入接口、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（用 `npm run java:sync-export-fields` 同步）。
+**工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
+
+尚未迁移：AI 分析（`/api/analysis*`）、同类型题查找/保存（`/api/similar/*`）、学生画像历史（`/api/students/profile-analyses`）、旧版数据导出/导入接口、`/api/help`、`/api/mongo/sync`、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）。
 
 ## 代码结构
 
@@ -66,22 +74,27 @@ src/main/java/com/cuoti/web/
 ├─ security/    SessionTokens(Node 兼容 HMAC/scrypt), SessionService, AuthFilter, LoginRateLimiter
 ├─ service/     UserService, DashboardService, AccountBootstrap, AiConfigService, PromptSettingsService, PromptDefaults,
 │               JobQueueService, JobHandler/JobContext/JobOutput, JobHandlerRegistrar,
-│               PdfService, PdfHtml, DataExportService, ExportFieldGroups, StoreZip, BsonValues, Ids
-└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport 等）
+│               PdfService, PdfHtml, DataExportService, ExportFieldGroups, StoreZip, BsonValues, Ids,
+│               StudentService, CardService, PaperService, ReportService, TaxonomyService, AssetService,
+│               WorkspaceRoots, TagUtils, Values
+└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport/
+                Student/Card/Paper/Report/Taxonomy 等）
 src/main/resources/application.yml
 src/main/resources/analysis-prompts-defaults.json   Node 默认提示词导出（npm run java:sync-prompts）
 src/main/resources/export-field-groups.json         Node 导出字段清单导出（npm run java:sync-export-fields）
+src/main/resources/taxonomy.json                    Node 分类数据原样复制（npm run java:sync-taxonomy）
 src/test/java/com/cuoti/web/
 ├─ CompatibilityTest.java      Node 黄金向量（密码哈希、会话签名）
 ├─ PromptSettingsTest.java     默认提示词/标准解析（不依赖 Spring）
 ├─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
 ├─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
-└─ JobsIntegrationTest.java     后台任务集成测试（PDF 任务、data-export ZIP 校验、目录、取消/重试/错误脱敏/跨 owner 隔离）
+├─ JobsIntegrationTest.java     后台任务集成测试（PDF 任务、data-export ZIP 校验、目录、取消/重试/错误脱敏/跨 owner 隔离）
+└─ WorkspaceIntegrationTest.java 工作区集成测试（分类/学生/题卡/同类型题/组卷/报告/文档/图片/同步 PDF）
 ```
 
 ## 注意
 
-- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，直到 J3+ 的工作区写操作与字段级对比完成。
+- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置，并已迁移旧版界面的学生/题卡/组卷/报告主要读写接口；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，直到 J3 剩余（画像历史、同类型题 AI、/api/help 等）与 J4/J5 完成并做字段级对比。
 - 两个后端不要同时执行写任务/后台任务；切换前备份 MongoDB 与 `CUOTI_HOME`。
 - 本机验证时若 Java 报 `AccessDeniedException: ...\Temp\tomcat...`，给 JVM 传 `-Djava.io.tmpdir=<可写目录>` 并把 `TEMP/TMP` 指向该目录（普通开发机通常无此问题）。
 - Java 版调用 Edge/Chrome 打印 PDF 时会带上 `--no-sandbox`：由 JVM 启动的 Chromium 在部分 Windows 环境（例如本机验证环境）不带该参数会卡住直至 30s 超时；打印内容来自本地模板或已登录用户提交并由服务端写入临时文件的 HTML。若你的环境要求保留浏览器沙箱，可自行在 `PdfService` 调整参数。
