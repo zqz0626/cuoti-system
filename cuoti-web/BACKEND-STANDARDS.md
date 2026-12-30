@@ -1,6 +1,6 @@
 ﻿# 后端书写标准与接口规范（Backend Standards）
 
-本文件是 `cuoti-web` 后端（`server.js` + `lib/*.js`）的开发和评审标准。接手修改前先读 `AGENTS.md` 的架构/数据存储章节、本文件和 [API.md](./API.md)。
+本文件是 `cuoti-web` 后端（`server.js` + `lib/*.js`）的开发和评审标准。接手修改前先读 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)、[ARCHITECTURE.md](./ARCHITECTURE.md) 和 `AGENTS.md` 的架构/数据存储章节，再看本文件和 [API.md](./API.md)。
 
 > 技术栈：Node.js ESM，单进程 `server.js`，业务模块在 `lib/`，唯一 npm 运行依赖 `mongodb`。不引入框架、ORM、构建器或测试框架。
 
@@ -12,7 +12,7 @@
 | 账号与权限 | `lib/accounts.js` | 账号、注册/登录、验证码、审批、账号操作审计 | 在别的模块直接读写 `users` 绕过公开函数 |
 | 工作区存储 | `lib/mongo-store.js`、`lib/workspace.js` | 学生/题卡/组卷/文档读写，`ownerId` 隔离 | 绕过 `workspaceCollection()` 写用户数据 |
 | 数据审计/归档 | `lib/data-audit.js` | 审计查询、脱敏、归档读取、`data_audit_log` | 把 `ownerId`、API Key 等字段返回给前端 |
-| 数据导入导出 | `lib/data-transfer.js` | ZIP 导出、导入、PDF 只读文件、转交 | 在别处另写一套打包逻辑 |
+| 数据导入导出 | `lib/data-transfer.js` | ZIP 导出（学生完整资料包=结构化 JSON+PDF；单独组卷/报告=PDF-only）、导入预览/还原、旧版 PDF 只读兼容、超管转交 | 在别处另写一套打包逻辑 |
 | AI 配置与提示词 | `lib/ai-config.js`、`lib/analysis*.js` | 每账号配置、提示词解析、模型调用、错误包装 | 把 `apiKey` 返回浏览器或写日志 |
 | 文件模式兼容 | `lib/data.js`、`lib/paper.js` 等 | 无 Mongo 时的历史读取/写入路径 | 假设 Mongo 模式下一定走文件 |
 | 无依赖工具 | `lib/zip.js`、`lib/tags.js`、`lib/cards.js` 等 | 通用纯函数 | 引入第三方包做本来很小的事 |
@@ -97,8 +97,9 @@
 ## 5. 数据导出 / 导入
 
 - 导出包不包含密码、验证码、AI 设置、API Key、审计日志、未选数据或其他账号数据。
-- 导入时先 `previewImportPackage()` 展示数量与分组，再 `importExportPackage()` 写库；导入数据复制为新副本，同名加「（导入）」，重复 `exportId` 拒绝。
-- PDF 只读文件存 `imported_files`，读取接口需登录且只能读自己（或超级管理员审计范围）的文件；不要直接把磁盘路径暴露给浏览器。
+- 当前导出格式为 `cuoti-export` **version 2**。选择学生时默认导出该学生全部关联资料：`students.json`、`cards.json`（错题+关联同类型题+图片）、`papers.json`、`reports.json`、`profile-analyses.json`、`documents.json`、`imported-files.json` 及对应 PDF；结构化记录必须能被导入还原为可编辑的独立副本（题卡 ID、学生姓名、报告 `cardIds` 等引用要重映射）。单独选择 `paperIds`/`reportIds` 仍保持 PDF-only；导入必须兼容 version 1 旧包。
+- 导入时先 `previewImportPackage()` 展示数量与分组（students/cards/papers/reports/documents/importedFiles/pdfs），再 `importExportPackage()` 写库；导入数据复制为新副本，同名加「（导入）」，重复 `exportId` 拒绝。预览选择学生时应联动选中其全部关联资料；selection 语义和 v2 包内文件见 `ARCHITECTURE.md` 与 `API.md`。
+- 学生包中结构化组卷/报告已经导入时，附带 PDF 不重复写入 `imported_files`；旧版数据包、单独导出的组卷/报告 PDF，以及用户只选 PDF 的情况仍存 `imported_files` 只读，读取接口需登录且只能读自己的文件；不要直接把磁盘路径暴露给浏览器。
 - 导出/导入/转移写 `data_audit_log`，便于审计串联。
 
 ## 6. 安全清单（每次改后端必查）
@@ -134,7 +135,7 @@
 - 切分支前先 `git status --short` 确认工作区；不要把临时测试脚本、截图、真实数据提交进仓库。
 - 提交信息用 `feat:` / `fix:` / `refactor:` / `docs:` / `ui:` / `test:` 前缀，一次提交聚焦一个主题（如 `refactor: move community feature off main`、`docs: add frontend and backend standards`）。
 - 合并前至少完成：`node --check` 相关文件、真实 API/浏览器验证、公开文档同步；不要绕过测试把未验证的分支直接合入主分支。
-- 文档同步矩阵：改接口 → `API.md`；改账号/管理行为 → `lib/docs/HELP-ADMIN.md`、`lib/docs/HELP.md`、`使用文档.md`；改样式/组件 → `DESIGN-SYSTEM.md`；改约定/架构 → `AGENTS.md`；改缓存版本 → `public/sw.js`。
+- 文档同步矩阵：改接口 → `API.md`；改账号/管理行为 → `lib/docs/HELP-ADMIN.md`、`lib/docs/HELP.md`、`使用文档.md`；改样式/组件 → `DESIGN-SYSTEM.md`；改约定/架构 → `AGENTS.md`、`ARCHITECTURE.md`，必要时同步 `AI-DEVELOPMENT.md`；改缓存版本 → `public/sw.js`。
 
 ## 9. 代码格式与验证
 
