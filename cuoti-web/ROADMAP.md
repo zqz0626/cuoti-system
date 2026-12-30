@@ -57,8 +57,8 @@
   - AI：`runAnalysis()` 的上游 fetch 受 `CUOTI_AI_CONCURRENCY`（默认 3），超时 120s 从真正发起请求开始算
   - 单测：`tests/backend/concurrency.test.mjs`
 - [x] 环境变量模板补齐：`.env.example` 增加 `CUOTI_JOB_CONCURRENCY`、`CUOTI_JOB_POLL_MS`、`CUOTI_PDF_CONCURRENCY`、`CUOTI_AI_CONCURRENCY`
-- [ ] 请求访问日志与错误日志（结构化：时间、requestId、方法、路径、状态码、耗时；**不记录** body、query 中的敏感值、密钥；`/api/health` 等探针可降噪）
-- [ ] `GET /api/health`（或 `/healthz`）：返回 `{ok, mongoReady, jobQueueReady, uptime}`，不返回数据/配置；与 `/api/mongo/status` 区分
+- [x] 可选访问日志：`CUOTI_ACCESS_LOG=1` 时每个请求输出 `[access] <requestId> <方法> <路径> <状态码> <耗时>ms`（不含 query/body/cookie/密钥），响应头带 `x-request-id`；实现 `lib/access-log.js`，测试 `tests/backend/access-log.test.mjs`。错误日志的结构化仍待做（当前仍由最外层错误响应 + 控制台记录）
+- [x] `GET /api/health`（兼容 `/healthz`）：无需登录，返回 `{ok, status, mongoReady, jobQueueReady, uptimeSeconds}`，不返回数据/配置；已加入 `jobs-api.test.mjs` 验证
 - [ ] `scripts/dev-seed.mjs`：向**显式指定**的临时库/临时 `CUOTI_HOME` 写入测试学生、错题、组卷、报告（拒绝在非测试库运行；结束时提示清理）
 - [ ] 给后台任务补一个取消/重试的 API 层测试（目前取消/重试由队列单测覆盖，HTTP 测试覆盖了 409 冲突路径）
 

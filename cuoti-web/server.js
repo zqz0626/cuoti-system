@@ -20,6 +20,7 @@ import { notificationStatus } from './lib/notify.js'
 import { enterWorkspace } from './lib/workspace.js'
 import { createJobQueue } from './lib/job-queue.js'
 import { createConcurrencyLimiter } from './lib/concurrency.js'
+import { formatAccessLog } from './lib/access-log.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -38,6 +39,7 @@ const IMPORT_PREVIEW_TTL_MS = 30 * 60 * 1000
 let jobQueue = null
 // 同时运行的 Chromium 打印进程上限（所有 PDF 导出入口共用，含后台任务）
 const pdfLimiter = createConcurrencyLimiter({ max: Number(process.env.CUOTI_PDF_CONCURRENCY) || 2 })
+const ACCESS_LOG_ENABLED = process.env.CUOTI_ACCESS_LOG === '1'
 if (PASSWORD && PASSWORD.length < 12) console.warn('警告：CUOTI_PASSWORD 少于 12 个字符，建议使用更强的密码。')
 
 function cleanupPendingImports() {
@@ -325,6 +327,20 @@ function printPdfWorker(html, filename) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || HOST}`)
+  if (ACCESS_LOG_ENABLED) {
+    const startedAt = process.hrtime.bigint()
+    const requestId = crypto.randomBytes(4).toString('hex')
+    res.setHeader('x-request-id', requestId)
+    let accessLogged = false
+    const writeAccessLog = () => {
+      if (accessLogged) return
+      accessLogged = true
+      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6
+      console.log(formatAccessLog({ id: requestId, method: req.method, pathname: url.pathname, status: res.statusCode, durationMs }))
+    }
+    res.on('finish', writeAccessLog)
+    res.on('close', writeAccessLog)
+  }
   try {
     if (url.pathname === '/logout') {
       clearSession(req, res)
@@ -480,6 +496,19 @@ const server = http.createServer(async (req, res) => {
       loginAttempts.delete(String(ip))
       setSession(req, res, result.user)
       json(res, 200, { ok: true, data: { user: result.user } })
+      return
+    }
+    if (req.method === 'GET' && (url.pathname === '/api/health' || url.pathname === '/healthz')) {
+      const mongoReady = mongoStatus().ready
+      json(res, 200, {
+        ok: true,
+        data: {
+          status: mongoReady ? 'ok' : 'degraded',
+          mongoReady,
+          jobQueueReady: Boolean(jobQueue),
+          uptimeSeconds: Math.round(process.uptime()),
+        },
+      })
       return
     }
     if (authRequired()) {

@@ -423,6 +423,22 @@ POST /api/jobs/:id/retry
 - `pdf` 任务复用 `printPdf()`（本机 Edge/Chrome/Chromium headless）；`data-export` 任务复用 `buildExportPackage()` 并写入导出历史 `data_exports`（`recordExportHistory`）。
 - 典型用法：`POST /api/jobs` 创建 → 轮询 `GET /api/jobs/:id` 直到 `succeeded` → 请求 `result.downloadUrl` 下载；前端新版「后台任务」页面即按此实现。
 
+## 健康检查与访问日志
+
+```http
+GET /api/health
+```
+
+健康检查（等价路径 `/healthz`），**无需登录**，只返回进程/依赖就绪状态，不含数据库名、账号、数据量或配置：
+
+```json
+{ "ok": true, "data": { "status": "ok", "mongoReady": true, "jobQueueReady": true, "uptimeSeconds": 123 } }
+```
+
+`status` 在 MongoDB 未就绪时为 `degraded`。用于负载均衡/监控探针；业务数据是否可读仍以 `/api/*` 的实际响应为准。
+
+访问日志通过 `CUOTI_ACCESS_LOG=1` 开启，每个请求输出 `[access] <requestId> <方法> <路径> <状态码> <耗时>ms`（路径不含 query，不记录 body/cookie/密钥），响应头带 `x-request-id` 便于排查。
+
 ## 大纲
 
 ```http

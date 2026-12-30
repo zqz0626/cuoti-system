@@ -101,6 +101,7 @@ test('后台任务 HTTP API：PDF 与数据导出、参数校验、下载与冲�
       CUOTI_PASSWORD: '',
       CUOTI_JOB_CONCURRENCY: '2',
       CUOTI_JOB_POLL_MS: '120',
+      CUOTI_ACCESS_LOG: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -122,6 +123,15 @@ test('后台任务 HTTP API：PDF 与数据导出、参数校验、下载与冲�
   }
 
   // 初始列表与参数校验
+  const health = await requestJson(base, '/api/health')
+  assert.equal(health.status, 200)
+  assert.equal(health.body.ok, true)
+  assert.equal(health.body.data.status, 'ok')
+  assert.equal(health.body.data.mongoReady, true)
+  assert.equal(health.body.data.jobQueueReady, true)
+  assert.equal(typeof health.body.data.uptimeSeconds, 'number')
+  assert.equal('ownerId' in health.body.data, false)
+
   const empty = await requestJson(base, '/api/jobs')
   assert.equal(empty.status, 200)
   assert.deepEqual(empty.body.data.jobs, [])

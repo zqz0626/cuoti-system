@@ -65,6 +65,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 | `lib/data-transfer.js` | 数据导出/导入、画像单独导出、超管直接复制、导入/导出历史 | `exportCatalog`、`buildExportPackage`、`importExportPackage`、`previewImportPackage`、`transferExportToAccount` |
 | `lib/job-queue.js` | 基于 MongoDB 的持久化后台任务队列：原子领取、并发控制、租约回收、过期清理、结果写 GridFS、错误脱敏 | `createJobQueue`、`enqueue`、`listJobs`、`getJob`、`getDownload`、`cancelJob`、`retryJob`、`recoverStale`、`cleanupExpired` |
 | `lib/concurrency.js` | 进程内 FIFO 并发信号量：PDF 打印与 AI 请求共用实现 | `createConcurrencyLimiter` |
+| `lib/access-log.js` | 访问日志格式化（仅 requestId/方法/路径/状态/耗时，不含 query、body、密钥） | `formatAccessLog` |
 | `lib/data-audit.js` | 超管账号数据审计、日志、注销归档、归档查看；`data_audit_log` 写入 | `listAccountAuditSummariesPage`、`getAccountAuditOverview`、`queryAccountAuditSection`、`archiveAndDeleteWorkspace`、`queryArchiveAuditSection` |
 | `lib/ai-config.js` | 每账号模型配置与提示词/标准/大纲持久化、公开脱敏摘要 | `saveAiConfig`、`publicAiConfig`、`promptSettings`、`aiConfig`、`getAccountAiAuditSummary`、`bindLegacyAiSettings` |
 | `lib/analysis-prompts.js` | 六个固定场景、默认标准/大纲、消息拼装、占位符解析 | `DEFAULT_PROMPT_SCENARIO_IDS`、`DEFAULT_STANDARDS`、`buildAnalysisMessages`、`resolvePromptSettings` |
