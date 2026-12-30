@@ -89,6 +89,15 @@ public class UserService {
             users().updateOne(Filters.eq("_id", user.get("_id")), Updates.set("lastLoginAt", now));
         } catch (Exception ignored) {
         }
+        try {
+            Map<String, Object> audit = new LinkedHashMap<>();
+            audit.put("at", new Date());
+            audit.put("event", "login_success");
+            audit.put("userId", user.get("id"));
+            audit.put("channel", "password");
+            mongo.collection("account_audit").insertOne(BsonValues.toDocument(audit));
+        } catch (Exception ignored) {
+        }
         user.put("lastLoginAt", now);
         return LoginResult.success(publicUser(user));
     }

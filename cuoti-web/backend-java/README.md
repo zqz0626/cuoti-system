@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（47 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（48 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -33,7 +33,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 | `CUOTI_REGISTRATION_MODE` | `approval`（默认）/`open`/`disabled`，当前只反映在 `/api/auth/config` |
 | `CUOTI_SECURE_COOKIE=1` | 会话 cookie 加 `Secure`（HTTPS 部署） |
 | `CUOTI_PUBLIC_DIR` | 静态资源目录，默认 `../public` |
-| `CUOTI_SMTP_HOST` | 只用于 `emailConfigured` 展示；邮件功能尚未迁移 |
+| `CUOTI_SMTP_HOST` / `CUOTI_SMTP_PORT` / `CUOTI_SMTP_USER` / `CUOTI_SMTP_PASS` / `CUOTI_SMTP_FROM` / `CUOTI_SMTP_SECURE` / `CUOTI_SMTP_STARTTLS` / `CUOTI_SMTP_TLS_INSECURE` / `CUOTI_SMTP_TIMEOUT_MS` | 注册/登录/改密/找回密码的邮箱验证码发送（与 Node `lib/notify.js` 同一组配置；端口默认 465/587、SECURE 默认按端口、STARTTLS 默认开启、FROM 支持 `名字 <地址>`）。未配置或缺少密码时 `emailConfigured=false`，`/api/auth/config` 的 `registrationEnabled=false`，注册与验证码接口返回 503。`/api/account` 的 `notification.emailConfigured` 同步反映 |
 | `CUOTI_AI_SETTINGS_FILE` | 每账号 AI 设置的基础路径，默认 `CUOTI_HOME/ai-settings.json`（实际写入同目录下 `ai-settings-accounts/<ownerId>.json`） |
 | `CUOTI_AI_BASE_URL` / `CUOTI_AI_API_KEY` / `CUOTI_AI_MODEL` | 环境变量模型配置（只对当前超级管理员；无账号时为 `local` 可见，与 Node 类似） |
 | `CUOTI_JOB_CONCURRENCY` / `CUOTI_JOB_POLL_MS` | 后台任务并发数（默认 2）与轮询间隔（默认 1000ms，最小 100ms）；测试可用 Spring 属性 `cuoti.job-concurrency` / `cuoti.job-poll-ms` 覆盖 |
@@ -68,6 +68,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 - 数据导入还原：`POST /api/data/import/preview`（原始 ZIP → 预览 + 30 分钟 token）、`POST /api/data/import/confirm`（token + 选择 + fileName）、`POST /api/data/import`（直接导入）；学生重名自动改名并深层替换姓名，题卡/组卷/报告/文档/导入文件重映射新 `_id`，图片还原为 data URL，PDF 写入 `imported_files`，同 `exportId` 防重复导入，写 `data_imports` 与 `data_audit_log`。
 - 直接复制：`POST /api/data/transfer`（仅超级管理员；把所选数据导出后导入目标已启用账号，写 `data_transferred` 审计；数据选择沿用 Java 后台导出限制，仅支持按学生 `studentIds`，按题目复制仍由 Node 提供）。
 - 超级管理员（第一批）：`GET /api/admin/users`、`POST /api/admin/users/review`（注册审批）；`GET/PATCH/DELETE /api/superadmin/users`、`POST /api/superadmin/users/delete-batch`（分页筛选、改名与冻结、注销/批量注销，先归档工作区）；`GET /api/superadmin/account-requests`、`POST .../review`、`POST .../delete`、`POST .../delete-batch` 与用户侧 `/api/account/requests`（GET/POST/PATCH）、`POST /api/account/requests/withdraw`（邮箱修改/注销申请）；`GET /api/superadmin/data-audits`（账号/归档/事件摘要、归档详情、账号数据详情）、`GET /api/superadmin/audit/logs`。所有超管接口先校验登录用户角色，非超管 403「需要超级管理员权限」；业务层再校验操作者仍是启用的超管。
+- 登录与验证：`POST /api/register/email/send`、`POST /api/register`（approval/open 模式、邮箱验证码、账号编号从已有最大 accountId 续号）；`POST /api/auth/login-code/send|verify`（邮箱验证码登录并下发 cookie）；`POST /api/auth/password/send|reset`（找回密码，旧密码与旧会话失效）；`POST /api/account/password/email-code`、`POST /api/account/password`（登录后改密，sessionVersion+1 并下发新 cookie）；`PATCH /api/account`（显示名/profile/生日/头像裁剪，写 `profile_updated`）与 `GET /api/account/avatar/{id}`（GridFS `account_avatars`，仅本人可读，替换头像删除旧文件）；`POST /api/account/identities/send-code|verify` 与 Node 一致返回 403「修改邮箱需要提交申请并由管理员审核」；`POST /api/login` 补写 `login_success` 审计。验证码：10 分钟有效、60 秒冷却、每小时最多 5 次、最多尝试 5 次、HMAC-SHA256 存 `codeHash`，集合 `account_verifications`；SMTP 用 `spring-boot-starter-mail`（`CUOTI_SMTP_*`，见上表）。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
@@ -75,7 +76,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 **工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
 
-尚未迁移：旧版同步导出 `/api/data/export` 的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、`/api/mongo/sync`、账号完整功能（注册/邮箱验证码/登录码/找回密码/身份绑定/`PATCH /api/account` 个人资料与头像/登录成功写 `account_audit`）、详细审计分栏接口（`/api/superadmin/audit/accounts|account|account-item|archive|archive-item`）（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
+尚未迁移：旧版同步导出 `/api/data/export` 的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、`/api/mongo/sync`、详细审计分栏接口（`/api/superadmin/audit/accounts|account|account-item|archive|archive-item`）与 `/api/superadmin/*` 中其余未列接口、短信验证码通道（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
 
 ## 代码结构
 
@@ -90,7 +91,7 @@ src/main/java/com/cuoti/web/
 │               StudentService, CardService, PaperService, ReportService, TaxonomyService, AssetService,
 │               WorkspaceRoots, TagUtils, Values, AnalysisPrompts, AnalysisService, AnalyzeService,
 │               SimilarService, ModelErrors, ProfileAnalysisService, TransferService, TransferImportService,
-│               AccountAdminService, DataAuditService
+│               AccountAdminService, DataAuditService, AccountAuthService, MailService
 └─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport/
                 Student/Card/Paper/Report/Taxonomy/Ai/ProfileAnalysis/Help/SuperAdmin/AccountRequest 等）
 src/main/resources/application.yml
@@ -110,7 +111,8 @@ src/test/java/com/cuoti/web/
 ├─ ProfileHelpIntegrationTest.java 画像历史集成测试（增删改查、标题规则、启动回填）与 /api/help
 ├─ TransferExportIntegrationTest.java 导出集成测试（按学生完整包、组卷/报告 PDF-only、画像包、导出/导入历史、导入 PDF 下载）
 ├─ TransferImportIntegrationTest.java 导入集成测试（包校验、预览→确认还原与改名/ID 重映射/防重复导入、直接复制给账号）
-└─ SuperAdminIntegrationTest.java 超级管理员集成测试（匿名/非超管拦截、注册审批、账号分页与修改冻结、注销归档、账号申请、数据审计）
+├─ SuperAdminIntegrationTest.java 超级管理员集成测试（匿名/非超管拦截、注册审批、账号分页与修改冻结、注销归档、账号申请、数据审计）
+└─ AuthVerificationIntegrationTest.java 登录与验证集成测试（本地假 SMTP：注册验证码/审批、邮箱验证码登录、改密与旧会话失效、找回密码、资料与头像、身份修改转申请）
 ```
 
 ## 注意
