@@ -779,7 +779,7 @@ messages[1] = { role: "user", content: 提示词模板（{{standard}} 替换为�
 {"role":"question","url":"data:image/png;base64,..."}
 ```
 
-角色：`question`、`student_answer`、`correct_answer`、`score_sheet`、`chart`、`page`。一次最多 8 张。提示词和场景细节见 [cuoti-system/ANALYSIS-PROMPTS.md](../cuoti-system/ANALYSIS-PROMPTS.md)。
+角色：`question`、`student_answer`、`correct_answer`、`score_sheet`、`chart`、`page`。一次最多 8 张。
 
 ## 同类型题 / 题库
 
