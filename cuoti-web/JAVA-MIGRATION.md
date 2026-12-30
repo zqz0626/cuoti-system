@@ -83,10 +83,11 @@ cuoti-web/
 | 同类型题 | ✅ | `POST /api/similar/find`（从错题正文提取题目/答案/思路与图片，调用 similar_question，规范化返回 items）、`POST /api/similar/save`（Markdown 图片抽取与角色、图片去重、标签规范化、SHA-1 去重键；重复题只合并 `relatedWrongIds`，写入 cards 的 similar 文档）、`POST /api/similar/analyze`（已有同类型题或草稿的普通题目分析，不总结错因） |
 | 静态页面 | ✅ | `/` 旧版页面壳、`/app/` Vue 页面、`/login` 等；`public/` 原样复用 |
 | 空库管理员初始化 | ✅ | Mongo 空库 + `CUOTI_PASSWORD` 时按 Node users 文档结构创建 super_admin（已有账号不动） |
-| 测试 | ✅ | `mvn test` **41/41**：Node 兼容黄金向量 3 + 基础 API 集成 6 + 提示词解析 2 + AI 设置/连接测试（本地 stub 上游）4 + 后台任务集成 6 + 工作区集成 7（分类、学生、题卡/同类型题/复习、组卷/结果、报告/文档/汇总、图片与同步 PDF）+ AI 分析集成 6（场景列表、提示词/标准/覆盖、错误包装、录入草稿 AI 与本地回退、同类型题保存/去重合并、find/analyze；模型上游为本地 stub，不调用真实付费服务）+ **画像与帮助集成 3**（画像增删改查与标题规则、默认标题启动回填幂等、帮助文档）+ **导出集成 4**（按学生完整包与导出历史、组卷/报告 PDF-only 包、画像导出包与 kind=profiles、导入 PDF 下载/导入历史/校验报错）；均使用临时库/临时 home 并清理 |
+| 数据导入还原与直接复制 | ✅ | `POST /api/data/import/preview`（原始 ZIP，返回预览 + 30 分钟内存 token，按 owner 绑定）、`POST /api/data/import/confirm`（token + 选择 + fileName；成功后 token 失效）、`POST /api/data/import`（直接导入）、`POST /api/data/transfer`（仅超级管理员；把所选数据导出后导入目标已启用账号，写入 `data_transferred` 审计）。按 Node 语义：学生重名自动改名（`（导入）`/`（导入2）`…）并深层替换姓名；题卡/组卷/报告/文档/导入文件生成新 `_id`，题卡 `relatedWrongIds`、组卷 `items`/`results`、报告/文档 `cardIds` 重映射；图片 `images/*` 还原为 data URL；PDF 字节写入 `imported_files`；同一 `exportId` 不能重复导入同一账号；写 `data_imports` 与 `data_audit_log`。限制：`/api/data/transfer` 的数据选择沿用 Java 后台导出限制（仅按学生 `studentIds`），按题目复制仍由 Node 提供 |
+| 测试 | ✅ | `mvn test` **45/45**：Node 兼容黄金向量 3 + 基础 API 集成 6 + 提示词解析 2 + AI 设置/连接测试（本地 stub 上游）4 + 后台任务集成 6 + 工作区集成 7（分类、学生、题卡/同类型题/复习、组卷/结果、报告/文档/汇总、图片与同步 PDF）+ AI 分析集成 6（场景列表、提示词/标准/覆盖、错误包装、录入草稿 AI 与本地回退、同类型题保存/去重合并、find/analyze；模型上游为本地 stub，不调用真实付费服务）+ 画像与帮助集成 3（画像增删改查与标题规则、默认标题启动回填幂等、帮助文档）+ 导出集成 4（按学生完整包与导出历史、组卷/报告 PDF-only 包、画像导出包与 kind=profiles、导入 PDF 下载/导入历史/校验报错）+ **导入集成 3**（包校验与 403/过期 token、完整资料包预览→确认还原与改名/ID 重映射/防重复导入、直接复制给账号）+ **任务 worker 开关 1**；均使用临时库/临时 home 并清理 |
 | 浏览器验证 | ✅ | 用 `scripts/dev-seed.mjs` 的临时数据启动 Java 服务：Playwright 验证 `/app/` 总览（学生=2）、学生详情、题库筛选；**AI 设置页**完成模型配置保存（密钥不回显）、默认标准只读、自定义标准/大纲新增编辑删除、设为默认、最终预览合并与页面内确认删除；**后台任务页**从 catalog 勾选学生提交数据导出、等到成功并下载 ZIP；全程控制台 0 错误。下载的 ZIP 再用 Node `previewImportPackage` 与真实 `importExportPackage`（临时库）导入验证：1 学生 / 3 题卡（同类题关联 ID 正确重映射）/ 1 组卷 / 1 报告 / 导入记录与审计各 1 条。本轮另用同一套种子库对 Java 服务做真实数据 API 烟测：分类、读取题卡/同类型题、学生新增与改年级、题卡新增/编辑/复习、组卷新增/结果/删除、报告新增/删除、周报汇总、文档、同步 PDF 全部成功 |
 
-**已验证可用的前端页面（Java 后端）**：新版 `/app/` 的「总览、学生、题库（只读筛选/搜索）、后台任务（catalog/提交/轮询/下载）、AI 设置（完整读写/测试连接/预览）」全部可用。旧版 `/` 的学生/题卡/组卷/报告、画像历史、帮助、AI 分析/录入草稿/同类型题、导出页的按学生/组卷/报告/画像导出与导出历史相关接口已迁移（见上表，AI 链路只在本地 stub 上游上验证），但这些旧页面尚未在浏览器里逐项回归；导入预览/确认/还原（`POST /api/data/import*`）、`/api/data/transfer`、账号完整功能与审计等仍由 Node 提供，Java 中会 404。
+**已验证可用的前端页面（Java 后端）**：新版 `/app/` 的「总览、学生、题库（只读筛选/搜索）、后台任务（catalog/提交/轮询/下载）、AI 设置（完整读写/测试连接/预览）」全部可用。旧版 `/` 的学生/题卡/组卷/报告、画像历史、帮助、AI 分析/录入草稿/同类型题、导出页的按学生/组卷/报告/画像导出与导出历史、导入预览/确认还原与导入 PDF 下载相关接口已迁移（见上表，AI 链路只在本地 stub 上游上验证），但这些旧页面尚未在浏览器里逐项回归；仍由 Node 提供：旧版同步导出的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、账号完整功能与审计、`/api/mongo/sync`。**混合切流与回退步骤见 [JAVA-CUTOVER.md](./JAVA-CUTOVER.md)。**
 
 ## 4. 未迁移清单（后续阶段）
 
@@ -105,10 +106,11 @@ cuoti-web/
 - ✅ 学生画像历史 `GET/POST/PATCH/DELETE /api/students/profile-analyses`（默认标题规则与启动回填）与 `GET /api/help`（测试见 `ProfileHelpIntegrationTest`）；`/api/similar/*` 在 J4 完成。
 - ⏳ 仅剩 `GET /api/mongo/sync` 仍由 Node 提供（会改动真实数据，不纳入自动化测试）。
 
-### Phase J4：AI 分析与导出导入（进行中，AI 与旧版导出已完成；导入未迁移）
+### Phase J4：AI 分析与导出导入（进行中：AI、旧版导出与导入还原已完成；部分导出选项与超管归档未迁移）
 - ✅ `/api/analysis/scenarios`、`/api/analysis`、`/api/analyze`、`/api/similar/find`、`/api/similar/save`、`/api/similar/analyze` 已迁移（见第 3 节）；测试见 `AiAnalysisIntegrationTest`（本地 stub 上游）。
 - ✅ `POST /api/data/export`（按学生完整包；只选组卷/报告时 PDF-only 包）、`/api/data/export/profiles`、导出历史 `/api/data/export/history`、导入历史 `/api/data/import/history`、`/api/imported-files/{id}` 已迁移（见第 3 节；测试见 `TransferExportIntegrationTest`）。
-- ⏳ 导入预览/确认/还原（`POST /api/data/import/preview|confirm`、`POST /api/data/import`）、`/api/data/transfer`、后台 `data-export` 的题卡/组卷/报告/自定义字段/匿名选择（`jobs` 版本仍只支持按学生默认完整字段）；旧版同步导出按题目导出、自定义字段、匿名/隐藏字段与学生混选仍返回中文 400。
+- ✅ 导入预览/确认/还原（`POST /api/data/import/preview|confirm`、`POST /api/data/import`）与 `/api/data/transfer`（仅超级管理员，选择范围沿用 Java 导出限制）已迁移（见第 3 节；测试见 `TransferImportIntegrationTest`）。
+- ⏳ 后台 `data-export` 的题卡/组卷/报告/自定义字段/匿名选择（`jobs` 版本仍只支持按学生默认完整字段）；旧版同步导出按题目导出、自定义字段、匿名/隐藏字段与学生混选仍返回中文 400；`/api/data/transfer` 的按题目复制仍由 Node 提供。
 - ⏳ 数据审计/注销归档接口（超管）。
 
 ### Phase J5：账号全功能与运维
@@ -148,9 +150,9 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 ## 6. 已知差异与风险
 
-- **未迁移接口**：除第 3 节列表外的 API 在 Java 中会返回 404；尚未迁移的主要是数据导入还原（`POST /api/data/import/preview|confirm`、`POST /api/data/import`、`/api/data/transfer`）、后台 `data-export` 的题卡/组卷/报告/自定义字段/匿名选择与旧版同步导出的按题目/自定义字段/匿名选项、账号完整功能与验证码/审批/审计、数据审计归档与 `/api/mongo/sync` → 目前还不适合直接替换生产 Node。
+- **未迁移接口**：除第 3 节列表外的 API 在 Java 中会返回 404；尚未迁移的主要是后台 `data-export` 的题卡/组卷/报告/自定义字段/匿名选择与旧版同步导出的按题目/自定义字段/匿名选项（`/api/data/export`、`/api/data/transfer` 的按题目选择仍走 Node）、账号完整功能与验证码/审批/审计、数据审计归档与 `/api/mongo/sync` → 目前还不适合直接替换生产 Node，请按 [JAVA-CUTOVER.md](./JAVA-CUTOVER.md) 做混合路由切流。
 - **AI 分析**：`/api/analysis*`、`/api/similar/*` 按 Node 逻辑迁移（模型配置选择、提示词/标准/大纲拼装、图片角色、JSON 解析、错误中文包装与脱敏、并发上限）；`/api/analyze` 的本地规则为 Java 重写（关键词/年级匹配规则与 Node 对齐）。目前仅用本地 stub 上游做自动化验证，未对真实付费模型服务做端到端回归；切流前建议用一套真实配置各跑一次错题分析、找同类型题、同类型题分析。
-- **后台任务范围差异**：Java 版 `data-export` 目前只支持按学生导出默认完整字段（限 `studentIds`），其它选择方式由 Node 版本承担；`pdf` 任务完全等价。两端共用 `generation_jobs` 集合与 `job_files` GridFS，但**切流期间只让一端执行任务**。Java 版 PDF 在 Windows 上也带 `--no-sandbox`（见 J2 说明）。
+- **后台任务范围差异**：Java 版 `data-export` 目前只支持按学生导出默认完整字段（限 `studentIds`），其它选择方式由 Node 版本承担；`pdf` 任务完全等价。两端共用 `generation_jobs` 集合与 `job_files` GridFS，但**切流期间只让一端执行任务**：阶段 A 由 Node 运行 worker，Java 用 `CUOTI_JOB_WORKER=0` 启动（队列初始化、`/api/jobs` 接口可用，只是不领取任务）；停掉 Node 后去掉该变量即可让 Java 接管。Java 版 PDF 在 Windows 上也带 `--no-sandbox`（见 J2 说明）。
 - **工作区接口差异**：Java 版工作区接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 root 目录存在，否则返回 409「还没有建库，先运行 /错题 建库」。Java 对校验错误统一返回 400、资源不存在 404、重名 409（Node 多数在路由外层转成 500），错误文案保持一致。尚未迁移：`/api/mongo/sync`。
 - **审计日志**：Java 登录暂未写 `account_audit`（`login_success`），J5 补齐；不影响登录本身。
 - **文件模式**：Node 在无 Mongo 时有历史文件回退；Java 首版只支持 MongoDB（生产当前就是 Mongo），不实现文件回退。
@@ -180,6 +182,8 @@ npm run java:sync-taxonomy        # 仅在 Node 侧改动了 lib/taxonomy.json �
 npm run java:sync-help            # 仅在 Node 侧改动了 lib/docs/HELP*.md 时
 ```
 
-本轮（Round 7）记录：`mvn test` **41/41** 通过（新增画像与帮助集成 3 项、导出集成 4 项）；`mvn -DskipTests package` 成功。新增 Java 版：学生画像历史（含默认标题与启动回填）、`GET /api/help`、旧版同步导出（按学生完整包 / 组卷报告 PDF-only 包 / 画像包）、导出与导入历史、导入 PDF 下载；并修正导出历史 `kind` 与 Node 一致（`cuoti-profile-export` → `profiles`）。仍由 Node 承担：数据导入预览/确认/还原、`/api/data/transfer`、后台导出的非学生选择方式、账号完整功能与审计、`/api/mongo/sync`。Node 侧 Playwright E2E 仍以 Node 为后端，前端代码未改动。
+本轮（Round 8，最后一轮）记录：`mvn test` **45/45** 通过（新增导入集成 3 项、任务 worker 开关 1 项）；`mvn -DskipTests package` 成功。新增 Java 版：数据导入预览/确认/直接导入（`POST /api/data/import/preview|confirm|import`）、直接复制给账号（`POST /api/data/transfer`，仅超管）、`CUOTI_JOB_WORKER=0` 任务 worker 开关（混合切流时只让一端跑 worker）；新增 `JAVA-CUTOVER.md`（阶段 A 混合路由、灰度步骤、验证清单、回退方案、未迁移缺口）与 `Caddyfile.hybrid` 示例；文档链接检查通过。仍由 Node 承担：`/api/data/export` 的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、账号完整功能与审计、`/api/mongo/sync`。**未做真实数据的切流演练**；旧版页面与混合路由的浏览器端到端回归尚未执行，切流前需按 `JAVA-CUTOVER.md` 3.3 在预发环境走一遍。
+
+Round 7 记录：`mvn test` **41/41** 通过（新增画像与帮助集成 3 项、导出集成 4 项）；`mvn -DskipTests package` 成功。新增 Java 版：学生画像历史（含默认标题与启动回填）、`GET /api/help`、旧版同步导出（按学生完整包 / 组卷报告 PDF-only 包 / 画像包）、导出与导入历史、导入 PDF 下载；并修正导出历史 `kind` 与 Node 一致（`cuoti-profile-export` → `profiles`）。
 
 Round 6 记录：`mvn test` **34/34** 通过（新增 AI 分析集成 6 项，模型上游为本地 stub）；`mvn -DskipTests package` 成功；前端 typecheck 与 build 在 G 盘通过且无产物差异。Round 5 完成工作区集成 7 项与种子库真实数据 API 烟测。

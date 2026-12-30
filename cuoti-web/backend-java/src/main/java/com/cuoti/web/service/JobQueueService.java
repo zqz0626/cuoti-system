@@ -134,6 +134,10 @@ public class JobQueueService {
         }
         try {
             init();
+            if (!settings.jobWorker()) {
+                log.info("后台任务 worker 已禁用（CUOTI_JOB_WORKER=0）：队列已初始化，仅提供 /api/jobs 接口，任务由另一端执行");
+                return;
+            }
             start();
             log.info("后台任务队列已启动（并发 {}，轮询 {} ms）", settings.jobConcurrency(), settings.jobPollMs());
         } catch (Exception error) {

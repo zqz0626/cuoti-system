@@ -12,6 +12,7 @@ public class JobSettings {
 
     private final int jobConcurrency;
     private final int jobPollMs;
+    private final boolean jobWorker;
     private final long leaseMs;
     private final long retentionMs;
     private final int maxAttempts;
@@ -23,6 +24,9 @@ public class JobSettings {
     public JobSettings(Environment env) {
         this.jobConcurrency = Math.max(1, intValue(env, "cuoti.job-concurrency", "CUOTI_JOB_CONCURRENCY", 2));
         this.jobPollMs = Math.max(100, intValue(env, "cuoti.job-poll-ms", "CUOTI_JOB_POLL_MS", 1000));
+        String workerFlag = text(env, "cuoti.job-worker", "CUOTI_JOB_WORKER");
+        this.jobWorker = workerFlag.isEmpty() || !("0".equals(workerFlag) || "false".equalsIgnoreCase(workerFlag)
+                || "off".equalsIgnoreCase(workerFlag) || "no".equalsIgnoreCase(workerFlag));
         this.leaseMs = Math.max(1000L, longValue(env, "cuoti.job-lease-ms", "CUOTI_JOB_LEASE_MS", 10L * 60 * 1000));
         this.retentionMs = Math.max(1000L, longValue(env, "cuoti.job-retention-ms", "CUOTI_JOB_RETENTION_MS", 7L * 24 * 60 * 60 * 1000));
         this.maxAttempts = Math.max(1, intValue(env, "cuoti.job-max-attempts", "CUOTI_JOB_MAX_ATTEMPTS", 2));
@@ -67,6 +71,10 @@ public class JobSettings {
 
     public int jobPollMs() {
         return jobPollMs;
+    }
+
+    public boolean jobWorker() {
+        return jobWorker;
     }
 
     public long leaseMs() {

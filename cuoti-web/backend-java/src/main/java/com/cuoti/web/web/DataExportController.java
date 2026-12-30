@@ -3,6 +3,7 @@ package com.cuoti.web.web;
 import com.cuoti.web.security.AuthFilter;
 import com.cuoti.web.service.BsonValues;
 import com.cuoti.web.service.DataExportService;
+import com.cuoti.web.service.TransferImportService;
 import com.cuoti.web.service.TransferService;
 import com.cuoti.web.service.Values;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,17 +31,21 @@ import java.util.Map;
  * - POST /api/data/export：按学生导出完整资料包（默认完整字段）；或只选组卷/报告导出 PDF-only 包
  * - POST /api/data/export/profiles：学生画像分析导出包
  * - GET  /api/imported-files/{id}：下载导入的 PDF
- * 尚未迁移：按题目导出、自定义字段/匿名选项、导入预览/确认/还原（POST /api/data/import*）、/api/data/transfer。
+ * - POST /api/data/import/preview|confirm、POST /api/data/import：导入预览/确认/直接还原
+ * - POST /api/data/transfer：超级管理员把数据直接复制给另一个已启用账号
+ * 尚未迁移：按题目导出、自定义字段/匿名选项。
  */
 @RestController
 public class DataExportController {
 
     private final DataExportService exports;
     private final TransferService transfer;
+    private final TransferImportService imports;
 
-    public DataExportController(DataExportService exports, TransferService transfer) {
+    public DataExportController(DataExportService exports, TransferService transfer, TransferImportService imports) {
         this.exports = exports;
         this.transfer = transfer;
+        this.imports = imports;
     }
 
     @GetMapping("/api/data/export/catalog")
@@ -137,6 +142,90 @@ public class DataExportController {
                 .header("Content-Disposition", "inline; filename=\"imported.pdf\"; filename*=UTF-8''" + encoded)
                 .header("Cache-Control", "no-store")
                 .body(file.bytes());
+    }
+
+    @PostMapping("/api/data/import/preview")
+    public ApiResponse<Map<String, Object>> importPreview(@RequestBody(required = false) byte[] body,
+                                                          HttpServletRequest request) {
+        byte[] buffer = body == null ? new byte[0] : body;
+        if (buffer.length == 0) throw new ApiException(400, "请选择要导入的数据包");
+        String ownerId = AuthFilter.ownerId(request);
+        try {
+            Map<String, Object> preview = imports.previewImportPackage(buffer);
+            String token = imports.savePendingImport(ownerId, buffer);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("token", token);
+            data.putAll(preview);
+            return ApiResponse.ok(data);
+        } catch (ApiException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ApiException(400, errorMessage(error, "读取数据包失败"));
+        }
+    }
+
+    @PostMapping("/api/data/import/confirm")
+    public ApiResponse<Map<String, Object>> importConfirm(@RequestBody(required = false) Map<String, Object> body,
+                                                          HttpServletRequest request) {
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : body;
+        String ownerId = AuthFilter.ownerId(request);
+        String token = payload.get("token") == null ? "" : String.valueOf(payload.get("token")).trim();
+        byte[] pending = imports.getPendingImport(ownerId, token);
+        if (pending == null) throw new ApiException(400, "导入预览已过期，请重新选择文件");
+        String fileName = payload.get("fileName") == null ? "" : String.valueOf(payload.get("fileName"));
+        try {
+            Map<String, Object> result = imports.importExportPackage(ownerId, pending, currentUser(request),
+                    payload.get("selection"), fileName);
+            imports.removePendingImport(token);
+            return ApiResponse.ok(result);
+        } catch (ApiException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ApiException(400, errorMessage(error, "导入失败"));
+        }
+    }
+
+    @PostMapping("/api/data/import")
+    public ApiResponse<Map<String, Object>> importDirect(@RequestBody(required = false) byte[] body,
+                                                         HttpServletRequest request) {
+        byte[] buffer = body == null ? new byte[0] : body;
+        if (buffer.length == 0) throw new ApiException(400, "请选择要导入的数据包");
+        try {
+            return ApiResponse.ok(imports.importExportPackage(AuthFilter.ownerId(request), buffer,
+                    currentUser(request), null, ""));
+        } catch (ApiException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new ApiException(400, errorMessage(error, "导入失败"));
+        }
+    }
+
+    @PostMapping("/api/data/transfer")
+    public ApiResponse<Map<String, Object>> transferDirect(@RequestBody(required = false) Map<String, Object> body,
+                                                           HttpServletRequest request) {
+        Map<String, Object> current = currentUser(request);
+        Object role = current == null ? null : current.get("role");
+        if (current == null || !"super_admin".equals(role)) {
+            throw new ApiException(403, "只有超级管理员可以直接把数据复制给账号");
+        }
+        Map<String, Object> payload = body == null ? new LinkedHashMap<>() : body;
+        String targetUserId = payload.get("targetUserId") == null ? "" : String.valueOf(payload.get("targetUserId"));
+        String ownerId = Values.truthy(current.get("id")) ? String.valueOf(current.get("id"))
+                : AuthFilter.ownerId(request);
+        try {
+            return ApiResponse.ok(imports.transferToAccount(ownerId, payload, targetUserId, current));
+        } catch (ApiException error) {
+            throw error;
+        } catch (IllegalArgumentException error) {
+            throw new ApiException(400, error.getMessage());
+        } catch (Exception error) {
+            throw new ApiException(400, errorMessage(error, "复制失败"));
+        }
+    }
+
+    private static String errorMessage(Exception error, String fallback) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? fallback : message;
     }
 
     private static ResponseEntity<byte[]> zipResponse(byte[] bytes, String filename) {

@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（41 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（45 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -36,6 +36,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 | `CUOTI_AI_BASE_URL` / `CUOTI_AI_API_KEY` / `CUOTI_AI_MODEL` | 环境变量模型配置（只对当前超级管理员；无账号时为 `local` 可见，与 Node 类似） |
 | `CUOTI_JOB_CONCURRENCY` / `CUOTI_JOB_POLL_MS` | 后台任务并发数（默认 2）与轮询间隔（默认 1000ms，最小 100ms）；测试可用 Spring 属性 `cuoti.job-concurrency` / `cuoti.job-poll-ms` 覆盖 |
 | `CUOTI_JOB_LEASE_MS` / `CUOTI_JOB_RETENTION_MS` / `CUOTI_JOB_MAX_ATTEMPTS` | 任务租约（默认 10 分钟）、结果保留（默认 7 天）、最大尝试次数（默认 2）；对应 Spring 属性 `cuoti.job-lease-ms` 等 |
+| `CUOTI_JOB_WORKER` | 设为 `0`/`false`/`off` 时只初始化任务队列、提供 `/api/jobs` 接口但不领取任务（混合切流阶段 A 让 Node 继续执行任务）；默认开启；Spring 属性 `cuoti.job-worker` |
 | `CUOTI_PDF_CONCURRENCY` | 同时打印 PDF 的浏览器上限（默认 2）；Spring 属性 `cuoti.pdf-concurrency` |
 | `CUOTI_CHROME` / `CUOTI_EDGE` | 指定用于打印 PDF 的 Chrome/Edge 可执行文件；不设置时自动查找 Windows Edge 或 Linux chromium/google-chrome |
 | `CUOTI_NO_SANDBOX=1` | 额外给浏览器加 `--disable-dev-shm-usage`（Linux 总是加）；Java 版在所有平台都会带 `--no-sandbox`，见下方注意 |
@@ -62,6 +63,8 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 - 学生画像历史：`GET/POST/PATCH/DELETE /api/students/profile-analyses`（默认标题「日期 · 置信度 · 学生姓名」、自定义标题保护、改内容重算标题、启动回填旧默认标题）。
 - 应用内帮助：`GET /api/help`（普通用户：内置完整说明 + 根目录可选标准/手册；超级管理员：管理员帮助；文档资源由 `npm run java:sync-help` 同步）。
 - 旧版同步导出/历史：`POST /api/data/export`（按学生完整资料包；只选 `paperIds`/`reportIds` 时为 PDF-only 包）、`POST /api/data/export/profiles`（`cuoti-profile-export` v1）、`GET /api/data/export/history`、`GET /api/data/import/history`、`GET /api/imported-files/{id}`（inline PDF 下载）。
+- 数据导入还原：`POST /api/data/import/preview`（原始 ZIP → 预览 + 30 分钟 token）、`POST /api/data/import/confirm`（token + 选择 + fileName）、`POST /api/data/import`（直接导入）；学生重名自动改名并深层替换姓名，题卡/组卷/报告/文档/导入文件重映射新 `_id`，图片还原为 data URL，PDF 写入 `imported_files`，同 `exportId` 防重复导入，写 `data_imports` 与 `data_audit_log`。
+- 直接复制：`POST /api/data/transfer`（仅超级管理员；把所选数据导出后导入目标已启用账号，写 `data_transferred` 审计；数据选择沿用 Java 后台导出限制，仅支持按学生 `studentIds`，按题目复制仍由 Node 提供）。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
@@ -69,7 +72,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 **工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
 
-尚未迁移：数据导入预览/确认/还原（`POST /api/data/import/preview|confirm`、`POST /api/data/import`）、`/api/data/transfer`、后台 `data-export` 的非学生选择方式、`/api/mongo/sync`、账号完整功能与验证码/审批/审计等（详见 `../JAVA-MIGRATION.md` 第 4 节）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
+尚未迁移：旧版同步导出 `/api/data/export` 的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、`/api/mongo/sync`、账号完整功能与验证码/审批/审计等（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
 
 ## 代码结构
 
@@ -83,7 +86,7 @@ src/main/java/com/cuoti/web/
 │               PdfService, PdfHtml, DataExportService, ExportFieldGroups, StoreZip, BsonValues, Ids,
 │               StudentService, CardService, PaperService, ReportService, TaxonomyService, AssetService,
 │               WorkspaceRoots, TagUtils, Values, AnalysisPrompts, AnalysisService, AnalyzeService,
-│               SimilarService, ModelErrors, ProfileAnalysisService, TransferService
+│               SimilarService, ModelErrors, ProfileAnalysisService, TransferService, TransferImportService
 └─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport/
                 Student/Card/Paper/Report/Taxonomy/Ai/ProfileAnalysis/Help 等）
 src/main/resources/application.yml
@@ -94,18 +97,20 @@ src/main/resources/help/                            内置帮助文档（npm run
 src/test/java/com/cuoti/web/
 ├─ CompatibilityTest.java      Node 黄金向量（密码哈希、会话签名）
 ├─ PromptSettingsTest.java     默认提示词/标准解析（不依赖 Spring）
+├─ JobSettingsTest.java        后台任务 worker 开关（CUOTI_JOB_WORKER，不依赖 Spring）
 ├─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
 ├─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
 ├─ JobsIntegrationTest.java     后台任务集成测试（PDF 任务、data-export ZIP 校验、目录、取消/重试/错误脱敏/跨 owner 隔离）
 ├─ WorkspaceIntegrationTest.java 工作区集成测试（分类/学生/题卡/同类型题/组卷/报告/文档/图片/同步 PDF）
 ├─ AiAnalysisIntegrationTest.java AI 分析集成测试（场景、提示词/标准、错误包装、录入草稿、同类型题；本地 stub 上游）
 ├─ ProfileHelpIntegrationTest.java 画像历史集成测试（增删改查、标题规则、启动回填）与 /api/help
-└─ TransferExportIntegrationTest.java 导出集成测试（按学生完整包、组卷/报告 PDF-only、画像包、导出/导入历史、导入 PDF 下载）
+├─ TransferExportIntegrationTest.java 导出集成测试（按学生完整包、组卷/报告 PDF-only、画像包、导出/导入历史、导入 PDF 下载）
+└─ TransferImportIntegrationTest.java 导入集成测试（包校验、预览→确认还原与改名/ID 重映射/防重复导入、直接复制给账号）
 ```
 
 ## 注意
 
-- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置，并已迁移旧版界面的学生/题卡/组卷/报告主要读写接口、画像历史、帮助与导出页的导出/历史/导入 PDF 下载；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，直到数据导入还原等 J4 剩余项、J5 账号全功能完成并做字段级对比与切流演练。
+- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置，并已迁移旧版界面的学生/题卡/组卷/报告主要读写接口、画像历史、帮助、导出页的导出/历史/导入还原/导入 PDF 下载；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，请按 [../JAVA-CUTOVER.md](../JAVA-CUTOVER.md) 的混合路由（阶段 A）先切已完全迁移的接口，阶段 B 需等 J4 剩余导出选项、J5 账号全功能完成并做字段级对比与预发演练。
 - 两个后端不要同时执行写任务/后台任务；切换前备份 MongoDB 与 `CUOTI_HOME`。
 - 本机验证时若 Java 报 `AccessDeniedException: ...\Temp\tomcat...`，给 JVM 传 `-Djava.io.tmpdir=<可写目录>` 并把 `TEMP/TMP` 指向该目录（普通开发机通常无此问题）。
 - Java 版调用 Edge/Chrome 打印 PDF 时会带上 `--no-sandbox`：由 JVM 启动的 Chromium 在部分 Windows 环境（例如本机验证环境）不带该参数会卡住直至 30s 超时；打印内容来自本地模板或已登录用户提交并由服务端写入临时文件的 HTML。若你的环境要求保留浏览器沙箱，可自行在 `PdfService` 调整参数。

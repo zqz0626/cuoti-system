@@ -1,0 +1,30 @@
+# cuoti-web 混合切流示例（阶段 A）
+# Java 接管已完全迁移且与 Node 契约一致的接口；其余接口、旧版静态页面仍由 Node 提供。
+#
+# 使用前提（详见 JAVA-CUTOVER.md）：
+#   1. 两端使用相同的 CUOTI_SESSION_SECRET、MONGODB_URI/MONGODB_DB、CUOTI_HOME；
+#   2. 阶段 A 只让一端执行后台任务 worker：Node 保持运行 worker，Java 必须设 CUOTI_JOB_WORKER=0；
+#   3. 上游服务名/端口按实际部署修改（下面示例：cuoti = Node:8787，cuoti-java = Java:8080）。
+#
+# 注意：本文件是示例配置，上线前请在目标环境执行 `caddy validate --config Caddyfile.hybrid`，
+#       并先用小流量验证。未列出的路径（包括 /api/data/export、/api/data/transfer、账号完整功能、
+#       /api/mongo/sync、旧版 / 与 /app/ 静态页面）一律回退到 Node。
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	@java path /api/health /healthz /api/auth/config /api/login /api/account /api/logout /logout /api/mongo/status /api/dashboard /api/settings/ai /api/settings/ai/activate /api/settings/ai/delete /api/settings/ai/standards /api/settings/ai/standards/restore-defaults /api/settings/ai/scenario-default /api/settings/ai/templates /api/settings/ai/prompts /api/settings/ai/test /api/settings/ai/outlines/default/delete /api/settings/ai/outlines/default/restore /api/jobs /api/jobs/* /api/jobs/*/download /api/jobs/*/cancel /api/jobs/*/retry /api/taxonomy /api/students /api/students/profile-analyses /api/student /api/cards /api/card /api/card/review /api/asset /api/papers /api/paper /api/paper/result /api/reports/* /api/documents /api/export/pdf /api/analysis /api/analysis/scenarios /api/analyze /api/similar/* /api/help /api/data/export/catalog /api/data/export/history /api/data/export/profiles /api/data/import /api/data/import/preview /api/data/import/confirm /api/data/import/history /api/imported-files/*
+
+	handle @java {
+		reverse_proxy cuoti-java:8080
+	}
+	handle {
+		reverse_proxy cuoti:8787
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+	}
+}
