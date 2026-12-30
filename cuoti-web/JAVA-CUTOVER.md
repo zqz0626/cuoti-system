@@ -85,8 +85,8 @@ curl -s -b /tmp/java-cookie.txt http://127.0.0.1:8787/api/account     # 同一�
 
 | 归属 | 接口 |
 |---|---|
-| **Java**（已完全迁移、契约对齐） | `/api/health`、`/healthz`、`/api/auth/config`、`/api/login`、`/api/account`、`/api/logout`、`/logout`；`/api/mongo/status`、`/api/dashboard`；`/api/settings/ai*`；`/api/jobs*`（接口；worker 仍由 Node 执行）；`/api/taxonomy`；`/api/students`、`/api/students/profile-analyses`、`/api/student`；`/api/cards`、`/api/card`、`/api/card/review`、`/api/asset`；`/api/papers`、`/api/paper`、`/api/paper/result`；`/api/reports/saved`、`/api/reports/weekly`、`/api/reports/profile`、`/api/documents`、`/api/export/pdf`；`/api/analysis`、`/api/analysis/scenarios`、`/api/analyze`、`/api/similar/*`；`/api/help`；`/api/data/export/catalog`、`/api/data/export/history`、`/api/data/export/profiles`、`/api/data/import`、`/api/data/import/preview`、`/api/data/import/confirm`、`/api/data/import/history`、`/api/imported-files/*` |
-| **Node**（阶段 A 保留） | `/api/data/export`（完整选项：按题目导出、`fields` 自定义字段、`privacy` 匿名/隐藏、学生与其他范围混选——旧版导出页主按钮总会带 `fields`）；`/api/data/transfer`（旧版“复制题目给账号”用 `cardIds` 选择，Java 版暂只支持 `studentIds`）；账号完整功能（注册/邮箱验证码/审批/找回密码/邮箱验证码登录/身份绑定/头像/账号管理/审计等）；`/api/mongo/sync`；数据审计/注销归档（超管）；旧版 `/` 页面、Vue `/app/` 静态资源及登录/注册/重置密码页面壳 |
+| **Java**（已完全迁移、契约对齐） | `/api/health`、`/healthz`、`/api/auth/config`、`/api/login`、`/api/account`、`/api/logout`、`/logout`；`/api/mongo/status`、`/api/dashboard`；`/api/settings/ai*`；`/api/jobs*`（接口；worker 仍由 Node 执行）；`/api/taxonomy`；`/api/students`、`/api/students/profile-analyses`、`/api/student`；`/api/cards`、`/api/card`、`/api/card/review`、`/api/asset`；`/api/papers`、`/api/paper`、`/api/paper/result`；`/api/reports/saved`、`/api/reports/weekly`、`/api/reports/profile`、`/api/documents`、`/api/export/pdf`；`/api/analysis`、`/api/analysis/scenarios`、`/api/analyze`、`/api/similar/*`；`/api/help`；`/api/data/export/catalog`、`/api/data/export/history`、`/api/data/export/profiles`、`/api/data/import`、`/api/data/import/preview`、`/api/data/import/confirm`、`/api/data/import/history`、`/api/imported-files/*`；超级管理员：`/api/admin/users`、`/api/admin/users/review`、`/api/superadmin/users`（含 `delete-batch`）、`/api/superadmin/account-requests`（含 `review`/`delete`/`delete-batch`）、`/api/superadmin/data-audits`、`/api/superadmin/audit/logs`；用户侧 `/api/account/requests`（GET/POST/PATCH）与 `/api/account/requests/withdraw` |
+| **Node**（阶段 A 保留） | `/api/data/export`（完整选项：按题目导出、`fields` 自定义字段、`privacy` 匿名/隐藏、学生与其他范围混选——旧版导出页主按钮总会带 `fields`）；`/api/data/transfer`（旧版“复制题目给账号”用 `cardIds` 选择，Java 版暂只支持 `studentIds`）；账号注册与验证码/找回密码/邮箱验证码登录/身份绑定/修改邮箱验证码流程；`PATCH /api/account`（个人资料/头像上传——超管在账号管理里修改自己会被提示到个人资料页，该保存接口仍由 Node 提供）；详细审计分栏接口 `/api/superadmin/audit/accounts|account|account-item|archive|archive-item`；`/api/mongo/sync`；旧版 `/` 页面、Vue `/app/` 静态资源及登录/注册/重置密码页面壳 |
 | **共享数据** | 两端读写同一 MongoDB 集合与 GridFS（`generation_jobs`/`job_files`）；`CUOTI_HOME/ai-settings-accounts/<ownerId>.json`、`config.json`/`mongo.json` 共用；登录 cookie 互认 |
 
 说明：
@@ -118,6 +118,7 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 - [ ] 画像历史列表/保存/改名/删除；`/api/help` 返回内置说明与根目录附加文档。
 - [ ] AI：真实模型错题分析、找同类型题、同类型题保存/分析、录入草稿（含仅图片）。
 - [ ] 导出：按学生导出 ZIP（旧版导出页按钮走 Node）、组卷/报告 PDF-only、画像包、导出/导入历史；导入预览→勾选→确认导入、导入 PDF 下载、同一导出包重复导入被拒。
+- [ ] 超级管理员：旧版 `/` 的超管概览/账号管理/数据审计——注册审批通过/拒绝、账号改名与冻结、注销并归档、账号申请分页与审批、数据审计摘要/归档详情/账号详情；普通用户访问超管接口返回 403「需要超级管理员权限」，未登录返回 401。
 - [ ] 后台任务：Node worker 正常领取并完成（`/api/jobs` 列表/下载/取消/重试），未出现双端同时执行任务。
 - [ ] 日志：Java 无未处理异常；Caddy 无 502/504；MongoDB 无异常增长；错误率与 Node 基线相当。
 
@@ -152,8 +153,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 - **旧版同步导出完整选项**：`POST /api/data/export` 的按题目（`cardIds`）导出、自定义 `fields`、匿名/隐藏 `privacy`、学生与其他范围混选——仍只有 Node 实现（Java 返回明确中文 400）。
 - **直接复制 `/api/data/transfer` 的按题目选择**：Java 版仅支持按学生（`studentIds`）复制；旧版“复制题目给账号”用 `cardIds`，阶段 A 走 Node。
 - **后台 `data-export` 任务**：Java 版只支持按学生默认完整字段（学生以外的选择方式由 Node 提供；阶段 A 任务 worker 在 Node）。
-- **账号完整功能**：注册、邮箱验证码与登录、注册审批、找回密码、身份绑定/修改邮箱、头像（GridFS `account_avatars`）、超管账号管理/审批/批量操作、账号审计、登录成功写 `account_audit`（Java 目前只更新 `lastLoginAt`）。
-- **运维/数据接口**：`/api/mongo/sync`（会改动真实数据，不做自动化测试）、数据审计/注销归档（超管）。
+- **超级管理员（第一批已迁移）**：注册审批（`/api/admin/users*`）、账号分页/修改/冻结/注销/批量注销与注销归档（`/api/superadmin/users*`）、账号申请提交与审批（`/api/account/requests*`、`/api/superadmin/account-requests*`）、数据审计摘要/归档详情/账号详情（`/api/superadmin/data-audits`）、审计事件（`/api/superadmin/audit/logs`）已迁到 Java；测试见 `SuperAdminIntegrationTest`。**仍缺**：注册与邮箱验证码/登录码/找回密码/身份绑定、`PATCH /api/account`（个人资料/头像）、详细审计分栏接口（`/api/superadmin/audit/accounts|account|account-item|archive|archive-item`）、登录成功写 `account_audit`（Java 目前只更新 `lastLoginAt`）。
+- **运维/数据接口**：`/api/mongo/sync`（会改动真实数据，不做自动化测试）。
 - **验证状态**：Java AI 链路只用本地 stub 上游验证，**未对真实付费模型做端到端回归**；Java 版 PDF 在 Windows 上带 `--no-sandbox`；时区按 JVM 默认时区（服务器请保持 `Asia/Shanghai` 或 `-Duser.timezone=Asia/Shanghai`）；登录限流在内存中（多实例前需共享化）。
 
 只有以上缺口全部迁移并通过 3.3 验证后，才进入阶段 B：
@@ -165,6 +166,6 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 
 ## 6. 本机已验证事实（供切流参考）
 
-- Java 自动化测试：`mvn test` **45/45** 通过（G 盘工具链，本地 MongoDB + 临时库/临时 home，不触碰真实库）；`mvn -DskipTests package` 成功。
-- 自动化覆盖：Node 兼容黄金向量、基础 API/鉴权/Node cookie 互认、AI 设置、后台任务、工作区 CRUD、AI 分析（stub 上游）、画像历史与帮助、同步导出/历史/导入 PDF 下载、导入预览→确认还原（改名、ID 重映射、PDF 恢复、防重复导入）、直接复制给账号（服务级）、任务 worker 开关。
+- Java 自动化测试：`mvn test` **47/47** 通过（G 盘工具链，本地 MongoDB + 临时库/临时 home，不触碰真实库）；`mvn -DskipTests package` 成功。
+- 自动化覆盖：Node 兼容黄金向量、基础 API/鉴权/Node cookie 互认、AI 设置、后台任务、工作区 CRUD、AI 分析（stub 上游）、画像历史与帮助、同步导出/历史/导入 PDF 下载、导入预览→确认还原（改名、ID 重映射、PDF 恢复、防重复导入）、直接复制给账号（服务级）、任务 worker 开关、超级管理员权限拦截与注册审批/账号管理/注销归档/账号申请/数据审计。
 - Node 侧 `npm run test:web` / `npm run build:web` 等验证仍以 Node 为后端；旧版导出/导入页与 `/app/` 混合路由下的浏览器端到端回归**尚未**在本次迁移中完整执行，切流前请按 3.3 在预发环境走一遍。
