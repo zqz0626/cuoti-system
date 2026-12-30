@@ -155,6 +155,50 @@ public class SuperAdminController {
         return ApiResponse.ok(auditDetail.listAllAuditLogs(queryParams(request)));
     }
 
+    @GetMapping("/api/superadmin/audit/account")
+    public ApiResponse<Map<String, Object>> auditAccount(HttpServletRequest request) {
+        requireSuperAdmin(request);
+        String ownerId = str(request.getParameter("ownerId")).trim();
+        if (ownerId.isEmpty()) throw new ApiException(400, "缺少账号参数");
+        Map<String, Object> data = auditDetail.queryAccountAuditSection(ownerId, queryParams(request));
+        if (data == null) throw new ApiException(404, "找不到这个账号的数据");
+        return ApiResponse.ok(data);
+    }
+
+    @GetMapping("/api/superadmin/audit/account-item")
+    public ApiResponse<Map<String, Object>> auditAccountItem(HttpServletRequest request) {
+        requireSuperAdmin(request);
+        String ownerId = str(request.getParameter("ownerId")).trim();
+        String section = str(request.getParameter("section")).trim();
+        String itemId = str(request.getParameter("itemId")).trim();
+        if (ownerId.isEmpty() || section.isEmpty() || itemId.isEmpty()) throw new ApiException(400, "缺少查看参数");
+        Map<String, Object> item = auditDetail.getAccountAuditItem(ownerId, section, itemId);
+        if (item == null) throw new ApiException(404, "找不到这条数据");
+        return ApiResponse.ok(item);
+    }
+
+    @GetMapping("/api/superadmin/audit/archive")
+    public ApiResponse<Map<String, Object>> auditArchive(HttpServletRequest request) {
+        requireSuperAdmin(request);
+        String archiveId = str(request.getParameter("archiveId")).trim();
+        if (archiveId.isEmpty()) throw new ApiException(400, "缺少归档参数");
+        Map<String, Object> data = auditDetail.queryArchiveAuditSection(archiveId, queryParams(request));
+        if (data == null) throw new ApiException(404, "找不到这份数据归档");
+        return ApiResponse.ok(data);
+    }
+
+    @GetMapping("/api/superadmin/audit/archive-item")
+    public ApiResponse<Map<String, Object>> auditArchiveItem(HttpServletRequest request) {
+        requireSuperAdmin(request);
+        String archiveId = str(request.getParameter("archiveId")).trim();
+        String section = str(request.getParameter("section")).trim();
+        String itemId = str(request.getParameter("itemId")).trim();
+        if (archiveId.isEmpty() || section.isEmpty() || itemId.isEmpty()) throw new ApiException(400, "缺少查看参数");
+        Map<String, Object> item = auditDetail.getArchiveAuditItem(archiveId, section, itemId);
+        if (item == null) throw new ApiException(404, "找不到这条归档数据");
+        return ApiResponse.ok(item);
+    }
+
     // ================= 辅助 =================
 
     private static String str(Object value) {

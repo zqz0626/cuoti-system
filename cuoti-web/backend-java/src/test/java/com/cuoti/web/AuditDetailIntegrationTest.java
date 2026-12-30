@@ -117,16 +117,23 @@ class AuditDetailIntegrationTest {
                 new Document("_id", "u_a:s1").append("ownerId", "u_a").append("name", "学生一").append("grade", "七上"),
                 new Document("_id", "u_a:s2").append("ownerId", "u_a").append("name", "学生二").append("grade", "八上")));
         db.getCollection("cards").insertMany(List.of(
-                new Document("_id", "u_a:c1").append("ownerId", "u_a").append("student", "学生一").append("type", "wrong").append("date", "2026-12-01"),
-                new Document("_id", "u_a:c2").append("ownerId", "u_a").append("student", "学生一").append("type", "similar").append("date", "2026-12-02"),
-                new Document("_id", "u_a:c3").append("ownerId", "u_a").append("student", "学生二").append("type", "wrong").append("date", "2026-12-03")));
+                new Document("_id", "u_a:c1").append("ownerId", "u_a").append("student", "学生一").append("type", "wrong").append("date", "2026-12-01")
+                        .append("question", "1+1=?").append("answer", "2").append("analysis", "直接相加").append("tags", List.of("计算"))
+                        .append("reviewCount", 2).append("topic", "有理数").append("point", "加法").append("cause", "粗心")
+                        .append("difficulty", "易").append("status", "已分析").append("createdAt", now).append("updatedAt", now),
+                new Document("_id", "u_a:c2").append("ownerId", "u_a").append("student", "学生一").append("type", "similar").append("date", "2026-12-02")
+                        .append("question", "2+3=?").append("answer", "5").append("tags", List.of("计算")).append("reviewCount", 1)
+                        .append("createdAt", now).append("updatedAt", now),
+                new Document("_id", "u_a:c3").append("ownerId", "u_a").append("student", "学生二").append("type", "wrong").append("date", "2026-12-03")
+                        .append("question", "3+4=?").append("answer", "7").append("tags", List.of("加法")).append("reviewCount", 0)
+                        .append("createdAt", now).append("updatedAt", now)));
         db.getCollection("papers").insertOne(new Document("_id", "u_a:p1").append("ownerId", "u_a").append("student", "学生一")
                 .append("title", "组卷一").append("date", "2026-12-01").append("items", List.of()).append("createdAt", now));
         db.getCollection("documents").insertMany(List.of(
                 new Document("_id", "u_a:d1").append("ownerId", "u_a").append("student", "学生一").append("type", "学习报告")
-                        .append("title", "报告一").append("createdAt", now),
+                        .append("title", "报告一").append("summary", "报告摘要").append("createdAt", now).append("updatedAt", now),
                 new Document("_id", "u_a:d2").append("ownerId", "u_a").append("student", "学生一").append("type", "学生画像分析")
-                        .append("title", "画像一").append("createdAt", now)));
+                        .append("title", "画像一").append("content", "画像内容").append("createdAt", now).append("updatedAt", now)));
         db.getCollection("imported_files").insertOne(new Document("_id", "u_a:f1").append("ownerId", "u_a").append("student", "学生一")
                 .append("kind", "imported_file").append("name", "导入.pdf").append("title", "导入文件").append("createdAt", now)
                 .append("data", new org.bson.types.Binary(new byte[]{1, 2, 3})));
@@ -259,7 +266,9 @@ class AuditDetailIntegrationTest {
         assertEquals(401, get("/api/superadmin/audit/accounts", null).status());
         assertEquals(401, get("/api/superadmin/audit/logs", null).status());
         String userCookie = loginCookie("2", USER_PASSWORD);
-        for (String path : List.of("/api/superadmin/audit/accounts", "/api/superadmin/audit/logs")) {
+        for (String path : List.of("/api/superadmin/audit/accounts", "/api/superadmin/audit/logs",
+                "/api/superadmin/audit/account?ownerId=u_a", "/api/superadmin/audit/account-item?ownerId=u_a&section=students&itemId=u_a:s1",
+                "/api/superadmin/audit/archive?archiveId=audit_arch1", "/api/superadmin/audit/archive-item?archiveId=audit_arch1&section=students&itemId=s_old")) {
             Resp forbidden = get(path, userCookie);
             assertEquals(403, forbidden.status(), path + " -> " + forbidden.body());
             assertEquals("需要超级管理员权限", json(forbidden).path("error").asText());
@@ -454,6 +463,341 @@ class AuditDetailIntegrationTest {
         assertEquals(0, json(missing).path("data").path("total").asInt(), missing.body());
         assertEquals("[]", json(missing).path("data").path("items").toString());
         assertEquals(0, json(missing).path("data").path("eventOptions").size());
+    }
+
+    @Test
+    void auditAccountSectionsAndItems() {
+        requireMongo();
+        String admin = loginCookie("1", ADMIN_PASSWORD);
+
+        Resp overviewResp = get("/api/superadmin/audit/account?ownerId=u_a", admin);
+        assertEquals(200, overviewResp.status(), overviewResp.body());
+        JsonNode overviewData = json(overviewResp).path("data");
+        assertEquals("overview", overviewData.path("section").asText());
+        JsonNode overview = overviewData.path("overview");
+        assertEquals("account", overview.path("kind").asText());
+        assertEquals("u_a", overview.path("id").asText());
+        assertEquals(2, overview.path("accountId").asInt());
+        assertEquals("甲老师", overview.path("displayName").asText());
+        assertEquals("a@example.com", overview.path("email").asText());
+        assertEquals("active", overview.path("status").asText());
+        assertEquals("user", overview.path("role").asText());
+        assertEquals(2, overview.at("/counts/students").asInt());
+        assertEquals(3, overview.at("/counts/cards").asInt());
+        assertEquals(2, overview.at("/counts/wrongCards").asInt());
+        assertEquals(1, overview.at("/counts/similarCards").asInt());
+        assertEquals(1, overview.at("/counts/papers").asInt());
+        assertEquals(2, overview.at("/counts/documents").asInt());
+        assertEquals(1, overview.at("/counts/reports").asInt());
+        assertEquals(1, overview.at("/counts/profiles").asInt());
+        assertEquals(1, overview.at("/counts/importedFiles").asInt());
+        assertEquals(overview.at("/counts/accountLogs").asLong() + overview.at("/counts/dataLogs").asLong(),
+                overview.at("/counts/logs").asLong());
+        assertTrue(overview.at("/counts/accountLogs").asLong() >= 5);
+        assertEquals(0, overview.at("/counts/aiConfigs").asInt());
+        assertEquals(0, overview.at("/ai/configs").size());
+        assertTrue(overview.at("/ai").has("available"));
+        assertTrue(overview.path("recentLogs").isArray());
+        assertTrue(overview.at("/recentLogs").size() >= 1);
+        assertTrue(overview.at("/facets/studentGrades").toString().contains("七上"));
+        assertTrue(overview.at("/facets/studentGrades").toString().contains("八上"));
+        assertTrue(overview.at("/facets/cardStudents").toString().contains("学生一"));
+        assertTrue(overview.at("/facets/documentTypes").toString().contains("学习报告"));
+        assertTrue(overview.at("/facets/blanks/studentGroup").asBoolean());
+        assertFalse(overview.at("/facets/blanks/studentGrade").asBoolean());
+        assertFalse(overview.at("/facets/blanks/cardStudent").asBoolean());
+
+        // students 分栏
+        Resp students = get("/api/superadmin/audit/account?ownerId=u_a&section=students", admin);
+        assertEquals(200, students.status(), students.body());
+        JsonNode studentsData = json(students).path("data");
+        assertEquals("students", studentsData.path("section").asText());
+        assertEquals(2, studentsData.path("total").asInt());
+        assertEquals(2, studentsData.path("items").size());
+        assertEquals(1, studentsData.path("page").asInt());
+        assertEquals(10, studentsData.path("pageSize").asInt());
+        assertEquals(1, studentsData.path("totalPages").asInt());
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (JsonNode item : studentsData.path("items")) {
+            names.add(item.path("name").asText());
+            assertTrue(item.has("id"));
+            assertTrue(item.has("grade"));
+            assertTrue(item.has("group"));
+            assertTrue(item.has("class_name"));
+            assertTrue(item.has("createdAt"));
+            assertFalse(item.has("ownerId"));
+        }
+        assertTrue(names.contains("学生一"));
+        assertTrue(names.contains("学生二"));
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=students&q=" + enc("学生二"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=students&grade=" + enc("七上"), admin)).path("data").path("total").asInt());
+        assertEquals(2, json(get("/api/superadmin/audit/account?ownerId=u_a&section=students&group=__none__", admin)).path("data").path("total").asInt());
+        Resp studentsPage2 = get("/api/superadmin/audit/account?ownerId=u_a&section=students&grade=all&page=2&pageSize=5", admin);
+        assertEquals(0, json(studentsPage2).path("data").path("items").size(), "Node auditPage 不把 page 夹到 totalPages，超页返回空 items");
+        assertEquals(2, json(studentsPage2).path("data").path("total").asInt());
+        assertEquals(1, json(studentsPage2).path("data").path("totalPages").asInt());
+
+        // cards 分栏
+        Resp cards = get("/api/superadmin/audit/account?ownerId=u_a&section=cards", admin);
+        assertEquals(200, cards.status(), cards.body());
+        JsonNode cardsData = json(cards).path("data");
+        assertEquals("cards", cardsData.path("section").asText());
+        assertEquals(3, cardsData.path("total").asInt());
+        assertEquals("u_a:c3", cardsData.at("/items/0/id").asText(), "默认按 date 倒序");
+        JsonNode c1 = null;
+        for (JsonNode item : cardsData.path("items")) if ("u_a:c1".equals(item.path("id").asText())) c1 = item;
+        assertNotNull(c1);
+        assertEquals("u_a:c1", c1.path("originalId").asText());
+        assertTrue(c1.path("text").asText().contains("1+1=?"));
+        assertEquals("wrong", c1.path("type").asText());
+        assertEquals("学生一", c1.path("student").asText());
+        assertEquals("有理数", c1.path("topic").asText());
+        assertEquals(2, c1.path("reviewCount").asInt());
+        assertEquals("计算", c1.at("/tags/0").asText());
+        assertTrue(c1.path("hasQuestion").asBoolean());
+        assertTrue(c1.path("hasAnswer").asBoolean());
+        assertTrue(c1.path("hasAnalysis").asBoolean());
+        assertEquals(0, c1.path("imageCount").asInt());
+        assertFalse(c1.path("updatedAt").asText().isEmpty());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&cardType=similar", admin)).path("data").path("total").asInt());
+        assertEquals(2, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&cardType=wrong", admin)).path("data").path("total").asInt());
+        assertEquals(2, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&student=" + enc("学生一"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&q=1%2B1", admin)).path("data").path("total").asInt());
+        assertEquals(2, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&tag=" + enc("计算"), admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&hasImages=yes", admin)).path("data").path("total").asInt());
+        assertEquals(3, json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&hasImages=no", admin)).path("data").path("total").asInt());
+        assertEquals("u_a:c1", json(get("/api/superadmin/audit/account?ownerId=u_a&section=cards&sort=reviewCountDesc", admin)).at("/data/items/0/id").asText());
+
+        // papers 分栏
+        Resp papers = get("/api/superadmin/audit/account?ownerId=u_a&section=papers", admin);
+        assertEquals(200, papers.status(), papers.body());
+        JsonNode papersData = json(papers).path("data");
+        assertEquals("papers", papersData.path("section").asText());
+        assertEquals(1, papersData.path("total").asInt());
+        JsonNode paper = papersData.at("/items/0");
+        assertEquals("u_a:p1", paper.path("id").asText());
+        assertEquals("组卷一", paper.path("title").asText());
+        assertEquals("student", paper.path("scope").asText());
+        assertEquals(0, paper.path("itemCount").asInt());
+        assertEquals(0, paper.path("resultCount").asInt());
+        assertFalse(paper.path("hasResults").asBoolean());
+        assertTrue(paper.has("answerMode"));
+        assertTrue(paper.has("createdAt"));
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=papers&q=" + enc("组卷一"), admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/account?ownerId=u_a&section=papers&dateFrom=2027-01-01", admin)).path("data").path("total").asInt());
+
+        // documents 分栏
+        Resp documents = get("/api/superadmin/audit/account?ownerId=u_a&section=documents", admin);
+        assertEquals(200, documents.status(), documents.body());
+        JsonNode docsData = json(documents).path("data");
+        assertEquals(2, docsData.path("total").asInt());
+        JsonNode d1 = null, d2 = null;
+        for (JsonNode item : docsData.path("items")) {
+            if ("u_a:d1".equals(item.path("id").asText())) d1 = item;
+            if ("u_a:d2".equals(item.path("id").asText())) d2 = item;
+        }
+        assertNotNull(d1);
+        assertNotNull(d2);
+        assertEquals("报告一", d1.path("title").asText());
+        assertEquals("学习报告", d1.path("type").asText());
+        assertEquals("报告摘要", d1.path("excerpt").asText());
+        assertTrue(d1.path("size").asInt() > 0);
+        assertTrue(d1.has("createdAt"));
+        assertTrue(d1.has("updatedAt"));
+        assertEquals("画像内容", d2.path("excerpt").asText());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=documents&type=" + enc("学习报告"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=documents&q=" + enc("报告摘要"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=documents&type=" + enc("学生画像分析") + "&q=" + enc("画像内容"), admin)).path("data").path("total").asInt());
+
+        // importedFiles 分栏
+        Resp imported = get("/api/superadmin/audit/account?ownerId=u_a&section=importedFiles", admin);
+        assertEquals(200, imported.status(), imported.body());
+        JsonNode importedData = json(imported).path("data");
+        assertEquals("importedFiles", importedData.path("section").asText());
+        assertEquals(1, importedData.path("total").asInt());
+        JsonNode imp = importedData.at("/items/0");
+        assertEquals("u_a:f1", imp.path("id").asText());
+        assertEquals("导入.pdf", imp.path("name").asText());
+        assertEquals("导入文件", imp.path("title").asText());
+        assertEquals("imported_file", imp.path("kind").asText());
+        assertEquals("学生一", imp.path("student").asText());
+        assertFalse(imp.has("data"));
+        assertTrue(imp.has("createdAt"));
+        assertEquals(1, json(get("/api/superadmin/audit/account?ownerId=u_a&section=importedFiles&q=" + enc("导入.pdf"), admin)).path("data").path("total").asInt());
+
+        // logs 分栏
+        Resp logs = get("/api/superadmin/audit/account?ownerId=u_a&section=logs&pageSize=5", admin);
+        assertEquals(200, logs.status(), logs.body());
+        JsonNode logsData = json(logs).path("data");
+        assertEquals("logs", logsData.path("section").asText());
+        long scopedAccount = db.getCollection("account_audit").countDocuments(com.mongodb.client.model.Filters.or(
+                com.mongodb.client.model.Filters.eq("userId", "u_a"), com.mongodb.client.model.Filters.eq("actorId", "u_a")));
+        long scopedData = db.getCollection("data_audit_log").countDocuments(com.mongodb.client.model.Filters.or(
+                com.mongodb.client.model.Filters.eq("actorId", "u_a"), com.mongodb.client.model.Filters.eq("details.targetAccountId", 2)));
+        assertEquals(scopedAccount + scopedData, logsData.path("total").asInt());
+        assertEquals(5, logsData.path("pageSize").asInt());
+        assertTrue(logsData.path("eventOptions").isArray());
+
+        // ai 分栏
+        Resp ai = get("/api/superadmin/audit/account?ownerId=u_a&section=ai", admin);
+        assertEquals(200, ai.status(), ai.body());
+        assertEquals("ai", json(ai).path("data").path("section").asText());
+        assertEquals(1, json(ai).path("data").path("total").asInt());
+        assertEquals("ai", json(ai).at("/data/items/0/id").asText());
+        assertTrue(json(ai).at("/data/items/0").has("configs"));
+
+        // 默认分栏 / 非法分栏 → overview
+        assertEquals("overview", json(get("/api/superadmin/audit/account?ownerId=u_a&section=weird", admin)).path("data").path("section").asText());
+        assertEquals("overview", json(get("/api/superadmin/audit/account?ownerId=u_a", admin)).path("data").path("section").asText());
+
+        // 账号详情条目
+        Resp itemResp = get("/api/superadmin/audit/account-item?ownerId=u_a&section=students&itemId=" + enc("u_a:s1"), admin);
+        assertEquals(200, itemResp.status(), itemResp.body());
+        JsonNode item = json(itemResp).path("data");
+        assertEquals("学生一", item.path("name").asText());
+        assertEquals("u_a:s1", item.path("_id").asText());
+        assertFalse(item.has("ownerId"));
+        Resp cardItem = get("/api/superadmin/audit/account-item?ownerId=u_a&section=cards&itemId=u_a:c1", admin);
+        assertEquals(200, cardItem.status(), cardItem.body());
+        assertEquals("1+1=?", json(cardItem).path("data").path("question").asText());
+        Resp fileItem = get("/api/superadmin/audit/account-item?ownerId=u_a&section=importedFiles&itemId=u_a:f1", admin);
+        assertEquals(200, fileItem.status(), fileItem.body());
+        assertEquals("导入.pdf", json(fileItem).path("data").path("name").asText());
+        assertFalse(json(fileItem).path("data").has("data"));
+        assertEquals(404, get("/api/superadmin/audit/account-item?ownerId=u_a&section=logs&itemId=x", admin).status());
+        Resp missingItem = get("/api/superadmin/audit/account-item?ownerId=u_a&section=students&itemId=nope", admin);
+        assertEquals(404, missingItem.status());
+        assertEquals("找不到这条数据", json(missingItem).path("error").asText());
+
+        // 错误与校验
+        Resp noOwner = get("/api/superadmin/audit/account", admin);
+        assertEquals(400, noOwner.status());
+        assertEquals("缺少账号参数", json(noOwner).path("error").asText());
+        Resp unknownOwner = get("/api/superadmin/audit/account?ownerId=nobody", admin);
+        assertEquals(404, unknownOwner.status());
+        assertEquals("找不到这个账号的数据", json(unknownOwner).path("error").asText());
+        Resp missingView = get("/api/superadmin/audit/account-item?ownerId=u_a&section=students", admin);
+        assertEquals(400, missingView.status());
+        assertEquals("缺少查看参数", json(missingView).path("error").asText());
+    }
+
+    @Test
+    void auditArchiveSectionsAndItems() {
+        requireMongo();
+        String admin = loginCookie("1", ADMIN_PASSWORD);
+
+        Resp overviewResp = get("/api/superadmin/audit/archive?archiveId=audit_arch1", admin);
+        assertEquals(200, overviewResp.status(), overviewResp.body());
+        JsonNode data = json(overviewResp).path("data");
+        assertEquals("overview", data.path("section").asText());
+        JsonNode overview = data.path("overview");
+        assertEquals("archive", overview.path("kind").asText());
+        assertEquals("audit_arch1", overview.path("id").asText());
+        assertEquals(3, overview.path("accountId").asInt());
+        assertEquals("乙老师", overview.path("displayName").asText());
+        assertEquals("b@example.com", overview.path("email").asText());
+        assertEquals("deleted", overview.path("status").asText());
+        assertEquals("user", overview.path("role").asText());
+        assertTrue(overview.path("profile").isNull());
+        assertEquals("u_admin", overview.at("/archivedBy/id").asText());
+        assertEquals(1, overview.at("/archivedBy/accountId").asInt());
+        assertEquals("管理员", overview.at("/archivedBy/displayName").asText());
+        assertFalse(overview.path("archivedAt").asText().isEmpty());
+        assertEquals(1, overview.at("/counts/students").asInt());
+        assertEquals(2, overview.at("/counts/cards").asInt());
+        assertEquals(2, overview.at("/counts/wrongCards").asInt());
+        assertEquals(0, overview.at("/counts/similarCards").asInt());
+        assertEquals(0, overview.at("/counts/papers").asInt());
+        assertEquals(0, overview.at("/counts/documents").asInt());
+        assertEquals(0, overview.at("/counts/reports").asInt());
+        assertEquals(0, overview.at("/counts/profiles").asInt());
+        assertEquals(0, overview.at("/counts/importedFiles").asInt());
+        assertTrue(overview.at("/counts/logs").asLong() >= 1);
+        assertEquals(0, overview.at("/counts/aiConfigs").asInt());
+        assertTrue(overview.path("recentLogs").isArray());
+        assertTrue(overview.at("/recentLogs").size() >= 1);
+        assertTrue(overview.at("/facets/studentGrades").toString().contains("八上"));
+        assertTrue(overview.at("/facets/cardStudents").toString().contains("档案学生"));
+        assertTrue(overview.at("/facets/importedKinds").isArray());
+
+        // students 分栏（来自 data_audit_records）
+        Resp students = get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=students", admin);
+        assertEquals(200, students.status(), students.body());
+        JsonNode studentsData = json(students).path("data");
+        assertEquals("students", studentsData.path("section").asText());
+        assertEquals(1, studentsData.path("total").asInt());
+        JsonNode st = studentsData.at("/items/0");
+        assertEquals("s_old", st.path("originalId").asText());
+        assertEquals("s_old", st.path("id").asText(), "归档摘要沿用 Node：id 被原始文档 _id 覆盖");
+        assertEquals("档案学生", st.path("name").asText());
+        assertEquals("八上", st.path("grade").asText());
+        assertEquals("2班", st.path("group").asText());
+        assertTrue(st.has("class_name"));
+        assertEquals(1, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=students&grade=" + enc("八上"), admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=students&grade=" + enc("七上"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=students&group=" + enc("2班"), admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=students&q=" + enc("档案"), admin)).path("data").path("total").asInt());
+
+        // cards 分栏
+        Resp cards = get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=cards", admin);
+        assertEquals(200, cards.status(), cards.body());
+        JsonNode cardsData = json(cards).path("data");
+        assertEquals(1, cardsData.path("total").asInt());
+        JsonNode card = cardsData.at("/items/0");
+        assertEquals("c_old", card.path("originalId").asText());
+        assertEquals("c_old", card.path("id").asText());
+        assertTrue(card.path("text").asText().contains("2+2=?"));
+        assertEquals("wrong", card.path("type").asText());
+        assertEquals("档案学生", card.path("student").asText());
+        assertTrue(card.path("hasQuestion").asBoolean());
+        assertEquals(1, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=cards&cardType=wrong", admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=cards&cardType=similar", admin)).path("data").path("total").asInt());
+        assertEquals(1, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=cards&q=2%2B2", admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=cards&student=" + enc("不存在"), admin)).path("data").path("total").asInt());
+
+        // papers / documents 分栏暂无归档记录
+        assertEquals(0, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=papers", admin)).path("data").path("total").asInt());
+        assertEquals(0, json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=documents", admin)).path("data").path("total").asInt());
+
+        // logs 分栏（合并日志，按 targetOwnerId/accountId 限定）
+        Resp logs = get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=logs", admin);
+        assertEquals(200, logs.status(), logs.body());
+        JsonNode logsData = json(logs).path("data");
+        assertEquals("logs", logsData.path("section").asText());
+        assertEquals(1, logsData.path("total").asInt(), logs.body());
+        assertEquals("account_deleted_archive", logsData.at("/items/0/event").asText());
+        assertEquals("logs", json(logs).path("data").path("section").asText());
+
+        // 非法分栏回退 overview
+        assertEquals("overview", json(get("/api/superadmin/audit/archive?archiveId=audit_arch1&section=importedFiles", admin)).path("data").path("section").asText());
+
+        // 归档条目详情
+        Resp itemResp = get("/api/superadmin/audit/archive-item?archiveId=audit_arch1&section=students&itemId=s_old", admin);
+        assertEquals(200, itemResp.status(), itemResp.body());
+        JsonNode item = json(itemResp).path("data");
+        assertEquals("s_old", item.path("_id").asText());
+        assertEquals("档案学生", item.path("name").asText());
+        assertEquals("八上", item.path("grade").asText());
+        Resp cardItem = get("/api/superadmin/audit/archive-item?archiveId=audit_arch1&section=cards&itemId=c_old", admin);
+        assertEquals(200, cardItem.status(), cardItem.body());
+        assertEquals("2+2=?", json(cardItem).path("data").path("question").asText());
+
+        // 错误与校验
+        Resp noArchive = get("/api/superadmin/audit/archive", admin);
+        assertEquals(400, noArchive.status());
+        assertEquals("缺少归档参数", json(noArchive).path("error").asText());
+        Resp unknownArchive = get("/api/superadmin/audit/archive?archiveId=audit_missing", admin);
+        assertEquals(404, unknownArchive.status());
+        assertEquals("找不到这份数据归档", json(unknownArchive).path("error").asText());
+        Resp missingView = get("/api/superadmin/audit/archive-item?archiveId=audit_arch1&section=students", admin);
+        assertEquals(400, missingView.status());
+        assertEquals("缺少查看参数", json(missingView).path("error").asText());
+        Resp unknownItem = get("/api/superadmin/audit/archive-item?archiveId=audit_arch1&section=students&itemId=nope", admin);
+        assertEquals(404, unknownItem.status());
+        assertEquals("找不到这条归档数据", json(unknownItem).path("error").asText());
+        Resp unknownArchiveItem = get("/api/superadmin/audit/archive-item?archiveId=audit_missing&section=students&itemId=s_old", admin);
+        assertEquals(404, unknownArchiveItem.status());
+        assertEquals("找不到这条归档数据", json(unknownArchiveItem).path("error").asText());
     }
 
     private static String enc(String value) {

@@ -6,9 +6,11 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
 import java.text.Collator;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -31,6 +33,8 @@ public class AuditDetailService {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Map<String, String> EVENT_LABELS = eventLabels();
+    private static final Pattern AUDIT_MARKUP = Pattern.compile("[#>*_`\\[\\]()!\\-]");
+    private static final Pattern AUDIT_WHITESPACE = Pattern.compile("\\s+");
 
     private final MongoService mongo;
     private final DataAuditService dataAudit;
@@ -132,6 +136,30 @@ public class AuditDetailService {
 
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private static boolean truthy(Object value) {
+        return Values.truthy(value);
+    }
+
+    private static Pattern regex(String q) {
+        return Pattern.compile(Pattern.quote(q), Pattern.CASE_INSENSITIVE);
+    }
+
+    private static String clip(Object value, int max) {
+        String text = AUDIT_MARKUP.matcher(text(value)).replaceAll(" ");
+        text = AUDIT_WHITESPACE.matcher(text).replaceAll(" ").trim();
+        return text.length() > max ? text.substring(0, max) + "…" : text;
+    }
+
+    private static String plainPreview(Object value, int max) {
+        if (value == null) return "";
+        if (value instanceof String s) return clip(s, max);
+        try {
+            return clip(MAPPER.writeValueAsString(BsonValues.jsonSafe(value)), max);
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     // ================= /api/superadmin/audit/accounts =================
@@ -519,7 +547,12 @@ public class AuditDetailService {
                 configs.add(row);
             }
         }
-        out.put("available", pub != null);
+        boolean available = false;
+        try {
+            available = Files.exists(aiConfig.ownerSettingsFile(ownerId));
+        } catch (Exception ignored) {
+        }
+        out.put("available", available);
         out.put("configs", configs);
         String active = pub == null ? "" : text(pub.get("activeConfigId"));
         if (active.isEmpty() && !configs.isEmpty()) active = text(configs.get(0).get("id"));
@@ -604,7 +637,8 @@ public class AuditDetailService {
     private List<String> distinctSorted(String collection, String field, Bson match) {
         try {
             LinkedHashSet<String> values = new LinkedHashSet<>();
-            for (Object value : mongo.collection(collection).distinct(field, match, Object.class)) {
+            for (Document doc : mongo.collection(collection).find(match).into(new ArrayList<>())) {
+                Object value = doc.get(field);
                 if (value instanceof List<?> list) {
                     for (Object item : list) {
                         String text = text(item).trim();
@@ -648,16 +682,674 @@ public class AuditDetailService {
         facets.put("importedNames", distinctSorted("imported_files", "name", match));
         Map<String, Object> blanks = new LinkedHashMap<>();
         long blankGrade = mongo.collection("students").countDocuments(Filters.and(match,
-                Filters.or(Filters.in("grade", List.of("", null)), Filters.exists("grade", false))));
+                Filters.or(Filters.eq("grade", ""), Filters.eq("grade", null), Filters.exists("grade", false))));
         long blankGroup = mongo.collection("students").countDocuments(Filters.and(match,
-                Filters.or(Filters.in("group", List.of("", null)), Filters.exists("group", false),
-                        Filters.in("class_name", List.of("", null)), Filters.exists("class_name", false))));
+                Filters.or(Filters.eq("group", ""), Filters.eq("group", null), Filters.exists("group", false),
+                        Filters.eq("class_name", ""), Filters.eq("class_name", null), Filters.exists("class_name", false))));
         long blankCardStudent = mongo.collection("cards").countDocuments(Filters.and(match,
-                Filters.or(Filters.in("student", List.of("", null)), Filters.exists("student", false))));
+                Filters.or(Filters.eq("student", ""), Filters.eq("student", null), Filters.exists("student", false))));
         blanks.put("studentGrade", blankGrade > 0);
         blanks.put("studentGroup", blankGroup > 0);
         blanks.put("cardStudent", blankCardStudent > 0);
         facets.put("blanks", blanks);
         return facets;
+    }
+
+    // ================= 审计详情：账号分栏 =================
+
+    public Map<String, Object> queryAccountAuditSection(String ownerId, Map<String, String> params) {
+        String id = text(ownerId).trim();
+        if (id.isEmpty()) return null;
+        Document user = mongo.collection("users").find(Filters.eq("id", id)).first();
+        if (user == null) return null;
+        String section = params.getOrDefault("section", "overview");
+        if (!List.of("overview", "students", "cards", "papers", "documents", "importedFiles", "logs", "ai").contains(section)) section = "overview";
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("section", section);
+        if ("overview".equals(section)) {
+            out.put("overview", accountAuditOverview(id));
+            return out;
+        }
+        if ("ai".equals(section)) {
+            Map<String, Object> ai = aiAuditSummary(id);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", "ai");
+            item.putAll(ai);
+            out.put("items", List.of(item));
+            out.put("total", 1);
+            out.put("page", 1);
+            out.put("pageSize", 1);
+            out.put("totalPages", 1);
+            return out;
+        }
+        if ("logs".equals(section)) {
+            out.putAll(listAccountAuditLogsFor(id, user.get("accountId") instanceof Number n ? n.longValue() : null, params));
+            return out;
+        }
+        Map<String, Object> result = switch (section) {
+            case "students" -> studentsSection(id, params);
+            case "cards" -> cardsSection(id, params);
+            case "papers" -> papersSection(id, params);
+            case "documents" -> documentsSection(id, params);
+            default -> importedSection(id, params);
+        };
+        out.putAll(result);
+        return out;
+    }
+
+    private static int skipOf(int page, int pageSize) {
+        return (page - 1) * pageSize;
+    }
+
+    private Map<String, Object> studentsSection(String ownerId, Map<String, String> params) {
+        int page = page(params), pageSize = pageSize(params, 10);
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("ownerId", ownerId));
+        String grade = text(params.get("grade"));
+        if (!grade.isEmpty() && !"all".equals(grade)) conditions.add(Filters.eq("grade", grade));
+        String group = text(params.get("group"));
+        if (!group.isEmpty() && !"all".equals(group)) {
+            if ("__none__".equals(group)) {
+                conditions.add(Filters.or(Filters.eq("group", ""), Filters.eq("group", null), Filters.exists("group", false),
+                        Filters.eq("class_name", ""), Filters.eq("class_name", null), Filters.exists("class_name", false)));
+            } else {
+                conditions.add(Filters.or(Filters.eq("group", group), Filters.eq("class_name", group)));
+            }
+        }
+        String q = text(params.get("q")).trim();
+        if (!q.isEmpty()) {
+            Pattern rx = regex(q);
+            conditions.add(Filters.or(Filters.regex("name", rx), Filters.regex("grade", rx),
+                    Filters.regex("group", rx), Filters.regex("class_name", rx)));
+        }
+        Bson query = Filters.and(conditions);
+        long total = mongo.collection("students").countDocuments(query);
+        String sort = text(params.get("sort"));
+        Bson sortBson = switch (sort) {
+            case "newest" -> Sorts.descending("created_at");
+            case "oldest" -> Sorts.ascending("created_at");
+            case "nameDesc" -> Sorts.descending("name");
+            default -> Sorts.ascending("name");
+        };
+        List<Map<String, Object>> items = new ArrayList<>();
+        mongo.collection("students").find(query).sort(sortBson).skip(skipOf(page, pageSize)).limit(pageSize)
+                .forEach(doc -> items.add(studentSummary(doc)));
+        return paged(items, total, page, pageSize);
+    }
+
+    private Map<String, Object> cardsSection(String ownerId, Map<String, String> params) {
+        int page = page(params), pageSize = pageSize(params, 10);
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("ownerId", ownerId));
+        String cardType = text(params.get("cardType"));
+        if ("similar".equals(cardType)) conditions.add(Filters.eq("type", "similar"));
+        else if ("wrong".equals(cardType)) conditions.add(Filters.ne("type", "similar"));
+        String student = text(params.get("student"));
+        if (!student.isEmpty() && !"all".equals(student)) {
+            if ("__none__".equals(student)) conditions.add(Filters.or(Filters.eq("student", ""), Filters.eq("student", null), Filters.exists("student", false)));
+            else conditions.add(Filters.eq("student", student));
+        }
+        for (String field : List.of("grade", "topic", "point", "cause", "difficulty", "status", "source")) {
+            String value = text(params.get(field));
+            if (!value.isEmpty() && !"all".equals(value)) conditions.add(Filters.eq(field, value));
+        }
+        String tag = text(params.get("tag"));
+        if (!tag.isEmpty()) conditions.add(Filters.eq("tags", tag));
+        String hasImages = text(params.get("hasImages"));
+        if ("yes".equals(hasImages)) conditions.add(Filters.exists("images.0", true));
+        else if ("no".equals(hasImages)) conditions.add(Filters.or(Filters.exists("images", false), Filters.size("images", 0)));
+        String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+        if (!dateFrom.isEmpty()) conditions.add(Filters.gte("date", dateFrom));
+        if (!dateTo.isEmpty()) conditions.add(Filters.lte("date", dateTo));
+        String q = text(params.get("q")).trim();
+        if (!q.isEmpty()) {
+            Pattern rx = regex(q);
+            List<Bson> ors = new ArrayList<>();
+            for (String field : List.of("question", "body", "myAnswer", "correctAnswer", "answer", "analysis", "student", "topic", "point", "cause", "tags", "source", "note")) {
+                ors.add(Filters.regex(field, rx));
+            }
+            conditions.add(Filters.or(ors));
+        }
+        Bson query = Filters.and(conditions);
+        long total = mongo.collection("cards").countDocuments(query);
+        String sort = text(params.get("sort"));
+        Bson sortBson = switch (sort) {
+            case "dateAsc" -> Sorts.orderBy(Sorts.ascending("date"), Sorts.ascending("createdAt"));
+            case "reviewCountDesc" -> Sorts.orderBy(Sorts.descending("reviewCount"), Sorts.descending("date"));
+            case "updatedDesc" -> Sorts.orderBy(Sorts.descending("updatedAt"), Sorts.descending("date"));
+            default -> Sorts.orderBy(Sorts.descending("date"), Sorts.descending("createdAt"));
+        };
+        List<Map<String, Object>> items = new ArrayList<>();
+        mongo.collection("cards").find(query).sort(sortBson).skip(skipOf(page, pageSize)).limit(pageSize)
+                .forEach(doc -> items.add(cardSummary(doc)));
+        return paged(items, total, page, pageSize);
+    }
+
+    private Map<String, Object> papersSection(String ownerId, Map<String, String> params) {
+        int page = page(params), pageSize = pageSize(params, 10);
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("ownerId", ownerId));
+        String student = text(params.get("student"));
+        if (!student.isEmpty() && !"all".equals(student)) conditions.add(Filters.eq("student", student));
+        String scope = text(params.get("scope"));
+        if (!scope.isEmpty() && !"all".equals(scope)) conditions.add(Filters.eq("scope", scope));
+        String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+        if (!dateFrom.isEmpty()) conditions.add(Filters.gte("date", dateFrom));
+        if (!dateTo.isEmpty()) conditions.add(Filters.lte("date", dateTo));
+        String q = text(params.get("q")).trim();
+        if (!q.isEmpty()) {
+            Pattern rx = regex(q);
+            List<Bson> ors = new ArrayList<>();
+            for (String field : List.of("title", "student", "items.question", "items.label", "items.topic", "items.point", "items.answer")) {
+                ors.add(Filters.regex(field, rx));
+            }
+            conditions.add(Filters.or(ors));
+        }
+        Bson query = Filters.and(conditions);
+        long total = mongo.collection("papers").countDocuments(query);
+        String sort = text(params.get("sort"));
+        Bson sortBson = switch (sort) {
+            case "dateAsc" -> Sorts.orderBy(Sorts.ascending("date"), Sorts.ascending("createdAt"));
+            case "createdAsc" -> Sorts.ascending("createdAt");
+            case "title" -> Sorts.ascending("title");
+            default -> Sorts.orderBy(Sorts.descending("date"), Sorts.descending("createdAt"));
+        };
+        List<Map<String, Object>> items = new ArrayList<>();
+        mongo.collection("papers").find(query).sort(sortBson).skip(skipOf(page, pageSize)).limit(pageSize)
+                .forEach(doc -> items.add(paperSummary(doc)));
+        return paged(items, total, page, pageSize);
+    }
+
+    private Map<String, Object> documentsSection(String ownerId, Map<String, String> params) {
+        int page = page(params), pageSize = pageSize(params, 10);
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("ownerId", ownerId));
+        String type = text(params.get("type"));
+        if (!type.isEmpty() && !"all".equals(type)) conditions.add(Filters.eq("type", type));
+        String student = text(params.get("student"));
+        if (!student.isEmpty() && !"all".equals(student)) conditions.add(Filters.eq("student", student));
+        String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+        if (!dateFrom.isEmpty()) conditions.add(Filters.gte("createdAt", dateFrom));
+        if (!dateTo.isEmpty()) conditions.add(Filters.lte("createdAt", dateTo + "T23:59:59.999Z"));
+        String q = text(params.get("q")).trim();
+        if (!q.isEmpty()) {
+            Pattern rx = regex(q);
+            List<Bson> ors = new ArrayList<>();
+            for (String field : List.of("title", "student", "type", "summary", "content", "result.summary", "data.summary", "kind")) {
+                ors.add(Filters.regex(field, rx));
+            }
+            conditions.add(Filters.or(ors));
+        }
+        Bson query = Filters.and(conditions);
+        long total = mongo.collection("documents").countDocuments(query);
+        String sort = text(params.get("sort"));
+        Bson sortBson = switch (sort) {
+            case "dateAsc", "createdAsc" -> Sorts.ascending("createdAt");
+            case "updatedDesc" -> Sorts.orderBy(Sorts.descending("updatedAt"), Sorts.descending("createdAt"));
+            default -> Sorts.orderBy(Sorts.descending("createdAt"), Sorts.descending("updatedAt"));
+        };
+        List<Map<String, Object>> items = new ArrayList<>();
+        mongo.collection("documents").find(query).sort(sortBson).skip(skipOf(page, pageSize)).limit(pageSize)
+                .forEach(doc -> items.add(documentSummary(doc)));
+        return paged(items, total, page, pageSize);
+    }
+
+    private Map<String, Object> importedSection(String ownerId, Map<String, String> params) {
+        int page = page(params), pageSize = pageSize(params, 10);
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("ownerId", ownerId));
+        String kind = text(params.get("kind"));
+        if (!kind.isEmpty() && !"all".equals(kind)) conditions.add(Filters.eq("kind", kind));
+        String student = text(params.get("student"));
+        if (!student.isEmpty() && !"all".equals(student)) conditions.add(Filters.eq("student", student));
+        String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+        if (!dateFrom.isEmpty()) conditions.add(Filters.gte("createdAt", dateFrom));
+        if (!dateTo.isEmpty()) conditions.add(Filters.lte("createdAt", dateTo + "T23:59:59.999Z"));
+        String q = text(params.get("q")).trim();
+        if (!q.isEmpty()) {
+            Pattern rx = regex(q);
+            conditions.add(Filters.or(Filters.regex("title", rx), Filters.regex("name", rx),
+                    Filters.regex("student", rx), Filters.regex("kind", rx)));
+        }
+        Bson query = Filters.and(conditions);
+        long total = mongo.collection("imported_files").countDocuments(query);
+        List<Map<String, Object>> items = new ArrayList<>();
+        mongo.collection("imported_files").find(query).projection(new Document("data", 0)).sort(Sorts.descending("createdAt"))
+                .skip(skipOf(page, pageSize)).limit(pageSize).forEach(doc -> items.add(importedSummary(doc)));
+        return paged(items, total, page, pageSize);
+    }
+
+    public Map<String, Object> getAccountAuditItem(String ownerId, String section, String itemId) {
+        String id = text(ownerId).trim();
+        String item = text(itemId).trim();
+        if (id.isEmpty() || item.isEmpty()) return null;
+        if (List.of("students", "cards", "papers", "documents").contains(section)) {
+            Document doc = mongo.collection(section).find(Filters.and(Filters.eq("_id", item), Filters.eq("ownerId", id))).first();
+            if (doc == null) return null;
+            Map<String, Object> out = castMap((Map<?, ?>) BsonValues.jsonSafe(doc));
+            out.remove("ownerId");
+            return out;
+        }
+        if ("importedFiles".equals(section)) {
+            Document doc = mongo.collection("imported_files").find(Filters.and(Filters.eq("_id", item), Filters.eq("ownerId", id)))
+                    .projection(new Document("data", 0)).first();
+            if (doc == null) return null;
+            Map<String, Object> out = castMap((Map<?, ?>) BsonValues.jsonSafe(doc));
+            out.remove("ownerId");
+            return out;
+        }
+        return null;
+    }
+
+    // ================= 审计详情：记录摘要 =================
+
+    private static Map<String, Object> cardPreviewMap(Document doc) {
+        String raw = truthy(doc.get("question")) ? text(doc.get("question")) : text(doc.get("body"));
+        String text = AUDIT_MARKUP.matcher(raw).replaceAll(" ");
+        text = AUDIT_WHITESPACE.matcher(text).replaceAll(" ").trim();
+        if (text.length() > 140) text = text.substring(0, 140);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("originalId", text(doc.get("_id")));
+        out.put("student", text(doc.get("student")));
+        out.put("date", text(doc.get("date")));
+        out.put("type", "similar".equals(text(doc.get("type"))) ? "similar" : "wrong");
+        out.put("topic", text(doc.get("topic")));
+        out.put("point", text(doc.get("point")));
+        out.put("cause", text(doc.get("cause")));
+        out.put("difficulty", text(doc.get("difficulty")));
+        out.put("status", text(doc.get("status")));
+        out.put("text", text);
+        out.put("imageCount", doc.get("images") instanceof List<?> images ? images.size() : 0);
+        return out;
+    }
+
+    private static Map<String, Object> studentSummary(Document doc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", text(doc.get("_id")));
+        out.put("name", text(doc.get("name")));
+        out.put("grade", text(doc.get("grade")));
+        out.put("group", truthy(doc.get("group")) ? text(doc.get("group")) : text(doc.get("class_name")));
+        out.put("class_name", text(doc.get("class_name")));
+        out.put("createdAt", auditIso(truthy(doc.get("created_at")) ? doc.get("created_at") : doc.get("createdAt")));
+        return out;
+    }
+
+    private static Map<String, Object> cardSummary(Document doc) {
+        Map<String, Object> out = new LinkedHashMap<>(cardPreviewMap(doc));
+        out.put("id", text(doc.get("_id")));
+        out.put("reviewCount", doc.get("reviewCount") instanceof Number n ? n.longValue() : 0);
+        out.put("tags", doc.get("tags") instanceof List<?> list ? BsonValues.jsonSafe(list) : new ArrayList<>());
+        out.put("source", text(doc.get("source")));
+        out.put("hasQuestion", truthy(doc.get("question")));
+        out.put("hasAnswer", truthy(doc.get("answer")) || truthy(doc.get("correctAnswer")) || truthy(doc.get("myAnswer")));
+        out.put("hasAnalysis", truthy(doc.get("analysis")));
+        out.put("updatedAt", auditIso(truthy(doc.get("updatedAt")) ? doc.get("updatedAt") : doc.get("createdAt")));
+        return out;
+    }
+
+    private static Map<String, Object> paperSummary(Document doc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", truthy(doc.get("_id")) ? text(doc.get("_id")) : text(doc.get("path")));
+        out.put("title", truthy(doc.get("title")) ? text(doc.get("title")) : "未命名组卷");
+        out.put("student", text(doc.get("student")));
+        out.put("scope", truthy(doc.get("scope")) ? text(doc.get("scope")) : "student");
+        out.put("date", text(doc.get("date")));
+        out.put("itemCount", doc.get("items") instanceof List<?> l ? l.size() : 0);
+        out.put("resultCount", doc.get("results") instanceof List<?> l ? l.size() : 0);
+        out.put("answerMode", text(doc.get("answerMode")));
+        out.put("createdAt", auditIso(doc.get("createdAt")));
+        out.put("completedAt", auditIso(doc.get("completedAt")));
+        out.put("hasResults", doc.get("results") instanceof List<?> l && !l.isEmpty());
+        return out;
+    }
+
+    private static String docPreview(Document doc) {
+        Object value = null;
+        if (truthy(doc.get("content"))) value = doc.get("content");
+        else if (truthy(doc.get("summary"))) value = doc.get("summary");
+        else if (doc.get("result") instanceof Map<?, ?> r && truthy(r.get("summary"))) value = r.get("summary");
+        else if (doc.get("data") instanceof Map<?, ?> d && truthy(d.get("summary"))) value = d.get("summary");
+        else if (truthy(doc.get("result"))) value = doc.get("result");
+        else if (truthy(doc.get("data"))) value = doc.get("data");
+        else if (truthy(doc.get("body"))) value = doc.get("body");
+        return plainPreview(value, 180);
+    }
+
+    private static int jsonLength(Document doc) {
+        try {
+            return MAPPER.writeValueAsString(BsonValues.jsonSafe(doc)).length();
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private static Map<String, Object> documentSummary(Document doc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", text(doc.get("_id")));
+        out.put("title", truthy(doc.get("title")) ? text(doc.get("title")) : (truthy(doc.get("type")) ? text(doc.get("type")) : "未命名文档"));
+        out.put("type", text(doc.get("type")));
+        out.put("kind", text(doc.get("kind")));
+        out.put("student", text(doc.get("student")));
+        out.put("grade", text(doc.get("grade")));
+        out.put("model", text(doc.get("model")));
+        out.put("confidence", text(doc.get("confidence")));
+        out.put("excerpt", docPreview(doc));
+        out.put("size", jsonLength(doc));
+        out.put("createdAt", auditIso(truthy(doc.get("createdAt")) ? doc.get("createdAt") : doc.get("created_at")));
+        out.put("updatedAt", auditIso(truthy(doc.get("updatedAt")) ? doc.get("updatedAt") : doc.get("updated_at")));
+        return out;
+    }
+
+    private static Object numberOrZero(Object value) {
+        if (value instanceof Number n) return n;
+        try {
+            double d = Double.parseDouble(text(value));
+            return d == Math.rint(d) ? (Object) (long) d : (Object) d;
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    private static Map<String, Object> importedSummary(Document doc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", text(doc.get("_id")));
+        out.put("kind", text(doc.get("kind")));
+        out.put("name", text(doc.get("name")));
+        out.put("title", text(doc.get("title")));
+        out.put("student", text(doc.get("student")));
+        out.put("size", numberOrZero(doc.get("size")));
+        out.put("createdAt", auditIso(doc.get("createdAt")));
+        return out;
+    }
+
+    // ================= 审计详情：归档分栏 =================
+
+    public Map<String, Object> queryArchiveAuditSection(String archiveId, Map<String, String> params) {
+        String id = text(archiveId).trim();
+        if (id.isEmpty()) return null;
+        Document meta = mongo.collection("data_audits").find(Filters.and(Filters.eq("_id", id), Filters.eq("type", "account_deleted"))).first();
+        if (meta == null) return null;
+        String section = params.getOrDefault("section", "overview");
+        if (!List.of("overview", "students", "cards", "papers", "documents", "logs").contains(section)) section = "overview";
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("section", section);
+        if ("overview".equals(section)) {
+            out.put("overview", archiveOverview(id, meta));
+            return out;
+        }
+        if ("logs".equals(section)) {
+            out.putAll(listAccountAuditLogsFor(text(meta.get("targetOwnerId")),
+                    meta.get("targetAccountId") instanceof Number n ? n.longValue() : null, params));
+            return out;
+        }
+        int page = page(params), pageSize = pageSize(params, 10);
+        Bson query = archiveQuery(id, section, params);
+        Bson sort = archiveSort(section, params);
+        long total = mongo.collection("data_audit_records").countDocuments(query);
+        List<Map<String, Object>> items = new ArrayList<>();
+        final String archiveSection = section;
+        mongo.collection("data_audit_records").find(query).sort(sort).skip(skipOf(page, pageSize)).limit(pageSize)
+                .forEach(record -> items.add(archiveSummary(record, archiveSection)));
+        out.putAll(paged(items, total, page, pageSize));
+        return out;
+    }
+
+    private static long rawNumber(Object value) {
+        if (value instanceof Number n) return n.longValue();
+        try {
+            return (long) Double.parseDouble(text(value));
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
+    public Map<String, Object> archiveOverview(String archiveId, Document meta) {
+        String id = text(archiveId);
+        long reports = mongo.collection("data_audit_records").countDocuments(Filters.and(Filters.eq("archiveId", id),
+                Filters.eq("collection", "documents"), Filters.eq("data.type", "学习报告")));
+        long profiles = mongo.collection("data_audit_records").countDocuments(Filters.and(Filters.eq("archiveId", id),
+                Filters.eq("collection", "documents"), Filters.eq("data.type", "学生画像分析")));
+        String targetOwnerId = text(meta.get("targetOwnerId"));
+        Long targetAccountId = meta.get("targetAccountId") instanceof Number n ? n.longValue() : null;
+        long accountLogs = mongo.collection("account_audit").countDocuments(Filters.or(
+                Filters.eq("userId", targetOwnerId), Filters.eq("actorId", targetOwnerId)));
+        List<Bson> dataClauses = new ArrayList<>();
+        dataClauses.add(Filters.eq("actorId", targetOwnerId));
+        if (targetAccountId != null) dataClauses.add(Filters.eq("details.targetAccountId", targetAccountId));
+        long dataLogs = mongo.collection("data_audit_log").countDocuments(Filters.or(dataClauses));
+        Document rawCounts = meta.get("counts") instanceof Document d ? d : new Document();
+        long cards = rawNumber(rawCounts.get("cards"));
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("students", rawNumber(rawCounts.get("students")));
+        counts.put("cards", cards);
+        counts.put("wrongCards", Math.max(0, cards));
+        counts.put("similarCards", 0);
+        counts.put("papers", rawNumber(rawCounts.get("papers")));
+        counts.put("documents", rawNumber(rawCounts.get("documents")));
+        counts.put("reports", reports);
+        counts.put("profiles", profiles);
+        counts.put("importedFiles", 0);
+        counts.put("logs", accountLogs + dataLogs);
+        counts.put("aiConfigs", 0);
+        Map<String, Object> recent = listAccountAuditLogsFor(targetOwnerId, targetAccountId, Map.of("page", "1", "pageSize", "6"));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("kind", "archive");
+        out.put("id", id);
+        out.put("accountId", targetAccountId);
+        out.put("displayName", truthy(meta.get("targetDisplayName")) ? text(meta.get("targetDisplayName")) : "未命名账号");
+        out.put("email", text(meta.get("targetEmail")));
+        out.put("status", "deleted");
+        out.put("role", "user");
+        out.put("createdAt", "");
+        out.put("updatedAt", "");
+        out.put("lastLoginAt", "");
+        out.put("archivedAt", auditIso(meta.get("createdAt")));
+        Map<String, Object> by = new LinkedHashMap<>();
+        by.put("id", text(meta.get("hostOwnerId")));
+        by.put("accountId", meta.get("hostAccountId") instanceof Number n ? n.longValue() : null);
+        by.put("displayName", truthy(meta.get("hostDisplayName")) ? text(meta.get("hostDisplayName")) : "超级管理员");
+        out.put("archivedBy", by);
+        out.put("profile", null);
+        out.put("counts", counts);
+        out.put("recentLogs", recent.get("items"));
+        out.put("facets", archiveFacets(id));
+        return out;
+    }
+
+    private List<String> archiveDistinct(String archiveId, String collection, String field) {
+        try {
+            LinkedHashSet<String> values = new LinkedHashSet<>();
+            Bson match = Filters.and(Filters.eq("archiveId", archiveId), Filters.eq("collection", collection));
+            for (Document record : mongo.collection("data_audit_records").find(match).into(new ArrayList<>())) {
+                Document data = record.get("data") instanceof Document d ? d : new Document();
+                Object value = data.get(field);
+                if (value instanceof List<?> list) {
+                    for (Object item : list) {
+                        String s = text(item).trim();
+                        if (!s.isEmpty()) values.add(s);
+                    }
+                } else {
+                    String s = text(value).trim();
+                    if (!s.isEmpty()) values.add(s);
+                }
+            }
+            List<String> out = new ArrayList<>(values);
+            out.sort(Collator.getInstance(Locale.CHINA));
+            return out;
+        } catch (Exception ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    private Map<String, Object> archiveFacets(String archiveId) {
+        List<String> groups = archiveDistinct(archiveId, "students", "group");
+        groups.addAll(archiveDistinct(archiveId, "students", "class_name"));
+        Map<String, Object> facets = new LinkedHashMap<>();
+        facets.put("studentGrades", archiveDistinct(archiveId, "students", "grade"));
+        facets.put("studentGroups", uniqueSorted(groups));
+        facets.put("cardStudents", archiveDistinct(archiveId, "cards", "student"));
+        facets.put("cardGrades", archiveDistinct(archiveId, "cards", "grade"));
+        facets.put("cardTopics", archiveDistinct(archiveId, "cards", "topic"));
+        facets.put("cardPoints", archiveDistinct(archiveId, "cards", "point"));
+        facets.put("cardCauses", archiveDistinct(archiveId, "cards", "cause"));
+        facets.put("cardDifficulties", archiveDistinct(archiveId, "cards", "difficulty"));
+        facets.put("cardStatuses", archiveDistinct(archiveId, "cards", "status"));
+        facets.put("cardSources", archiveDistinct(archiveId, "cards", "source"));
+        facets.put("cardTags", archiveDistinct(archiveId, "cards", "tags"));
+        facets.put("paperStudents", archiveDistinct(archiveId, "papers", "student"));
+        facets.put("documentTypes", archiveDistinct(archiveId, "documents", "type"));
+        facets.put("documentStudents", archiveDistinct(archiveId, "documents", "student"));
+        facets.put("importedKinds", new ArrayList<>());
+        facets.put("importedStudents", new ArrayList<>());
+        facets.put("importedNames", new ArrayList<>());
+        facets.put("postKinds", new ArrayList<>());
+        facets.put("postStatuses", new ArrayList<>());
+        facets.put("blanks", new LinkedHashMap<>());
+        return facets;
+    }
+
+    private Bson archiveQuery(String archiveId, String section, Map<String, String> params) {
+        String prefix = "data.";
+        List<Bson> conditions = new ArrayList<>();
+        conditions.add(Filters.eq("archiveId", archiveId));
+        conditions.add(Filters.eq("collection", section));
+        String q = text(params.get("q")).trim();
+        Pattern rx = q.isEmpty() ? null : regex(q);
+        if ("students".equals(section)) {
+            String grade = text(params.get("grade"));
+            if (!grade.isEmpty() && !"all".equals(grade)) conditions.add(Filters.eq(prefix + "grade", grade));
+            String group = text(params.get("group"));
+            if (!group.isEmpty() && !"all".equals(group)) {
+                if ("__none__".equals(group)) {
+                    conditions.add(Filters.or(Filters.eq(prefix + "group", ""), Filters.eq(prefix + "group", null), Filters.exists(prefix + "group", false),
+                            Filters.eq(prefix + "class_name", ""), Filters.eq(prefix + "class_name", null), Filters.exists(prefix + "class_name", false)));
+                } else {
+                    conditions.add(Filters.or(Filters.eq(prefix + "group", group), Filters.eq(prefix + "class_name", group)));
+                }
+            }
+            if (rx != null) {
+                conditions.add(Filters.or(Filters.regex(prefix + "name", rx), Filters.regex(prefix + "grade", rx),
+                        Filters.regex(prefix + "group", rx), Filters.regex(prefix + "class_name", rx)));
+            }
+        } else if ("cards".equals(section)) {
+            String type = params.getOrDefault("cardType", "all");
+            if ("similar".equals(type)) conditions.add(Filters.eq(prefix + "type", "similar"));
+            else if ("wrong".equals(type)) conditions.add(Filters.ne(prefix + "type", "similar"));
+            String student = text(params.get("student"));
+            if (!student.isEmpty() && !"all".equals(student)) {
+                if ("__none__".equals(student)) conditions.add(Filters.or(Filters.eq(prefix + "student", ""), Filters.eq(prefix + "student", null), Filters.exists(prefix + "student", false)));
+                else conditions.add(Filters.eq(prefix + "student", student));
+            }
+            for (String field : List.of("grade", "topic", "point", "cause", "difficulty", "status", "source")) {
+                String value = text(params.get(field));
+                if (!value.isEmpty() && !"all".equals(value)) conditions.add(Filters.eq(prefix + field, value));
+            }
+            String tag = text(params.get("tag"));
+            if (!tag.isEmpty()) conditions.add(Filters.eq(prefix + "tags", tag));
+            String hasImages = text(params.get("hasImages"));
+            if ("yes".equals(hasImages)) conditions.add(Filters.exists(prefix + "images.0", true));
+            else if ("no".equals(hasImages)) conditions.add(Filters.or(Filters.exists(prefix + "images", false), Filters.size(prefix + "images", 0)));
+            String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+            if (!dateFrom.isEmpty()) conditions.add(Filters.gte(prefix + "date", dateFrom));
+            if (!dateTo.isEmpty()) conditions.add(Filters.lte(prefix + "date", dateTo));
+            if (rx != null) {
+                List<Bson> ors = new ArrayList<>();
+                for (String field : List.of("question", "body", "myAnswer", "correctAnswer", "answer", "analysis", "student", "topic", "point", "cause", "tags", "source", "note")) {
+                    ors.add(Filters.regex(prefix + field, rx));
+                }
+                conditions.add(Filters.or(ors));
+            }
+        } else if ("papers".equals(section)) {
+            String student = text(params.get("student"));
+            if (!student.isEmpty() && !"all".equals(student)) conditions.add(Filters.eq(prefix + "student", student));
+            String scope = text(params.get("scope"));
+            if (!scope.isEmpty() && !"all".equals(scope)) conditions.add(Filters.eq(prefix + "scope", scope));
+            String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+            if (!dateFrom.isEmpty()) conditions.add(Filters.gte(prefix + "date", dateFrom));
+            if (!dateTo.isEmpty()) conditions.add(Filters.lte(prefix + "date", dateTo));
+            if (rx != null) {
+                List<Bson> ors = new ArrayList<>();
+                for (String field : List.of("title", "student", "items.question", "items.label", "items.topic", "items.point", "items.answer")) {
+                    ors.add(Filters.regex(prefix + field, rx));
+                }
+                conditions.add(Filters.or(ors));
+            }
+        } else if ("documents".equals(section)) {
+            String type = text(params.get("type"));
+            if (!type.isEmpty() && !"all".equals(type)) conditions.add(Filters.eq(prefix + "type", type));
+            String student = text(params.get("student"));
+            if (!student.isEmpty() && !"all".equals(student)) conditions.add(Filters.eq(prefix + "student", student));
+            String dateFrom = text(params.get("dateFrom")), dateTo = text(params.get("dateTo"));
+            if (!dateFrom.isEmpty()) conditions.add(Filters.gte(prefix + "createdAt", dateFrom));
+            if (!dateTo.isEmpty()) conditions.add(Filters.lte(prefix + "createdAt", dateTo + "T23:59:59.999Z"));
+            if (rx != null) {
+                List<Bson> ors = new ArrayList<>();
+                for (String field : List.of("title", "student", "type", "summary", "content", "result.summary", "data.summary", "kind")) {
+                    ors.add(Filters.regex(prefix + field, rx));
+                }
+                conditions.add(Filters.or(ors));
+            }
+        }
+        return Filters.and(conditions);
+    }
+
+    private Bson archiveSort(String section, Map<String, String> params) {
+        String prefix = "data.";
+        String sort = text(params.get("sort"));
+        return switch (section) {
+            case "students" -> switch (sort) {
+                case "newest" -> Sorts.descending(prefix + "created_at");
+                case "oldest" -> Sorts.ascending(prefix + "created_at");
+                case "nameDesc" -> Sorts.descending(prefix + "name");
+                default -> Sorts.ascending(prefix + "name");
+            };
+            case "cards" -> switch (sort) {
+                case "dateAsc" -> Sorts.ascending(prefix + "date");
+                case "reviewCountDesc" -> Sorts.orderBy(Sorts.descending(prefix + "reviewCount"), Sorts.descending(prefix + "date"));
+                default -> Sorts.descending(prefix + "date");
+            };
+            case "papers" -> switch (sort) {
+                case "dateAsc" -> Sorts.ascending(prefix + "date");
+                case "title" -> Sorts.ascending(prefix + "title");
+                default -> Sorts.descending(prefix + "date");
+            };
+            case "documents" -> (sort.equals("dateAsc") || sort.equals("createdAsc"))
+                    ? Sorts.ascending(prefix + "createdAt") : Sorts.descending(prefix + "createdAt");
+            default -> Sorts.ascending("_id");
+        };
+    }
+
+    private static Map<String, Object> archiveSummary(Document record, String section) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", text(record.get("_id")));
+        Document doc = record.get("data") instanceof Document d ? d : new Document();
+        out.put("originalId", doc.get("_id") == null ? "" : text(doc.get("_id")));
+        switch (section) {
+            case "students" -> out.putAll(studentSummary(doc));
+            case "cards" -> out.putAll(cardSummary(doc));
+            case "papers" -> out.putAll(paperSummary(doc));
+            case "documents" -> out.putAll(documentSummary(doc));
+            default -> {
+            }
+        }
+        return out;
+    }
+
+    public Map<String, Object> getArchiveAuditItem(String archiveId, String section, String itemId) {
+        String id = text(archiveId).trim();
+        String item = text(itemId).trim();
+        if (id.isEmpty() || item.isEmpty() || !List.of("students", "cards", "papers", "documents").contains(section)) return null;
+        List<Bson> clauses = new ArrayList<>();
+        clauses.add(Filters.eq("archiveId", id));
+        clauses.add(Filters.eq("collection", section));
+        if (ObjectId.isValid(item)) {
+            clauses.add(Filters.eq("_id", new ObjectId(item)));
+        } else {
+            clauses.add(Filters.eq("data._id", item));
+        }
+        Document record = mongo.collection("data_audit_records").find(Filters.and(clauses)).first();
+        if (record == null) return null;
+        Object data = record.get("data");
+        return data instanceof Map<?, ?> map ? castMap((Map<?, ?>) BsonValues.jsonSafe(map)) : null;
     }
 }
