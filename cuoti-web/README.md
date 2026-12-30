@@ -234,7 +234,9 @@ F:\错题系统样例
 
 ## 开发文档
 
-- [AGENTS.md](./AGENTS.md)：开发交接总览（启动、架构、数据存储、交互约定、验证清单）。
+- [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)：**AI 接手第一入口**：10 分钟交接流程、代码地图、常见改动配方、验证流程、当前未完成需求。
+- [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块职责、请求/启动生命周期、数据模型、核心业务流程、安全不变量与已知限制。
+- [AGENTS.md](./AGENTS.md)：最详细的开发交接总览（启动、架构、数据存储、交互约定、验证清单）。
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：前端颜色、排版、间距、组件与状态标准；`public/styles.css` 顶部 canonical token 区块的唯一说明。
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由与响应契约、参数校验、安全、审计/导出规范、接口文档与分支提交规范。
 - [API.md](./API.md)：HTTP 接口索引与字段说明。

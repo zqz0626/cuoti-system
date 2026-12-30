@@ -1,8 +1,8 @@
 # cuoti-web 开发交接指南（给 AI Agent）
 
-本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。接手前先读本文件；涉及接口细节再看 [API.md](./API.md)，前端样式标准看 [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)，后端书写/接口规范看 [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)，功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。
+本文件是 `cuoti-web`（初中数学错题系统网页版）的权威开发说明。**接手顺序：先看 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 的交接流程，再看 [ARCHITECTURE.md](./ARCHITECTURE.md) 的系统结构，然后按任务读本文件、[API.md](./API.md)、[DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)、[BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)；功能行为再看 [README.md](./README.md) 和 [使用文档.md](./使用文档.md)。**
 
-> 本文档按 **2026-12-18** 当前代码梳理。规模参考：`server.js` 约 880 行、`public/app.js` 约 7,700 行、`public/styles.css` 约 4,100 行；行数会变化，定位代码以函数名和章节为准。最后两章是验证清单和快速索引。
+> 本文档按 **2026-12-30** 当前代码梳理。规模参考：`server.js` 约 1,590 行、`public/app.js` 约 13,100 行、`public/styles.css` 约 5,250 行；行数会变化，定位代码以函数名和章节为准。最后两章是验证清单和快速索引。
 
 ## 1. 先记住这些事实
 
@@ -62,7 +62,7 @@ cuoti-web/
 │  ├─ ai-config.js            模型配置 + 提示词设置持久化、测试连接
 │  ├─ accounts.js             账号、scrypt 哈希、验证码与审批（Mongo）
 │  ├─ workspace.js            AsyncLocalStorage 当前账号 ownerId 上下文
-│  ├─ data-transfer.js        工作区数据导出 ZIP、导入与只读 PDF
+│  ├─ data-transfer.js        工作区数据导出 ZIP、导入还原与旧版只读 PDF 兼容
 │  ├─ data-audit.js           注销归档与数据审计
 │  ├─ zip.js                  无依赖 store ZIP 读写
 │  ├─ notify.js               SMTP 邮件验证码发送（旧短信适配器未启用）
@@ -78,8 +78,8 @@ cuoti-web/
 │  └─ docs/HELP.md            应用内“帮助”的完整说明
 ├─ public/
 │  ├─ index.html              页面外壳：侧栏、顶栏、#content、#modal-root、#confirm-root、#lightbox-root
-│  ├─ app.js                  全部前端逻辑、状态、模板、事件委托（约 7,700 行）
-│  ├─ styles.css              全部样式（含大量后置覆盖，约 4,100 行 / 300KB）
+│  ├─ app.js                  全部前端逻辑、状态、模板、事件委托（约 13,100 行）
+│  ├─ styles.css              全部样式（含大量后置覆盖，约 5,250 行 / 450KB）
 │  ├─ sw.js                   Service Worker，缓存版本在 CACHE 常量
 │  ├─ login.html / manifest.webmanifest / icons/
 └─ scripts/mongo-sync.js      手动同步入口
@@ -88,6 +88,8 @@ cuoti-web/
 其他关键文档：
 
 - [API.md](./API.md)：接口请求示例和字段；
+- [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)：AI 接手流程、代码地图、改动配方、验证与当前待办；
+- [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块职责、生命周期、数据模型与安全不变量；
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：颜色、排版、组件和交互标准（浅色/深色 token 唯一说明）；
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由/响应契约、参数校验、安全与文档规范；
 - [lib/docs/HELP.md](./lib/docs/HELP.md)：**应用内帮助**读取的文档；
