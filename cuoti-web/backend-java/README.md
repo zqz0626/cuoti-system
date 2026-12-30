@@ -18,6 +18,8 @@ mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 ```
 
+从仓库根目录启动（同时托管 `/` 与 `/app/`）：`.\start-java.ps1`（默认 8080，可 `-Port`、`-RebuildWeb`），或运行 `start-java.cmd`（内部用 `powershell -ExecutionPolicy Bypass` 调同一脚本，不受本机执行策略影响）。如果直接运行 `.ps1` 提示“在此系统上禁止运行脚本”，先执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 再重试。
+
 ## 配置（与 Node 后端共用同一份配置口径）
 
 | 变量 / 文件 | 说明 |
