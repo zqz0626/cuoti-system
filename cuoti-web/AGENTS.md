@@ -11,6 +11,7 @@
 - 技术栈（`feature/vue3-ts` 起）：
   - 前端双轨：旧版 `public/` 原生 HTML / CSS / JavaScript（`app.js` 已转为 ES Module，无构建）仍覆盖全部功能；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`（访问 `/app/`），已迁移总览 / 学生 / 题库（只读）/ 后台任务 / AI 设置，其余页面回旧版。两套共用的纯函数在 `public/core/*.js`。
   - 后端：Node.js ESM（`type: module`），单文件进程 `server.js` + `lib/*.js`；
+  - **后端正在迁移到 Java**（2026-12-30 用户决策）：`backend-java/` 是 Spring Boot 3.5.16 + MongoDB（Java 17+，Maven，可直接用 IDEA 打开 `pom.xml`）。当前已实现健康检查、登录/会话（与 Node 的 scrypt 哈希和 `cuoti_session` HMAC cookie 兼容）、`/api/account`、`/api/mongo/status`、`/api/dashboard` 与静态页托管；其余接口仍在迁移中。详见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)。迁移期间 Node 后端保留可回退，二者共用同一 MongoDB/`CUOTI_HOME`；切流前不要让 Java 承担生产流量。
   - 唯一 npm **运行**依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 在 `devDependencies`，仅用于开发/构建/测试；
   - 不要再引入第三套前端或新的 UI 框架；后台任务队列基于现有 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
 - 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
@@ -100,6 +101,7 @@ cuoti-web/
 - [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)：AI 接手流程、代码地图、改动配方、验证与当前待办；
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块职责、生命周期、数据模型与安全不变量；
 - [ROADMAP.md](./ROADMAP.md)：现代化路线图（阶段计划、当前进度、验收与暂不做清单）；
+- [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)：后端 Java 迁移方案、已完成模块、兼容契约、后续阶段与 IDEA 使用说明；
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：颜色、排版、组件和交互标准（浅色/深色 token 唯一说明）；
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端模块边界、路由/响应契约、参数校验、安全与文档规范；
 - [lib/docs/HELP.md](./lib/docs/HELP.md)：**应用内帮助**读取的文档；

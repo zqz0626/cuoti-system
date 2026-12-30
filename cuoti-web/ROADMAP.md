@@ -3,6 +3,8 @@
 > 最后更新：**2026-12-30**，当前开发分支 `feature/vue3-ts`（基线 `main` `b893f13`）。
 > 本文回答“接下来按什么顺序做、做到什么算完成、哪些暂时不做”。接手先读 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) → [ARCHITECTURE.md](./ARCHITECTURE.md) → 本文。
 
+> **2026-12-30 路线更新（用户决策）**：后端开始从 Node.js 渐进迁移到 **Java / Spring Boot**（便于用 IDEA 开发），见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)。下方“不换 Java”的旧原则已失效；Phase 2–5 中与前端迁移、存储治理、运维相关的内容仍然有效；后端实现与迁移状态以 `JAVA-MIGRATION.md` 为准。Node 后端在迁移期间保留为回退实现。
+
 ## 0. 原则与非目标
 
 **路线：继续使用 Node.js ESM + MongoDB 单体，Vue 3 + TypeScript 渐进替换旧版前端；不换语言、不做微服务。**

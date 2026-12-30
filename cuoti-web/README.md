@@ -250,6 +250,7 @@ npm run seed:drop      # 删除种子测试库（默认 cuoti_seed_dev）
 - 这是浏览器前端，不是 DSH 插件；DSH 侧边栏版本仍然保留。
 - 前端有两套：旧版 `/` 是原生 HTML + CSS + ES Module JavaScript（`public/app.js` 已拆分出共用 `public/core/`，无构建）；新版 `/app/` 是 `web/` 下的 Vue 3 + TypeScript + Vite，构建到 `public/app/`。两套共用 `public/styles.css` 的 `cuoti-*` 设计 token。旧版覆盖全部功能，新版仍在渐进迁移（总览/学生/题库只读/后台任务/AI 设置）。
 - 后端 `server.js` 是唯一入口，默认经 `lib/mongo-store.js` 读写 MongoDB；未配置 MongoDB 时回退到 `lib/data.js` 读取题卡、`lib/paper.js` 保存组卷和回写复习次数。目录自包含，不依赖 DSH 插件目录。后台任务队列 `lib/job-queue.js` 使用 MongoDB `generation_jobs` + GridFS `job_files`，无需 Redis 或独立 worker。
+- **后端正在迁移到 Java**：`backend-java/` 是 Spring Boot 3.5 + MongoDB 工程（可用 IDEA 直接打开 `pom.xml`），与现有 Node 后端共用同一 MongoDB 数据与会话/密码兼容格式；当前已完成健康检查、登录/会话、账号信息、Mongo 状态与 `/api/dashboard`（并可直接托管 `public/` 的 `/` 与 `/app/`），其余接口仍在逐项迁移。迁移计划、兼容契约、IDEA/命令行运行方式与未完成清单见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md) 与 [backend-java/README.md](./backend-java/README.md)。迁移期间 Node 后端继续保留，可作为回退。
 - 题卡图片通过 `/api/asset` 按题卡目录读取，只允许图片文件，不能读取目录外文件。
 - 深色/浅色两套都是固定实色、不透明，不跟随 DSH 主题背景。
 
@@ -257,6 +258,8 @@ npm run seed:drop      # 删除种子测试库（默认 cuoti_seed_dev）
 
 - [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md)：**AI 接手第一入口**：10 分钟交接流程、代码地图、常见改动配方、验证流程、当前未完成需求。
 - [ROADMAP.md](./ROADMAP.md)：现代化路线图：分阶段计划、完成状态、验收清单、风险与回滚、何时再评估技术选型。
+- [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)：后端 Java/Spring Boot 迁移方案、Node 兼容契约、当前已完成范围、后续阶段与切流步骤。
+- [backend-java/README.md](./backend-java/README.md)：Java 工程在 IntelliJ IDEA 中打开/运行/测试的说明。
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块职责、请求/启动生命周期、数据模型、核心业务流程、安全不变量与已知限制。
 - [AGENTS.md](./AGENTS.md)：最详细的开发交接总览（启动、架构、数据存储、交互约定、验证清单）。
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：前端颜色、排版、间距、组件与状态标准；`public/styles.css` 顶部 canonical token 区块的唯一说明。

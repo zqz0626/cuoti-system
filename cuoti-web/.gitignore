@@ -1,6 +1,7 @@
 data/
 .env
 node_modules/
+backend-java/target/
 test-results/
 playwright-report/
 tests/e2e/.tmp-e2e-home/

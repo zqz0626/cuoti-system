@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: cuoti-web-server
+  web:
+    resources:
+      add-mappings: true
+
+server:
+  port: ${CUOTI_WEB_PORT:8080}
+  error:
+    whitelabel:
+      enabled: false
+
+logging:
+  level:
+    root: INFO
+    com.cuoti.web: INFO

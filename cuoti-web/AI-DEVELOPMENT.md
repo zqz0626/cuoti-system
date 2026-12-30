@@ -24,6 +24,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 - AI：每账号配置文件 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`；6 个场景 ID 冻结；API Key 永不返回前端。
 - 当前导入导出：`format:"cuoti-export"`, `version:2`；学生包默认是完整结构化资料包，单独选组卷/报告仍 PDF-only，旧 v1 包兼容导入。
 - 后台任务（`feature/vue3-ts`）：`lib/job-queue.js` 基于 MongoDB `generation_jobs` + GridFS `job_files`，原子领取、并发默认 2、租约回收、保留 7 天；`/api/jobs` 支持 `pdf` 与 `data-export` 两类任务；启动段在 `server.js` 注册 handler。新版 `/app/#/tasks` 已接入。
+- **后端已启动 Java 迁移**（2026-12-30 用户决策）：`backend-java/` 是 Spring Boot 3.5.16 + MongoDB 的 Maven 工程（JDK 17+，IDEA 打开 `pom.xml`），与 Node 共用 Mongo 集合与 `CUOTI_HOME` 配置，并兼容 Node 的 scrypt 密码哈希与 `cuoti_session` HMAC cookie。Phase J1 已完成 `/api/health`、`/api/login`、`/api/account`、`/api/auth/config`、`/api/mongo/status`、`/api/dashboard` 与静态页；AI 设置、后台任务、工作区 CRUD、导入导出、完整账号/审计仍在迁移。方案、契约、阶段与切流步骤见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)；迁移期间 Node 后端保留回退，不要双端同时执行写任务。
 - 自动化测试（`feature/vue3-ts`）：`tests/backend/*.test.mjs`（node --test，含临时 Mongo 库的真实 API 测试）、`tests/frontend/*.test.ts`（Vitest）、`tests/e2e/app.spec.ts`（Playwright，使用本机 Edge 与临时库）。命令见第 6 节。
 - 运行依赖已从 `mongodb ^6.12.0` 升级到 **`mongodb ^8.0.0`**（修复 `npm audit --omit=dev` 报的 critical 驱动漏洞；`npm audit --omit=dev` 现在 0 vulnerabilities；完整 audit 仍有 5 个 dev 工具链 moderate：glob/minimatch）。
 - **快照功能已移除**（2026-12-25）：没有快照 UI/审计分区/新写入；`snapshots` 集合可能有历史记录，只作为遗留处理，不要恢复。画像文档的 `snapshot` 字段是另一个概念。
@@ -230,6 +231,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md)：系统边界、模块/数据模型、流程、安全不变量、已知限制、改动落点。
 - [ROADMAP.md](./ROADMAP.md)：分阶段路线图（CI、并发保护、页面迁移顺序、图片存储治理、规模化触发条件）；开始一个阶段前先看它的状态与验收。
+- [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)：后端 Java/Spring Boot 迁移的权威文档（当前进度以它和 `backend-java/` 为准）；IDEA 运行说明见 `backend-java/README.md`。
 - [AGENTS.md](./AGENTS.md)：最详细的开发交接总览、交互约定、验证/交付要求（权威）。
 - [BACKEND-STANDARDS.md](./BACKEND-STANDARDS.md)：后端书写/接口/审计/导入导出标准。
 - [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)：前端视觉/组件/样式标准。
