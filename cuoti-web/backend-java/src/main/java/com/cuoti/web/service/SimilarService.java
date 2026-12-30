@@ -710,12 +710,23 @@ public class SimilarService {
 
     private Document buildSimilarDocument(String id, Map<String, Object> record, Document source,
                                           String grade, String studentName) {
-        String date = LocalDate.now().toString();
+        return buildLegacySimilarDocument(id, record, grade, studentName, LocalDate.now().toString(), null);
+    }
+
+    /**
+     * Node buildSimilarDocument 的完整版本：用于同类型题保存，以及 /api/mongo/sync 的文件内嵌同类型题迁移
+     * （迁移时传入原题日期与 legacyKey；date 为空时回退到今天）。
+     */
+    Document buildLegacySimilarDocument(String id, Map<String, Object> record, String grade, String studentName,
+                                        String date, String legacyKey) {
+        String finalDate = date == null || date.isEmpty() ? LocalDate.now().toString() : date;
+        String finalGrade = grade == null ? "" : grade;
+        String finalStudent = studentName == null ? "" : studentName;
         List<String> tags = TagUtils.normalizeTags(record.get("tags"));
         Document meta = new Document("type", "similar")
-                .append("student", studentName)
-                .append("grade", grade)
-                .append("date", date)
+                .append("student", finalStudent)
+                .append("grade", finalGrade)
+                .append("date", finalDate)
                 .append("topic_id", Values.text(record.get("topicId")))
                 .append("topic", Values.textOr(record.get("topic"), "未分类"))
                 .append("point", Values.text(record.get("point")))
@@ -729,13 +740,14 @@ public class SimilarService {
         Document doc = new Document("_id", id).append("relPath", id);
         doc.putAll(BsonValues.toDocument(record));
         doc.put("type", "similar");
-        doc.put("student", studentName);
-        doc.put("grade", grade);
-        doc.put("date", date);
+        doc.put("student", finalStudent);
+        doc.put("grade", finalGrade);
+        doc.put("date", finalDate);
         doc.put("dir", "");
         doc.put("reviewCount", Math.max(0, (long) jsNumber(record.get("reviewCount"))));
         doc.put("meta", meta);
         doc.put("createdAt", new Date());
+        if (legacyKey != null) doc.put("legacyKey", legacyKey);
         return doc;
     }
 

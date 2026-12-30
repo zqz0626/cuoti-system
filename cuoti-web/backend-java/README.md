@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（60 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（63 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -47,7 +47,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 - `GET /api/health`、`GET /healthz`（`jobQueueReady` 反映真实任务队列状态）
 - `GET /api/auth/config`、`POST /api/login`、`GET /api/account`、`GET/POST /api/logout`、`GET /logout`
-- `GET /api/mongo/status`、`GET /api/dashboard`
+- `GET /api/mongo/status`（含 `lastSync`）、`POST /api/mongo/sync`（文件题库 → MongoDB 同步；账号模式下仅超管，已有题卡需 `?force=1`；返回 `{cards, students}`；只在显式调用时执行，不做启动自动导入）、`GET /api/dashboard`
 - `GET/POST /api/settings/ai`、`/api/settings/ai/activate`、`/api/settings/ai/delete`、`/api/settings/ai/standards`、`/api/settings/ai/standards/restore-defaults`、`/api/settings/ai/scenario-default`、`/api/settings/ai/templates`、`/api/settings/ai/prompts`、`/api/settings/ai/test`、`/api/settings/ai/outlines/default/{delete,restore}`（与 Node 同一份 AI 设置 JSON 文件，API Key 不回显）
 - 后台任务：`GET/POST /api/jobs`（POST 返回 202）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/download`、`POST /api/jobs/{id}/cancel`、`POST /api/jobs/{id}/retry`。队列使用与 Node 相同的 MongoDB `generation_jobs` + GridFS `job_files`：原子领取、并发、进度、租约恢复、过期清理、失败重试、错误脱敏。内置任务类型：
   - `pdf`：`payload { html, filename }` → 无头 Edge/Chrome 生成 PDF（30s 超时）；
@@ -77,7 +77,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 **工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
 
-尚未迁移：`/api/mongo/sync`（会改动真实数据，不做自动化测试）、`/api/superadmin/*` 中其余未列接口、短信验证码通道（Node 的短信代码存在但未接入当前登录/注册流程）；旧版 `public/` 页面迁 Vue、移除 Node 残留与旧 public、Docker/Caddy 指向 Java 为下一步收尾（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
+尚未迁移：`/api/superadmin/*` 中其余未列接口、短信验证码通道（Node 的短信代码存在但未接入当前登录/注册流程）；旧版 `public/` 页面迁 Vue、移除 Node 残留与旧 public、Docker/Caddy 指向 Java 为下一步收尾（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
 
 ## 代码结构
 
@@ -115,6 +115,7 @@ src/test/java/com/cuoti/web/
 ├─ SuperAdminIntegrationTest.java 超级管理员集成测试（匿名/非超管拦截、注册审批、账号分页与修改冻结、注销归档、账号申请、数据审计）
 ├─ AuditDetailIntegrationTest.java 数据审计详细分栏集成测试（账号汇总/合并日志/账号各分栏与条目/归档各分栏与条目）
 ├─ ExportOptionsIntegrationTest.java 导出完整选项集成测试（按题目/自定义字段/匿名隐私/混选/按题目复制/后台任务）
+├─ MongoSyncIntegrationTest.java 文件题库 → Mongo 同步集成测试（权限/force、题卡与学生导入、旧文档移出、内嵌同类题拆分、旧状态规范化）
 └─ AuthVerificationIntegrationTest.java 登录与验证集成测试（本地假 SMTP：注册验证码/审批、邮箱验证码登录、改密与旧会话失效、找回密码、资料与头像、身份修改转申请）
 ```
 
