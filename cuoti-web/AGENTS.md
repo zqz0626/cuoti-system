@@ -18,7 +18,7 @@
   - 不要再引入第三套前端或新的 UI 框架；后台任务队列基于现有 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
 - 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
 - 本机日常启动脚本是 `start-cuoti.ps1 -Port 8788`，它会准备 MongoDB、启动 Web 服务并打开浏览器。**8788 是启动脚本的参数，不一定是所有人固定的端口**；操作前先探测实际端口和 `/api/dashboard`。
-- 工作区里还有 `cuoti-dashboard`、`cuoti-system`、`cuoti-android` 等独立项目，除非用户明确要求，否则不要改动它们。
+- 工作区里还有 `cuoti-system` 等独立项目，除非用户明确要求，否则不要改动它。
 - 分支约定：`main` 保持通用稳定功能；社区功能在 `feature/community` 分支开发，不合并回主分支。其他功能用 `feature/<name>` 分支；提交/分支规范见 `BACKEND-STANDARDS.md`。
 
 ## 2. 启动与调试

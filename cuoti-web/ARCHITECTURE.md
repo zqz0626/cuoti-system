@@ -14,7 +14,7 @@
 - **外部依赖**：可选的 OpenAI 兼容聊天模型（AI 分析/找同类型题/报告/画像）、SMTP（验证码邮件）、本机 Edge/Chrome（PDF 导出）。AI 设置按账号保存在 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`，不存 MongoDB。
 - **部署形态**：本机 Windows 脚本，或 Docker/云端 Node 服务。没有独立 worker 进程、消息中间件、缓存服务或微服务；后台任务队列是进程内 worker + MongoDB 原子领取（`generation_jobs`），同一套队列可被多个服务实例同时消费。
 
-> 版本/仓库根：`cuoti-web/` 是 Git 根下的一个目录；工作区根是 `C:\Users\zqz06\Desktop\work`（本机）。不要把其它项目目录（`cuoti-dashboard`、`cuoti-android` 等）当成这个应用的模块。
+> 版本/仓库根：`cuoti-web/` 是 Git 根下的一个目录；工作区根是 `G:\work`（本机）。不要把其它项目目录（如 `cuoti-system`）当成这个应用的模块。
 
 ## 2. 运行拓扑与启动生命周期
 

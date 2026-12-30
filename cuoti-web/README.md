@@ -31,8 +31,6 @@ cuoti-web\start-cuoti.cmd
 完整教师使用文档：[使用文档.md](使用文档.md)  
 云服务器部署：[CLOUD.md](CLOUD.md)  
 手机录入 API：[API.md](API.md)  
-安卓 APK：`../cuoti-android`
-
 AI 开发交接：[AGENTS.md](AGENTS.md)
 
 ## 预览
