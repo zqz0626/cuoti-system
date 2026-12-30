@@ -2,6 +2,7 @@ package com.cuoti.web.web;
 
 import com.cuoti.web.security.AuthFilter;
 import com.cuoti.web.service.AccountAdminService;
+import com.cuoti.web.service.AuditDetailService;
 import com.cuoti.web.service.DataAuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,10 +26,12 @@ public class SuperAdminController {
 
     private final AccountAdminService admin;
     private final DataAuditService audits;
+    private final AuditDetailService auditDetail;
 
-    public SuperAdminController(AccountAdminService admin, DataAuditService audits) {
+    public SuperAdminController(AccountAdminService admin, DataAuditService audits, AuditDetailService auditDetail) {
         this.admin = admin;
         this.audits = audits;
+        this.auditDetail = auditDetail;
     }
 
     // ================= 注册审批 =================
@@ -140,13 +143,16 @@ public class SuperAdminController {
         return ApiResponse.ok(out);
     }
 
+    @GetMapping("/api/superadmin/audit/accounts")
+    public ApiResponse<Map<String, Object>> auditAccounts(HttpServletRequest request) {
+        requireSuperAdmin(request);
+        return ApiResponse.ok(auditDetail.listAccountAuditSummariesPage(queryParams(request)));
+    }
+
     @GetMapping("/api/superadmin/audit/logs")
     public ApiResponse<Map<String, Object>> auditLogs(HttpServletRequest request) {
         requireSuperAdmin(request);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("items", audits.listDataAuditLog(200));
-        out.put("total", audits.listDataAuditLog(200).size());
-        return ApiResponse.ok(out);
+        return ApiResponse.ok(auditDetail.listAllAuditLogs(queryParams(request)));
     }
 
     // ================= 辅助 =================
