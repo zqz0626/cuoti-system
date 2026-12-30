@@ -90,7 +90,8 @@ cuoti-web/
 ├─ tests/frontend/*.test.ts   Vitest：core 函数、Vue lib/组件
 ├─ tests/e2e/app.spec.ts      Playwright：旧版首页、Vue 页面、后台任务与下载
 ├─ vitest.config.ts / playwright.config.ts / vite 配置在 web/vite.config.ts
-└─ scripts/mongo-sync.js      手动同步入口
+├─ scripts/mongo-sync.js      手动同步入口
+└─ scripts/dev-seed.mjs       学习/演示用种子数据（只写测试库与临时 CUOTI_HOME）
 ```
 
 其他关键文档：

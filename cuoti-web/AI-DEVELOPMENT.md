@@ -166,6 +166,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 7. **数据安全**：只使用测试学生/测试账号/临时 Mongo 库；完成后清理测试对象，确认真实学生/题卡数量未变。不要测注销/force sync。
 8. **文档验证**：Markdown 相对链接存在；改帮助后 `GET /api/help` 内容含新标题；不要在帮助中写表格/嵌套列表/可跳转链接。
 9. **CI / 依赖说明**：GitHub Actions 工作流模板在 `cuoti-web/ci/github-actions.yml`（复制到仓库根 `.github/workflows/ci.yml` 才生效）：`static`（typecheck + test:web + build:web + 构建产物一致性）、`backend`（MongoDB service + Playwright Chromium 设为 `CUOTI_CHROME` 后 `test:backend`）、`e2e`（MongoDB + `CUOTI_E2E_CHANNEL=chromium` + `test:e2e`）。**尚未启用/首跑**：当前 GitHub OAuth 令牌只有 `repo/gist/read:org`，缺少 `workflow` scope，推送 workflow 文件会被拒绝；用有 `workflow` 权限的凭据或 GitHub 网页添加后再验证。本机默认仍用 Edge（`msedge` channel），不下载 Chromium。`npm audit --omit=dev` 为 0（已把 mongodb 升到 `^8.0.0` 修复驱动 critical）；完整 `npm audit` 仍有 5 个 moderate，来自 dev 工具链的 glob/minimatch，不要用 `--force` 盲目修复。
+10. **种子数据（学习/演示用）**：`npm run seed:dev`（`node scripts/dev-seed.mjs --reset`）只写 `cuoti_seed_*` / `cuoti_test_*` / `cuoti_dev_*` 测试库与临时 `CUOTI_HOME`（默认系统临时目录 `cuoti-seed-home`）；默认建 2 名学生、4 道错题、1 道同类型题、1 份组卷与 1 份学习报告（owner `local`）。`npm run seed:drop` 清库；`CUOTI_SEED_DB` 可改库名（必须匹配安全前缀，否则拒绝执行）、`CUOTI_SEED_HOME` 可改临时目录。脚本结束会打印启动临时演示服务的命令（`node server.js` + 临时 `CUOTI_HOME`，不要加载真实 `.env`/不要设 `CUOTI_PASSWORD`）。测试：`tests/backend/dev-seed.test.mjs`（真实临时库写入、重置幂等、非法库名拒绝、清理）。
 
 ## 7. 必须保持的约定（快速索引）
 

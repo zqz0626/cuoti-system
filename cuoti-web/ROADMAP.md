@@ -59,7 +59,7 @@
 - [x] 环境变量模板补齐：`.env.example` 增加 `CUOTI_JOB_CONCURRENCY`、`CUOTI_JOB_POLL_MS`、`CUOTI_PDF_CONCURRENCY`、`CUOTI_AI_CONCURRENCY`
 - [x] 可选访问日志：`CUOTI_ACCESS_LOG=1` 时每个请求输出 `[access] <requestId> <方法> <路径> <状态码> <耗时>ms`（不含 query/body/cookie/密钥），响应头带 `x-request-id`；实现 `lib/access-log.js`，测试 `tests/backend/access-log.test.mjs`。错误日志的结构化仍待做（当前仍由最外层错误响应 + 控制台记录）
 - [x] `GET /api/health`（兼容 `/healthz`）：无需登录，返回 `{ok, status, mongoReady, jobQueueReady, uptimeSeconds}`，不返回数据/配置；已加入 `jobs-api.test.mjs` 验证
-- [ ] `scripts/dev-seed.mjs`：向**显式指定**的临时库/临时 `CUOTI_HOME` 写入测试学生、错题、组卷、报告（拒绝在非测试库运行；结束时提示清理）
+- [x] `scripts/dev-seed.mjs`：向**显式指定**的临时库/临时 `CUOTI_HOME` 写入 2 名学生、4 道错题、1 道同类型题、1 份组卷与 1 份学习报告；库名必须是 `cuoti_seed_*`/`cuoti_test_*`/`cuoti_dev_*`，否则拒绝运行；支持 `--reset`、`--drop`，不读写真实配置/数据；测试 `tests/backend/dev-seed.test.mjs`（含真实临时库写入、幂等重置、非法库名拒绝、清理）
 - [ ] 给后台任务补一个取消/重试的 API 层测试（目前取消/重试由队列单测覆盖，HTTP 测试覆盖了 409 冲突路径）
 
 验收：`npm run typecheck`、`npm run test:web`、`npm run test:backend`、`npm run test:e2e`、`npm run build:web` 全绿；CI 在 GitHub 上首跑通过（若失败按日志修复）。

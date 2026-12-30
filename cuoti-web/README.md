@@ -237,9 +237,13 @@ npm run typecheck      # vue-tsc 检查 web/（Vue 3 + TypeScript）
 npm run test:backend   # node --test：纯函数、任务队列、真实 HTTP 任务 API（临时库；无 Mongo 时部分 skip）
 npm run test:web       # Vitest：共用前端纯函数、Vue 组件
 npm run test:e2e       # Playwright：旧版首页、Vue 页面、后台任务（需本地 MongoDB 与 Edge/Chrome）
+npm run seed:dev       # 写入开发/学习用示例数据（只写 cuoti_seed_* 临时测试库，不碰真实数据）
+npm run seed:drop      # 删除种子测试库（默认 cuoti_seed_dev）
 ```
 
 `npm run dev:web` 只服务新版界面；旧版页面/登录仍由 `node server.js` 提供。修改 `web/src/` 或 `public/core/*.js` 后要重新 `npm run build:web` 并提交 `public/app/`。测试会使用独立的临时 MongoDB 库、临时端口和临时 `CUOTI_HOME`，不会读写真实数据；详细说明见 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 第 6 节。
+
+想先看效果再读代码，可以运行 `npm run seed:dev`：脚本会在 `cuoti_seed_dev` 测试库和系统临时目录的独立 `CUOTI_HOME` 里准备 2 名学生、4 道错题、1 道同类型题、1 份组卷和 1 份学习报告，并打印如何用 8790 端口启动一个只连测试库的演示服务。它拒绝任何非 `cuoti_seed_*`/`cuoti_test_*`/`cuoti_dev_*` 的库名，也不会加载真实 `.env` 或写入真实 `~/.cuoti-system`；演示时不要设置 `CUOTI_PASSWORD`，否则演示数据（属于 `local` 工作区）不会显示在登录账号里。
 
 ## 说明
 

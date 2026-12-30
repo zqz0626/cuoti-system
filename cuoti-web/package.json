@@ -9,6 +9,8 @@
   },
   "scripts": {
     "mongo:sync": "node scripts/mongo-sync.js",
+    "seed:dev": "node scripts/dev-seed.mjs --reset",
+    "seed:drop": "node scripts/dev-seed.mjs --drop",
     "dev:web": "vite --config web/vite.config.ts",
     "build:web": "vite build --config web/vite.config.ts",
     "preview:web": "vite preview --config web/vite.config.ts",
