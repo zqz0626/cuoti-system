@@ -1,4 +1,4 @@
-/* Vue 3 新版界面的补充样式。颜色/圆角等只使用 public/styles.css 顶部的 canonical token。 */
+/* Vue 3 新版界面的补充样式。颜色/圆角等只使用 cuoti.css（canonical token，副本同时位于 public/styles.css 供 PDF 内联）顶部的 token。 */
 
 .v2-side-note {
   margin: 14px 4px 0;

@@ -23,7 +23,6 @@ export default defineConfig({
       '/logout': { target: proxyTarget, changeOrigin: false },
       '/styles.css': { target: proxyTarget, changeOrigin: false },
       '/icons': { target: proxyTarget, changeOrigin: false },
-      '/manifest.webmanifest': { target: proxyTarget, changeOrigin: false },
     },
   },
 })

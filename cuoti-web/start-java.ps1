@@ -1,7 +1,6 @@
-﻿<#
-  一键启动 cuoti-web 的 Java 后端（Spring Boot），同时托管 Vue 3 前端（/app/）与旧版静态页（/）。
-  日常开发（当前主工作副本 G:\work\cuoti-web）默认使用本脚本；旧的 Node 后端启动脚本（start.ps1 / start-cuoti.ps1）
-  仅用于尚未迁移到 Java 的功能或回退。
+<#
+  一键启动 cuoti-web 的 Java 后端（Spring Boot，唯一后端），同时托管 Vue 3 前端（/app/，唯一前端）；
+  访问 / 与旧登录地址会跳转到 /app/ 对应路由。日常开发（当前主工作副本 G:\work\cuoti-web）默认使用本脚本。
 
   示例：
     .\start-java.ps1                 编译并启动，默认 http://127.0.0.1:8080/app/
