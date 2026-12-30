@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { apiGet } from './api/client'
-import type { AccountInfo } from './types'
+import { loadSession, session } from './lib/session'
 
 const route = useRoute()
 const refreshKey = ref(0)
-const user = ref<AccountInfo | null>(null)
 const theme = ref<'light' | 'dark'>('light')
 
 const navItems = [
@@ -15,10 +13,12 @@ const navItems = [
   { to: '/bank', label: '题库' },
   { to: '/tasks', label: '后台任务' },
   { to: '/settings', label: 'AI 设置' },
+  { to: '/help', label: '帮助' },
 ]
 
+const isAuthLayout = computed(() => route.meta.layout === 'auth')
 const title = computed(() => String(route.meta.title || '总览'))
-const accountLabel = computed(() => user.value?.displayName || user.value?.name || '')
+const accountLabel = computed(() => session.user?.displayName || session.user?.name || '')
 
 function applyTheme(next: 'light' | 'dark', persist = true) {
   theme.value = next
@@ -40,12 +40,13 @@ onMounted(async () => {
   let saved: string | null = null
   try { saved = localStorage.getItem('cuoti-theme-v2') } catch { /* 忽略 */ }
   applyTheme(saved === 'dark' ? 'dark' : 'light', false)
-  try { user.value = await apiGet<AccountInfo>('/api/account') } catch { /* 未启用账号时为空 */ }
+  await loadSession()
 })
 </script>
 
 <template>
-  <div class="cuoti-shell v2-shell">
+  <RouterView v-if="isAuthLayout" />
+  <div v-else class="cuoti-shell v2-shell">
     <aside class="cuoti-sidebar">
       <RouterLink class="cuoti-brand" to="/overview" aria-label="回到总览" :data-active="route.path === '/overview' ? 'true' : 'false'">
         <span class="cuoti-brand-mark" aria-hidden="true">
@@ -72,12 +73,12 @@ onMounted(async () => {
           <span>{{ item.label }}</span>
         </RouterLink>
         <a class="cuoti-side-link" href="/">
-          <span>旧版界面（全部功能）</span>
+          <span>旧版界面（尚未迁移的页面）</span>
         </a>
       </nav>
 
       <p class="v2-side-note">
-        新版界面已接入总览、学生、题库、后台任务与 AI 设置；录入、组卷、报告和导入导出请暂时使用
+        登录、注册、找回密码、帮助以及总览、学生、题库、后台任务与 AI 设置已在新版界面可用；录入、组卷、报告、导入导出与账号管理仍在迁移中，暂时使用
         <a href="/">旧版界面</a>。
       </p>
     </aside>

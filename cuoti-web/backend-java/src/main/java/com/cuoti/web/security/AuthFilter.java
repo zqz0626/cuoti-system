@@ -82,6 +82,8 @@ public class AuthFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/auth/")) return true;
         if (path.equals("/api/health") || path.equals("/healthz")) return true;
+        // Vue 3 单页应用外壳（/app/）：未登录时也能加载，由前端路由守卫跳转到 #/login；所有数据接口仍要求登录
+        if (path.equals("/app") || path.equals("/app/") || path.equals("/app/index.html")) return true;
         // 登录/注册/重置密码页面依赖的静态资源
         return path.equals("/styles.css") || path.equals("/manifest.webmanifest") || path.equals("/sw.js")
                 || path.startsWith("/core/") || path.startsWith("/icons/") || path.startsWith("/app/assets/");

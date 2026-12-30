@@ -7,13 +7,15 @@
 | 路径 | 作用 |
 |---|---|
 | `src/main.ts` | 应用入口（挂载 App、引入样式） |
-| `src/App.vue` | 布局与导航（总览/学生/题库/后台任务/AI 设置） |
-| `src/router.ts` | `/app/` 下的路由 |
-| `src/views/` | 5 个页面：`OverviewView`、`StudentsView`、`BankView`、`TasksView`、`AiSettingsView` |
-| `src/api/client.ts` | fetch 封装（同源 `/api`、401 处理等） |
+| `src/App.vue` | 布局与导航（总览/学生/题库/后台任务/AI 设置/帮助）；登录/注册/找回密码使用独立的无侧栏布局 |
+| `src/router.ts` | `/app/` 下的路由与登录守卫（`createWebHashHistory`：`#/login`、`#/register`、`#/reset-password` 等） |
+| `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`TasksView`、`AiSettingsView`、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
+| `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |
 | `src/components/` | 通用组件（如 `StatusPill.vue`） |
-| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts） |
-| `src/styles/app.css` | 新版界面样式 |
+| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染） |
+| `src/styles/cuoti.css` | 原 `public/styles.css` 的副本（canonical token 与既有组件类，由 `main.ts` 引入） |
+| `src/styles/app.css` | 新版界面补充样式 |
+| `src/styles/auth.css` | 登录/注册/找回密码页样式 |
 | `src/types.ts` | 共享类型定义 |
 | `vite.config.ts` | base `/app/`；开发端口 5174；`/api` 等代理到 `CUOTI_DEV_PROXY`（默认 `http://127.0.0.1:8080`）；构建输出 `../public/app` |
 | `tsconfig.json` | TypeScript 配置（strict） |
@@ -30,4 +32,4 @@ npm run test:web     # Vitest 单测（tests/frontend）
 
 - 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行；连旧 Node 用 `$env:CUOTI_DEV_PROXY='http://127.0.0.1:8787'`）。
 - **不要手改 `public/app/`**：每次 `build:web` 会清空重建。
-- 样式基础来自 `public/styles.css`（在 `web/index.html` 里以 `/styles.css` 引入），新版页面自己的样式在 `src/styles/app.css`。
+- 样式基础来自 `src/styles/cuoti.css`（在 `src/main.ts` 里 import；`web/index.html` 不再依赖 `/styles.css`）；旧 `public/styles.css` 只服务于冻结的旧页面，最终随旧页面一起移除。

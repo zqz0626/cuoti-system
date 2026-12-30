@@ -180,3 +180,16 @@
   .v2-students-layout { grid-template-columns: 1fr; }
   .v2-count { margin-left: 0; }
 }
+
+/* 帮助文档 */
+.v2-help-doc { padding: 20px 24px; line-height: 1.75; font-size: 14px; min-width: 0; }
+.v2-help-section + .v2-help-section { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--cuoti-border); }
+.v2-help-doc h1 { font-size: 22px; margin: 0 0 12px; }
+.v2-help-doc h2 { font-size: 17px; margin: 0 0 10px; }
+.v2-help-doc h3 { font-size: 15px; margin: 14px 0 8px; }
+.v2-help-doc p { margin: 8px 0; }
+.v2-help-doc ul, .v2-help-doc ol { padding-left: 22px; margin: 8px 0; }
+.v2-help-doc code { background: var(--cuoti-surface-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.v2-help-doc pre { background: var(--cuoti-surface-2); padding: 10px 12px; border-radius: 8px; overflow: auto; }
+.v2-help-doc pre code { background: transparent; padding: 0; }
+.v2-help-doc blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--cuoti-border-strong); color: var(--cuoti-muted); }

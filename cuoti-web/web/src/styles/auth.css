@@ -1,0 +1,85 @@
+/* 登录 / 注册 / 找回密码页面（与旧版静态页的视觉保持一致，独立于主界面样式）。 */
+.auth-page {
+  --auth-ink: #202733;
+  --auth-muted: #706b62;
+  --auth-line: #d7cfc0;
+  --auth-paper: #f5f1e9;
+  --auth-card: #fffdf8;
+  --auth-accent: #345f88;
+  --auth-danger: #a55151;
+  box-sizing: border-box;
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--auth-ink);
+  background: var(--auth-paper);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+.auth-page *, .auth-page *::before, .auth-page *::after { box-sizing: border-box; }
+.auth-card {
+  width: min(100%, 380px);
+  padding: 28px 26px 24px;
+  border: 1px solid var(--auth-line);
+  border-radius: 18px;
+  background: var(--auth-card);
+  box-shadow: 0 16px 40px rgba(49, 43, 34, .08);
+}
+.auth-card--wide { width: min(100%, 480px); }
+.auth-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 13px; color: #fffdf8; background: var(--auth-accent); font-size: 20px; font-weight: 700; }
+.auth-eyebrow { margin: 18px 0 5px; color: var(--auth-accent); font-size: 9px; letter-spacing: .16em; }
+.auth-card h1 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
+.auth-card p { margin: 8px 0 16px; color: var(--auth-muted); font-size: 11px; line-height: 1.7; }
+.auth-card label { display: block; margin-bottom: 7px; color: var(--auth-muted); font-size: 10px; }
+.auth-card input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--auth-line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--auth-ink);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.auth-card input:focus { border-color: var(--auth-accent); }
+.auth-card button,
+.auth-card .auth-button-link {
+  width: 100%;
+  height: 42px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--auth-accent);
+  color: #fffdf8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.auth-card button:disabled { opacity: .6; cursor: wait; }
+.auth-card button.auth-secondary { height: 38px; margin-top: 0; border: 1px solid var(--auth-line); background: #fff; color: var(--auth-accent); }
+.auth-tabs { display: flex; gap: 5px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--auth-line); border-radius: 10px; background: #f8f5ef; }
+.auth-tab { flex: 1; width: auto !important; height: 32px !important; margin: 0 !important; border: 0; border-radius: 7px; background: transparent !important; color: var(--auth-muted) !important; font-size: 12px !important; }
+.auth-tab.active { background: var(--auth-accent) !important; color: #fffdf8 !important; }
+.auth-field { margin-bottom: 13px; }
+.auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.auth-code-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 13px; }
+.auth-code-row input { flex: 1; min-width: 0; }
+.auth-code-row button { flex: none; width: auto; height: 40px; margin-top: 0; padding: 0 12px; border: 1px solid var(--auth-line); background: #fff; color: var(--auth-accent); font-size: 12px; }
+.auth-hint, .auth-note { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: #eef3f8; color: var(--auth-accent); font-size: 11px; line-height: 1.6; }
+.auth-code-hint { margin: -5px 0 13px; }
+.auth-error { min-height: 18px; margin-top: 10px; color: var(--auth-danger); font-size: 11px; line-height: 1.6; }
+.auth-foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--auth-line); color: var(--auth-muted); font-size: 10px; line-height: 1.7; }
+.auth-foot a, .auth-link { color: var(--auth-accent); font-weight: 600; text-decoration: none; }
+.auth-foot a:hover, .auth-link:hover { text-decoration: underline; }
+.auth-success { display: grid; gap: 12px; }
+.auth-success strong { font-size: 16px; }
+.auth-success p { margin: 0; }
+@media (max-width: 440px) { .auth-row { grid-template-columns: 1fr; gap: 0; } }
