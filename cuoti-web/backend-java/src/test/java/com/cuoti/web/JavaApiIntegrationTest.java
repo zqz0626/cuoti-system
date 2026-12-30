@@ -221,7 +221,8 @@ class JavaApiIntegrationTest {
         assertTrue(body.get("ok").asBoolean());
         assertEquals("ok", body.at("/data/status").asText());
         assertTrue(body.at("/data/mongoReady").asBoolean());
-        assertEquals(false, body.at("/data/jobQueueReady").asBoolean());
+        // MongoDB 可用时，后台任务队列在启动完成后即就绪
+        assertTrue(body.at("/data/jobQueueReady").asBoolean());
         assertTrue(body.at("/data/uptimeSeconds").isNumber());
     }
 

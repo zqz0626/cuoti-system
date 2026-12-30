@@ -1,0 +1,90 @@
+[
+  {
+    "id": "student",
+    "label": "学生",
+    "fields": [
+      {
+        "key": "student.name",
+        "label": "学生姓名",
+        "required": true
+      },
+      {
+        "key": "student.grade",
+        "label": "年级",
+        "required": true
+      },
+      {
+        "key": "student.group",
+        "label": "分组 / 班级",
+        "required": true
+      }
+    ]
+  },
+  {
+    "id": "card",
+    "label": "题库",
+    "fields": [
+      {
+        "key": "card.question",
+        "label": "题目",
+        "required": true
+      },
+      {
+        "key": "card.myAnswer",
+        "label": "学生答案",
+        "required": true
+      },
+      {
+        "key": "card.correctAnswer",
+        "label": "正确答案",
+        "required": true
+      },
+      {
+        "key": "card.analysis",
+        "label": "解析 / 过程",
+        "required": true
+      },
+      {
+        "key": "card.topic",
+        "label": "专题"
+      },
+      {
+        "key": "card.point",
+        "label": "知识点",
+        "required": true
+      },
+      {
+        "key": "card.cause",
+        "label": "错因",
+        "required": true
+      },
+      {
+        "key": "card.difficulty",
+        "label": "难度",
+        "required": true
+      },
+      {
+        "key": "card.date",
+        "label": "日期",
+        "required": true
+      },
+      {
+        "key": "card.tags",
+        "label": "标签"
+      },
+      {
+        "key": "card.source",
+        "label": "来源"
+      },
+      {
+        "key": "card.status",
+        "label": "状态"
+      },
+      {
+        "key": "card.images",
+        "label": "图片",
+        "required": true
+      }
+    ]
+  }
+]

@@ -12,6 +12,7 @@
     "seed:dev": "node scripts/dev-seed.mjs --reset",
     "seed:drop": "node scripts/dev-seed.mjs --drop",
     "java:sync-prompts": "node scripts/dump-java-prompt-defaults.mjs",
+    "java:sync-export-fields": "node scripts/dump-java-export-fields.mjs",
     "dev:web": "vite --config web/vite.config.ts",
     "build:web": "vite build --config web/vite.config.ts",
     "preview:web": "vite preview --config web/vite.config.ts",

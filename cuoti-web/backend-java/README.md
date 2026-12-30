@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（15 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（21 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -34,38 +34,54 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 | `CUOTI_SMTP_HOST` | 只用于 `emailConfigured` 展示；邮件功能尚未迁移 |
 | `CUOTI_AI_SETTINGS_FILE` | 每账号 AI 设置的基础路径，默认 `CUOTI_HOME/ai-settings.json`（实际写入同目录下 `ai-settings-accounts/<ownerId>.json`） |
 | `CUOTI_AI_BASE_URL` / `CUOTI_AI_API_KEY` / `CUOTI_AI_MODEL` | 环境变量模型配置（只对当前超级管理员；无账号时为 `local` 可见，与 Node 类似） |
+| `CUOTI_JOB_CONCURRENCY` / `CUOTI_JOB_POLL_MS` | 后台任务并发数（默认 2）与轮询间隔（默认 1000ms，最小 100ms）；测试可用 Spring 属性 `cuoti.job-concurrency` / `cuoti.job-poll-ms` 覆盖 |
+| `CUOTI_JOB_LEASE_MS` / `CUOTI_JOB_RETENTION_MS` / `CUOTI_JOB_MAX_ATTEMPTS` | 任务租约（默认 10 分钟）、结果保留（默认 7 天）、最大尝试次数（默认 2）；对应 Spring 属性 `cuoti.job-lease-ms` 等 |
+| `CUOTI_PDF_CONCURRENCY` | 同时打印 PDF 的浏览器上限（默认 2）；Spring 属性 `cuoti.pdf-concurrency` |
+| `CUOTI_CHROME` / `CUOTI_EDGE` | 指定用于打印 PDF 的 Chrome/Edge 可执行文件；不设置时自动查找 Windows Edge 或 Linux chromium/google-chrome |
+| `CUOTI_NO_SANDBOX=1` | 额外给浏览器加 `--disable-dev-shm-usage`（Linux 总是加）；Java 版在所有平台都会带 `--no-sandbox`，见下方注意 |
 
-## 当前已实现（Phase J1）
+## 当前已实现（Phase J1 + J2）
 
-- `GET /api/health`、`GET /healthz`
+- `GET /api/health`、`GET /healthz`（`jobQueueReady` 反映真实任务队列状态）
 - `GET /api/auth/config`、`POST /api/login`、`GET /api/account`、`GET/POST /api/logout`、`GET /logout`
 - `GET /api/mongo/status`、`GET /api/dashboard`
 - `GET/POST /api/settings/ai`、`/api/settings/ai/activate`、`/api/settings/ai/delete`、`/api/settings/ai/standards`、`/api/settings/ai/standards/restore-defaults`、`/api/settings/ai/scenario-default`、`/api/settings/ai/templates`、`/api/settings/ai/prompts`、`/api/settings/ai/test`、`/api/settings/ai/outlines/default/{delete,restore}`（与 Node 同一份 AI 设置 JSON 文件，API Key 不回显）
+- 后台任务：`GET/POST /api/jobs`（POST 返回 202）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/download`、`POST /api/jobs/{id}/cancel`、`POST /api/jobs/{id}/retry`。队列使用与 Node 相同的 MongoDB `generation_jobs` + GridFS `job_files`：原子领取、并发、进度、租约恢复、过期清理、失败重试、错误脱敏。内置任务类型：
+  - `pdf`：`payload { html, filename }` → 无头 Edge/Chrome 生成 PDF（30s 超时）；
+  - `data-export`：`payload { studentIds }` → 生成 `cuoti-export` v2 ZIP（默认完整字段，按学生导出关联题卡/同类题/画像/组卷/报告/文档/导入文件，并附组卷与报告 PDF），写入 `data_exports` 与 `data_audit_log`。
+- `GET /api/data/export/catalog`：后台任务页的学生/资料目录（字段清单来自 `export-field-groups.json`）。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
-尚未迁移：后台任务（`/api/jobs` 与 PDF/导出）、AI 分析、学生/题卡/组卷/报告/导出导入 CRUD、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`，Node 侧改默认值后在 `cuoti-web/` 运行 `npm run java:sync-prompts` 重新生成。
+**数据导出范围限制**：Java 版 `data-export` 目前只支持按学生导出默认完整字段；若 payload 含非空的 `cardIds/paperIds/reportIds`、`fields` 数组或为 true 的 `privacy` 开关，提交时返回 400 中文说明（这些场景由 Node 版本继续提供）。其余 `data-export` 开关（`includeStudentCards`、`includeStudentProfiles`、`expandLinkedSimilar`、`includeStudentRelated`、`includeStudentPapers`、`includeStudentReports`、`includeStudentDocuments`、`includeStudentImportedFiles`）已支持。
+
+尚未迁移：AI 分析、学生/题卡/组卷/报告/导出导入 CRUD、旧版数据导出/导入接口、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（用 `npm run java:sync-export-fields` 同步）。
 
 ## 代码结构
 
 ```text
 src/main/java/com/cuoti/web/
 ├─ CuotiApplication.java
-├─ config/      CuotiSettings, CuotiConfig, MongoService, WebConfig
+├─ config/      CuotiSettings, CuotiConfig, JobSettings, MongoService, WebConfig
 ├─ security/    SessionTokens(Node 兼容 HMAC/scrypt), SessionService, AuthFilter, LoginRateLimiter
-├─ service/     UserService, DashboardService, AccountBootstrap, AiConfigService, PromptSettingsService, PromptDefaults
-└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（含 AiSettingsController）
+├─ service/     UserService, DashboardService, AccountBootstrap, AiConfigService, PromptSettingsService, PromptDefaults,
+│               JobQueueService, JobHandler/JobContext/JobOutput, JobHandlerRegistrar,
+│               PdfService, PdfHtml, DataExportService, ExportFieldGroups, StoreZip, BsonValues, Ids
+└─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport 等）
 src/main/resources/application.yml
 src/main/resources/analysis-prompts-defaults.json   Node 默认提示词导出（npm run java:sync-prompts）
+src/main/resources/export-field-groups.json         Node 导出字段清单导出（npm run java:sync-export-fields）
 src/test/java/com/cuoti/web/
 ├─ CompatibilityTest.java      Node 黄金向量（密码哈希、会话签名）
 ├─ PromptSettingsTest.java     默认提示词/标准解析（不依赖 Spring）
 ├─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
-└─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
+├─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
+└─ JobsIntegrationTest.java     后台任务集成测试（PDF 任务、data-export ZIP 校验、目录、取消/重试/错误脱敏/跨 owner 隔离）
 ```
 
 ## 注意
 
-- 当前 Java 版仅适合并行试用（例如 8080 端口）与验证 `/app/` 的只读页面；**不要直接替换生产 Node**，直到 J2+ 的功能对齐与字段级对比完成。
+- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，直到 J3+ 的工作区写操作与字段级对比完成。
 - 两个后端不要同时执行写任务/后台任务；切换前备份 MongoDB 与 `CUOTI_HOME`。
 - 本机验证时若 Java 报 `AccessDeniedException: ...\Temp\tomcat...`，给 JVM 传 `-Djava.io.tmpdir=<可写目录>` 并把 `TEMP/TMP` 指向该目录（普通开发机通常无此问题）。
+- Java 版调用 Edge/Chrome 打印 PDF 时会带上 `--no-sandbox`：由 JVM 启动的 Chromium 在部分 Windows 环境（例如本机验证环境）不带该参数会卡住直至 30s 超时；打印内容来自本地模板或已登录用户提交并由服务端写入临时文件的 HTML。若你的环境要求保留浏览器沙箱，可自行在 `PdfService` 调整参数。
