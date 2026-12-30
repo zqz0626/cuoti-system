@@ -4,7 +4,7 @@
 
 ## 0. 当前工作约定（2026-12-31 起）
 
-- **主工作副本**：`G:\work\cuoti-web`（Git 仓库根 `G:\work`，分支 `feature/vue3-ts`）。之后只在 G 盘开发；C 盘 `Desktop\work` 下的旧副本保留作参考/回退，不再作为默认开发位置。
+- **主工作副本**：`G:\work\cuoti-web`（Git 仓库根 `G:\work`，分支 `feature/vue3-ts`）。之后只在 G 盘开发；C 盘 `Desktop\work` 旧工作目录已清空（旧仓库/旧系统/安卓端已删除），原完整 `.env` 备份在 `G:\dev-tools\secrets\cuoti-web.env.original`；本机 MongoDB 已迁到 `G:\dev-tools\mongo`（`start-mongo.ps1`，数据目录 `prod-data`）。
 - **后端默认只开发 Java 版**（`backend-java/`）。Node 后端（`server.js` + `lib/`）冻结：不再新增功能，只保留尚未迁移接口的实现与回退能力；接口补齐后由 Java 接管。
 - **前端默认只用 Vue 3 + TypeScript**（`web/`，构建到 `public/app/`，访问 `/app/`）。旧版 `public/` 页面仅维持尚未迁移到 Vue 的功能，新页面不再写旧版。
 - **日常启动**：在 `G:\work\cuoti-web` 运行 `.\start-java.ps1`（默认 `http://127.0.0.1:8080/app/`，同时托管旧页面）；可选 `-Port 8795`、`-RebuildWeb`。IDEA 直接打开 `G:\work\cuoti-web\backend-java\pom.xml`。

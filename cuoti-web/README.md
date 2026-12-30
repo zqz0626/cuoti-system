@@ -1,24 +1,52 @@
-# 错题系统 · 浏览器前端
+# 错题系统 · cuoti-web
 
 > **日常开发约定（2026-12-31 起）**：主工作副本在 `G:\work\cuoti-web`（Git 分支 `feature/vue3-ts`）。后端默认使用 **Java / Spring Boot**（`backend-java/`），前端默认使用 **Vue 3 + TypeScript**（`web/`）。一键启动：在 `cuoti-web` 目录运行 `.\start-java.ps1`，然后访问 `http://127.0.0.1:8080/app/`（旧版页面仍在 `/`）。旧的 Node 后端（`server.js` + `lib/`）仅作为尚未迁移功能的实现与回退保留，**不再新增功能**；新接口只写 Java，新页面只用 Vue。详见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)。
 
 独立浏览器版，不依赖 DSH 侧边栏，也不需要 AI agent 在后台。
 
-## 单独启动
+## 快速开始（本机默认：Java 后端 + Vue 3 前端）
 
-双击：
+```powershell
+# 1) MongoDB（已运行可跳过；本机数据库已迁到 G 盘）
+& 'G:\dev-tools\mongo\start-mongo.ps1'
 
-```text
-桌面\启动错题系统.cmd
+# 2) Java 后端（同时托管 /app/ 新版与 / 旧版页面）
+cd G:\work\cuoti-web
+.\start-java.ps1            # 或 start-java.cmd；默认 http://127.0.0.1:8080/app/
 ```
 
-或：
+- 新版界面：http://127.0.0.1:8080/app/ ｜ 旧版界面：http://127.0.0.1:8080/
+- 前端热更新：`npm run dev:web`（Vite，默认 5174，`/api` 代理到 Java 8080；连旧 Node 回退时设 `CUOTI_DEV_PROXY=http://127.0.0.1:8787`）。
+- 前端构建：`npm run build:web` → 输出 `public/app/`；后端测试：`cd backend-java; mvn test`（48 项，临时库）。
+- 旧版 Node 后端（`server.js` + `lib/`，仅回退/未迁移接口）：`.\start-cuoti.ps1 -Port 8788` 或 `node server.js`（8787）；`start-cuoti.ps1` 会自动用 `G:\dev-tools\mongo` 启动 MongoDB。`start-cuoti.cmd`、`start-lan.*` 等均为旧 Node 启动脚本。
+
+## 目录结构
 
 ```text
-cuoti-web\start-cuoti.cmd
+cuoti-web/
+├─ backend-java/        Java 后端（Spring Boot 3 + MongoDB，Maven；IDEA 打开 pom.xml）
+│  ├─ src/main/java/com/cuoti/web/   config / security / service / web
+│  ├─ src/main/resources/            application.yml、提示词/字段/分类/帮助资源
+│  └─ src/test/java/com/cuoti/web/   集成测试（临时库 + 临时 home）
+├─ web/                 前端源码（Vue 3 + TypeScript + Vite）→ 构建到 public/app/
+│  ├─ src/views/        页面：总览/学生/题库/后台任务/AI 设置
+│  ├─ src/api/          接口客户端；src/components/ 组件；src/lib/ 纯逻辑；src/styles/ 样式
+│  ├─ src/router.ts     /app/ 路由
+│  └─ vite.config.ts    base=/app/、/api 代理到 8080、outDir=../public/app
+├─ public/              静态资源：旧版页面（index.html/app.js/styles.css/登录注册页等）+ app/（Vue 构建产物，勿手改）
+├─ lib/ + server.js     旧版 Node 后端（冻结，仅未迁移接口与回退）
+├─ scripts/             维护脚本（dev-seed、java:sync-* 同步提示词/字段/分类/帮助）
+├─ tests/               前端单测(Vitest)、E2E(Playwright)、Node 后端单测
+├─ screenshots/         界面截图（文档用）；ci/ GitHub Actions 配置样本
+├─ start-java.ps1/.cmd  默认启动（Java 后端 + 静态资源；-Port、-RebuildWeb）
+├─ start.ps1 / start-cuoti.* / start-lan.* / start-env.ps1   旧版 Node 启动脚本（回退用）
+├─ Caddyfile / Dockerfile / docker-compose.yml   生产部署（Node 镜像）；Caddyfile.hybrid 为阶段 A 混合路由示例
+└─ .env                 本机配置（不入库；SMTP / 注册模式等）
 ```
 
-它会自动检查并启动 MongoDB（本地 27017）和 Node 后端（8788），然后打开浏览器。冷启动已测试：Mongo 和后端都停止时，双击即可恢复。
+- **改界面只改 `web/src/`**，`public/app/` 是 `npm run build:web` 的产物；旧版页面直接放在 `public/` 根下。
+- **后端只写 Java（`backend-java/`）**；Node 文件冻结只作参考/回退；前端只写 `web/`（Vue 3 + TS）。
+- 更多：后端见 [backend-java/README.md](backend-java/README.md)，前端见 [web/README.md](web/README.md)，迁移与切流见 [JAVA-MIGRATION.md](JAVA-MIGRATION.md) / [JAVA-CUTOVER.md](JAVA-CUTOVER.md)。
 
 启用账号后，首次启动会用 `cuoti-web/.env` 的 `CUOTI_USERNAME` / `CUOTI_PASSWORD` 创建唯一的超级管理员；之后账号与验证码保存在 MongoDB。登录页可以注册，注册不需要用户名，**必须验证邮箱**（需要先在 `.env` 配置 SMTP），系统会自动分配从 1 开始的数字账号 ID；手机号不参与任何验证或登录。新账号默认要超级管理员在左侧「账号管理」里批准后才能登录；每个账号可在左侧「个人资料」查看账号 ID、修改个人信息、邮箱和密码。每个账号有自己独立的数据工作区；超级管理员左侧有「账号管理」「数据审计」，普通账号左侧有「数据导出」：可选择学生/错题/组卷/报告生成 ZIP，组卷和报告只导出只读 PDF，注销账号前会自动把工作区数据归档到数据审计。登录页支持账号 ID 或已验证邮箱加密码，以及已验证邮箱验证码登录；忘记密码通过已验证邮箱找回。部署配置详见 `CLOUD.md`。
 
@@ -57,7 +85,7 @@ AI 开发交接：[AGENTS.md](AGENTS.md)
 
 ![带图题卡](screenshots/card-image.png)
 
-## 启动
+## 旧版 Node 后端启动（仅回退）
 
 ```powershell
 .\start.ps1
@@ -76,6 +104,8 @@ http://127.0.0.1:8787
 ```
 
 ## 手机访问（同一 Wi-Fi）
+
+默认 Java 后端也可以局域网访问：`.\start-java.ps1 -Port 8788` 后，手机浏览器打开 `http://<电脑局域网IP>:8788`（Spring 默认监听所有网卡；防火墙需放行该端口）。下面的命令是旧版 Node 后端的局域网启动脚本：
 
 电脑和手机连同一个 Wi-Fi，双击：
 

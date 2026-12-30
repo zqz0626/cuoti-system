@@ -10,14 +10,15 @@
 
 - **这不是 DSH 插件**，而是独立运行的浏览器应用。不要修改 DSH、DSH Web GUI 或其他项目目录来解决本应用的问题。
 - 仓库根目录是工作区根目录；本应用在 `cuoti-web/`。提交前用 `git status --short` 确认范围，通常只提交 `cuoti-web/`。
-- 技术栈（`feature/vue3-ts` 起）：
-  - 前端双轨：旧版 `public/` 原生 HTML / CSS / JavaScript（`app.js` 已转为 ES Module，无构建）仍覆盖全部功能；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`（访问 `/app/`），已迁移总览 / 学生 / 题库（只读）/ 后台任务 / AI 设置，其余页面回旧版。两套共用的纯函数在 `public/core/*.js`。
-  - 后端：Node.js ESM（`type: module`），单文件进程 `server.js` + `lib/*.js`；
+- 技术栈（`feature/vue3-ts`，主工作副本 `G:\work\cuoti-web`）：
+  - 后端默认：**Java / Spring Boot 3.5.16 + MongoDB**（`backend-java/`，Java 17+，Maven，可直接用 IDEA 打开 `pom.xml`）。
+  - 前端默认：**Vue 3 + TypeScript + Vite**（`web/`，构建到 `public/app/`，访问 `/app/`）。
+  - 旧版保留：Node 后端 `server.js` + `lib/*.js` 与 `public/` 原生页面已冻结（不再新增功能），只保留尚未迁移接口与回退能力；两套共用的纯函数在 `public/core/*.js`。
 - **后端正在迁移到 Java**（2026-12-30 用户决策）：`backend-java/` 是 Spring Boot 3.5.16 + MongoDB（Java 17+，Maven，可直接用 IDEA 打开 `pom.xml`）。当前已实现健康检查、登录/会话（与 Node 的 scrypt 哈希和 `cuoti_session` HMAC cookie 兼容）、`/api/account`、`/api/mongo/status`、`/api/dashboard`、AI 设置全套接口（模型配置/标准/大纲/测试连接，共用 Node 的 `ai-settings-accounts/<ownerId>.json`）、后台任务队列与 `/api/jobs`（`generation_jobs` + GridFS `job_files`，`pdf`/`data-export` 任务）、数据导出目录 `/api/data/export/catalog` 与静态页托管；新版 `/app/` 的总览、学生、题库、后台任务、AI 设置均可在 Java 后端使用。数据导出任务当前只支持按学生导出默认完整字段（其它选择方式由 Node 继续提供）。工作区第一批接口也已迁移：`/api/taxonomy`、`POST /api/students`、`PATCH /api/student`、`POST /api/cards`、`GET/PATCH /api/card`、`POST /api/card/review`、`GET /api/asset`、`GET /api/papers`、`POST/DELETE /api/paper`、`POST /api/paper/result`、`GET/POST/DELETE /api/reports/saved`、`GET /api/documents`、`GET /api/reports/weekly|profile`、`POST /api/export/pdf`（仅 Mongo 模式；测试见 `WorkspaceIntegrationTest`）。AI 分析与同类型题接口也已迁移：`GET /api/analysis/scenarios`、`POST /api/analysis`、`POST /api/analyze`、`POST /api/similar/find|save|analyze`（模型配置选择/提示词拼装/录入草稿本地回退/图片抽取与 SHA-1 去重/关联错题合并；测试见 `AiAnalysisIntegrationTest`，上游为本地 stub）。学生画像历史（默认标题规则、启动回填）与 `/api/help` 也已迁移（测试见 `ProfileHelpIntegrationTest`）；旧版导出页的按学生/组卷/报告/画像导出、导出/导入历史与导入 PDF 下载已迁移（测试见 `TransferExportIntegrationTest`）。数据导入预览/确认/还原（`POST /api/data/import/preview|confirm|import`）与直接复制（`POST /api/data/transfer`，仅超管、仅按学生选择）也已迁移。尚未迁移：`/api/data/export` 的按题目/自定义字段/匿名选项与 `data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、详细审计分栏接口（`/api/superadmin/audit/accounts|account|account-item|archive|archive-item`）与 `/api/superadmin/*` 其余未列接口、`/api/mongo/sync`。超级管理员第一批已迁移：`/api/admin/users*`（注册审批）、`/api/superadmin/users*`（分页/修改/冻结/注销/批量注销+归档）、`/api/superadmin/account-requests*` 与用户侧 `/api/account/requests*`、`/api/superadmin/data-audits`、`/api/superadmin/audit/logs`（测试见 `SuperAdminIntegrationTest`；所有超管接口非超管一律 403「需要超级管理员权限」）。登录与验证也已迁移：注册邮箱验证码与注册、邮箱验证码登录、找回密码、登录后修改密码（旧会话/旧密码失效）、`PATCH /api/account` 个人资料与 GridFS 头像、身份修改转账号申请、SMTP 邮件（`CUOTI_SMTP_*`，未配置时验证接口 503），登录成功补写 `login_success` 审计（测试见 `AuthVerificationIntegrationTest`）。详见 [JAVA-MIGRATION.md](./JAVA-MIGRATION.md)；**切流与回退步骤见 [JAVA-CUTOVER.md](./JAVA-CUTOVER.md)**（阶段 A 混合路由：Java 用 `CUOTI_JOB_WORKER=0` 启动，Node 继续跑任务 worker）。二者共用同一 MongoDB/`CUOTI_HOME` 与 `CUOTI_SESSION_SECRET`；不要双端同时执行后台任务。
   - 唯一 npm **运行**依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 在 `devDependencies`，仅用于开发/构建/测试；
   - 不要再引入第三套前端或新的 UI 框架；后台任务队列基于现有 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
-- 默认地址：`node server.js` → `http://127.0.0.1:8787`（`CUOTI_WEB_PORT` 可改端口）。
-- 本机日常启动脚本是 `start-cuoti.ps1 -Port 8788`，它会准备 MongoDB、启动 Web 服务并打开浏览器。**8788 是启动脚本的参数，不一定是所有人固定的端口**；操作前先探测实际端口和 `/api/dashboard`。
+- 默认地址：Java 后端 `http://127.0.0.1:8080`（`/app/` 新版界面、`/` 旧版界面，`CUOTI_WEB_PORT` 可改）；旧版 Node `node server.js` → 8787（`start-cuoti.ps1 -Port 8788` 用 8788）。
+- 本机日常启动：MongoDB 在 `G:\dev-tools\mongo`（先运行 `G:\dev-tools\mongo\start-mongo.ps1`，27017，数据目录 `G:\dev-tools\mongo\prod-data`），然后 `start-java.ps1`（或 `start-java.cmd`，默认 8080）。**操作前先探测实际端口与 `/api/health`、`/api/dashboard`**。
 - 仓库内只保留 `cuoti-web` 这一个项目。
 - 分支约定：`main` 保持通用稳定功能；社区功能在 `feature/community` 分支开发，不合并回主分支。其他功能用 `feature/<name>` 分支；提交/分支规范见 `BACKEND-STANDARDS.md`。
 
@@ -28,17 +29,25 @@
 ### 本机（Windows，带本地 MongoDB）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\start-cuoti.ps1 -Port 8788
+# 1) MongoDB（已在运行可跳过）
+& 'G:\dev-tools\mongo\start-mongo.ps1'
+
+# 2) 默认：Java 后端 + /app/（Vue 构建产物）+ /（旧版页面），默认 8080
+.\start-java.ps1
 ```
 
-- 如果 27017 没有 MongoDB，脚本会找 `..\_mongo-build\mongo\bin\mongod.exe` 或 `CUOTI_MONGOD`，数据目录默认 `..\_mongo-build\prod-data`。
-- 之后调用 `start-lan.ps1`：设置 `CUOTI_WEB_HOST=0.0.0.0` 和 `CUOTI_WEB_PORT`，后台启动 `server.js`，并打开浏览器。
-- 已有服务时先判断是否需要重启；后端代码改动后必须重启 Node 进程。
+- 前端热更新：`npm run dev:web`（Vite，默认 5174，`/api` 代理到 Java 8080；连旧 Node 设 `CUOTI_DEV_PROXY=http://127.0.0.1:8787`）；构建：`npm run build:web` → `public/app/`。
+- 旧版 Node 回退：`.\start-cuoti.ps1 -Port 8788`（会找 `G:\dev-tools\mongo` 或 `CUOTI_MONGOD` 启动 MongoDB，随后调用 `start-lan.ps1` 启动 `server.js`）；或 `node server.js`（默认 8787）。
+- 已有服务时先判断是否需要重启；Java 代码改动后重启 Java 进程，Node 代码改动后重启 Node 进程。
 
 ### 前台开发
 
 ```powershell
-$env:CUOTI_WEB_PORT = '8788'
+# Java（等效于 start-java.ps1；默认 8080）
+cd backend-java
+mvn spring-boot:run
+
+# 旧版 Node（回退；默认 8787）
 node server.js
 ```
 
@@ -52,14 +61,18 @@ node server.js
 4. 浏览器验证交互；
 5. 修改 `server.js` / `lib/*.js` 后重启服务；只改 `public/*` 时通常刷新即可。
 
-> 不同启动脚本的端口/数据路径可能不同：`start.ps1` / 直接 `node server.js` 默认 8787，`start-cuoti.ps1 -Port 8788` 使用 8788。以当前脚本、环境变量和实际代码为准；改完行为记得同步相关文档。
+> 端口/脚本：Java 默认 8080（`start-java.ps1`）；旧 Node `start.ps1` / `node server.js` 默认 8787，`start-cuoti.ps1 -Port 8788` 使用指定端口。MongoDB 本机在 `G:\dev-tools\mongo`（`start-mongo.ps1`）。以当前脚本、环境变量和实际代码为准；改完行为记得同步相关文档。
 
 ## 3. 目录与职责
 
+> 当前默认后端是 `backend-java/`（Java，见 [backend-java/README.md](./backend-java/README.md)），默认前端源码是 `web/`（Vue 3 + TS，见 [web/README.md](./web/README.md)）。下面的 `server.js` / `lib/` / `public/` 说明是旧版 Node 后端与旧版界面（冻结、仅回退/未迁移接口）。
+
 ```text
 cuoti-web/
-├─ server.js                  HTTP 服务、鉴权、静态文件、全部路由
-├─ lib/
+├─ backend-java/              [默认] Java 后端：Spring Boot 3 + MongoDB（见 backend-java/README.md）
+├─ web/                       [默认] 前端源码：Vue 3 + TypeScript + Vite → 构建到 public/app/（见 web/README.md）
+├─ server.js                  [旧版 Node，冻结] HTTP 服务、鉴权、静态文件、全部路由
+├─ lib/                       [旧版 Node，冻结]
 │  ├─ job-queue.js            MongoDB 持久化后台任务队列（generation_jobs + GridFS job_files）
 │  ├─ data.js                 文件模式：读题卡、看板、帮助文档、题卡图片
 │  ├─ mongo-store.js          MongoDB 模式：集合初始化、读写、迁移

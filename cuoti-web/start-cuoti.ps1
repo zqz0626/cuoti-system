@@ -11,16 +11,22 @@ function Test-Listening([int]$port) {
 if (-not (Test-Listening $mongoPort)) {
   $mongod = $env:CUOTI_MONGOD
   if (-not $mongod) {
-    $candidate = Join-Path $here '..\_mongo-build\mongo\bin\mongod.exe'
-    if (Test-Path -LiteralPath $candidate) { $mongod = (Resolve-Path -LiteralPath $candidate).Path }
+    foreach ($candidate in @('G:\dev-tools\mongo\bin\mongod.exe', (Join-Path $here '..\_mongo-build\mongo\bin\mongod.exe'))) {
+      if (Test-Path -LiteralPath $candidate) { $mongod = (Resolve-Path -LiteralPath $candidate).Path; break }
+    }
   }
   if (-not $mongod -or -not (Test-Path -LiteralPath $mongod)) {
     throw 'mongod.exe not found. Set CUOTI_MONGOD or install MongoDB.'
   }
   $dbpath = $env:CUOTI_MONGO_DBPATH
-  if (-not $dbpath) { $dbpath = Join-Path $here '..\_mongo-build\prod-data' }
+  if (-not $dbpath) {
+    if (Test-Path -LiteralPath 'G:\dev-tools\mongo\prod-data') { $dbpath = 'G:\dev-tools\mongo\prod-data' }
+    else { $dbpath = Join-Path $here '..\_mongo-build\prod-data' }
+  }
   New-Item -ItemType Directory -Force -Path $dbpath | Out-Null
-  $log = Join-Path $dbpath 'mongod.log'
+  $logDir = Join-Path (Split-Path -Parent $dbpath) 'logs'
+  New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+  $log = Join-Path $logDir 'mongod.log'
   Write-Host 'Starting MongoDB...'
   Start-Process -FilePath $mongod -ArgumentList @(
     '--dbpath', "`"$dbpath`"",

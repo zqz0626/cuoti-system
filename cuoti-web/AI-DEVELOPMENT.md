@@ -47,7 +47,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 
 ## 3. 启动、环境与安全边界
 
-- 从 `cuoti-web/` 运行 `node server.js` 默认 `127.0.0.1:8787`；本机日常用 `start-cuoti.ps1 -Port 8788`，会加载 `.env`、准备 MongoDB、启动 `start-lan.ps1` 并打开浏览器。自动化/测试时不要随口运行“打开浏览器”的脚本；按现有进程/端口探测后决定是否重启。
+- 默认（G 盘主副本）：先启动 MongoDB（`G:\dev-tools\mongo\start-mongo.ps1`，数据目录 `G:\dev-tools\mongo\prod-data`，27017），再在 `cuoti-web/` 运行 `start-java.ps1` → `http://127.0.0.1:8080`（`/app/` Vue、`/` 旧版页面）。旧版 Node 回退：`node server.js` 默认 `127.0.0.1:8787`，或 `start-cuoti.ps1 -Port 8788`（加载 `.env`、准备 MongoDB、启动 `start-lan.ps1` 并打开浏览器）。自动化/测试时不要运行“打开浏览器”的脚本；按现有进程/端口探测后决定是否重启。
 - `.env` 仅保存 `CUOTI_*` / `MONGODB_*`。本机 `.env` 的 `MONGODB_URI` 可能为空，实际 Mongo 配置看 `~/.cuoti-system/mongo.json`（`uri`/`db`）。生产账号密码、Mongo 连接串、API Key 都不打印。
 - `CUOTI_MONGO_AUTOSYNC=0` 可禁止空库自动从文件同步；自动化脚本、种子脚本和临时库测试都应设置它。
 - 只读探测优先：
