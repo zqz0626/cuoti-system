@@ -260,6 +260,75 @@ public class AiConfigService {
         }
     }
 
+    /**
+     * 解析运行期使用的模型配置（Node lib/ai-config.js 的 aiConfig(configId)）：
+     * 返回包含 apiKey 的内部配置，仅供服务端调用上游模型使用（不得直接作为接口响应返回）。
+     * 选择顺序：显式 configId（env 或已保存配置）→ 当前激活配置 → 第一个已保存配置 / 环境变量；都没有时 enabled=false。
+     */
+    public Map<String, Object> resolveRuntimeConfig(String ownerId, String requestedConfigId) {
+        synchronized (lock(ownerId)) {
+            Map<String, Object> raw = readRaw(ownerId);
+            List<Map<String, Object>> configs = cleanConfigList(raw.get("configs"));
+            if (configs.isEmpty()) {
+                boolean legacy = !str(raw.get("baseUrl")).trim().isEmpty() || !str(raw.get("model")).trim().isEmpty()
+                        || !str(raw.get("apiKey")).trim().isEmpty();
+                if (legacy) {
+                    Map<String, Object> legacyConfig = new LinkedHashMap<>();
+                    legacyConfig.put("id", "legacy_default");
+                    String legacyModel = str(raw.get("model")).trim();
+                    legacyConfig.put("name", !legacyModel.isEmpty() ? legacyModel : "默认配置");
+                    legacyConfig.put("baseUrl", str(raw.get("baseUrl")).trim());
+                    legacyConfig.put("model", legacyModel);
+                    legacyConfig.put("apiKey", str(raw.get("apiKey")).trim());
+                    configs.add(legacyConfig);
+                }
+            }
+            Map<String, String> env = envConfig();
+            boolean envAvailable = envAvailableFor(ownerId, env);
+            List<String> ids = new ArrayList<>();
+            for (Map<String, Object> config : configs) ids.add(str(config.get("id")));
+            if (envAvailable) ids.add("env");
+            String activeConfigId = str(raw.get("activeConfigId")).trim();
+            if (!ids.contains(activeConfigId)) {
+                activeConfigId = !configs.isEmpty() ? str(configs.get(0).get("id")) : (envAvailable ? "env" : "");
+            }
+            String target = requestedConfigId == null || requestedConfigId.isBlank()
+                    ? activeConfigId : requestedConfigId.trim();
+            Map<String, Object> picked = null;
+            if ("env".equals(target)) {
+                if (envAvailable) {
+                    picked = new LinkedHashMap<>();
+                    picked.put("id", "env");
+                    picked.put("name", "环境变量配置");
+                    picked.put("baseUrl", env.get("baseUrl"));
+                    picked.put("model", env.get("model"));
+                    picked.put("apiKey", env.get("apiKey"));
+                    picked.put("source", "env");
+                }
+            } else {
+                for (Map<String, Object> config : configs) {
+                    if (target.equals(str(config.get("id")))) {
+                        picked = config;
+                        break;
+                    }
+                }
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            String baseUrl = picked == null ? "" : str(picked.get("baseUrl"));
+            String apiKey = picked == null ? "" : str(picked.get("apiKey"));
+            String model = picked == null ? "" : str(picked.get("model"));
+            out.put("baseUrl", baseUrl);
+            out.put("apiKey", apiKey);
+            out.put("model", model);
+            out.put("configId", picked == null ? "" : str(picked.get("id")));
+            out.put("configName", picked == null ? "" : str(picked.get("name")));
+            out.put("enabled", !baseUrl.isBlank() && !apiKey.isBlank() && !model.isBlank());
+            out.put("source", picked == null ? "none" : str(picked.get("source")));
+            out.put("hasKey", !apiKey.isBlank());
+            return out;
+        }
+    }
+
     // ================= 模型配置 =================
 
     private String cleanBaseUrl(Object value) {

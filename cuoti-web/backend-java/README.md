@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（28 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（34 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -56,6 +56,9 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 - 组卷：`GET /api/papers`、`POST /api/paper`、`DELETE /api/paper?path=`、`POST /api/paper/result`（记录结果并使题卡复习次数 +1）。
 - 学习报告/文档：`GET/POST/DELETE /api/reports/saved`、`GET /api/documents`、`GET /api/reports/weekly`、`GET /api/reports/profile`。
 - 同步 PDF：`POST /api/export/pdf`。
+- AI 分析：`GET /api/analysis/scenarios`、`POST /api/analysis`（返回扁平 `{ok,scenario,mode,model,data}`；按 `configId`/激活配置选模型，120s 超时，`CUOTI_AI_CONCURRENCY` 并发上限，提示词/标准/大纲/图片拼装，中文错误包装与脱敏）。
+- 录入草稿：`POST /api/analyze`（配置多模态模型时调 AI；失败/未配置且题面有文字时回退本地规则草稿并带 `aiError`；只有图片必须有模型）。
+- 同类型题：`POST /api/similar/find`（AI 找同类型题并规范化）、`POST /api/similar/save`（Markdown 图片抽取、SHA-1 去重键、重复只合并关联错题、写入 similar 文档）、`POST /api/similar/analyze`（已有同类型题或草稿的普通题目分析）。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
@@ -63,7 +66,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 
 **工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
 
-尚未迁移：AI 分析（`/api/analysis*`）、同类型题查找/保存（`/api/similar/*`）、学生画像历史（`/api/students/profile-analyses`）、旧版数据导出/导入接口、`/api/help`、`/api/mongo/sync`、账号完整功能与验证码邮件等（详见 `../JAVA-MIGRATION.md` 第 4 节）。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）。
+尚未迁移：学生画像历史（`/api/students/profile-analyses`）、旧版数据导出/导入接口、`/api/help`、`/api/mongo/sync`、账号完整功能与验证码/审批/审计等（详见 `../JAVA-MIGRATION.md` 第 4 节）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）。
 
 ## 代码结构
 
@@ -76,9 +79,10 @@ src/main/java/com/cuoti/web/
 │               JobQueueService, JobHandler/JobContext/JobOutput, JobHandlerRegistrar,
 │               PdfService, PdfHtml, DataExportService, ExportFieldGroups, StoreZip, BsonValues, Ids,
 │               StudentService, CardService, PaperService, ReportService, TaxonomyService, AssetService,
-│               WorkspaceRoots, TagUtils, Values
+│               WorkspaceRoots, TagUtils, Values, AnalysisPrompts, AnalysisService, AnalyzeService,
+│               SimilarService, ModelErrors
 └─ web/         ApiResponse, ApiException, GlobalExceptionHandler, 控制器（Auth/Dashboard/AiSettings/Jobs/DataExport/
-                Student/Card/Paper/Report/Taxonomy 等）
+                Student/Card/Paper/Report/Taxonomy/Ai 等）
 src/main/resources/application.yml
 src/main/resources/analysis-prompts-defaults.json   Node 默认提示词导出（npm run java:sync-prompts）
 src/main/resources/export-field-groups.json         Node 导出字段清单导出（npm run java:sync-export-fields）
@@ -89,7 +93,8 @@ src/test/java/com/cuoti/web/
 ├─ JavaApiIntegrationTest.java 临时 Mongo 集成测试（健康、鉴权、登录、看板、静态页、Node cookie 互认）
 ├─ AiSettingsIntegrationTest.java AI 设置读写、密钥不回显、默认只读、测试连接 stub 上游
 ├─ JobsIntegrationTest.java     后台任务集成测试（PDF 任务、data-export ZIP 校验、目录、取消/重试/错误脱敏/跨 owner 隔离）
-└─ WorkspaceIntegrationTest.java 工作区集成测试（分类/学生/题卡/同类型题/组卷/报告/文档/图片/同步 PDF）
+├─ WorkspaceIntegrationTest.java 工作区集成测试（分类/学生/题卡/同类型题/组卷/报告/文档/图片/同步 PDF）
+└─ AiAnalysisIntegrationTest.java AI 分析集成测试（场景、提示词/标准、错误包装、录入草稿、同类型题；本地 stub 上游）
 ```
 
 ## 注意

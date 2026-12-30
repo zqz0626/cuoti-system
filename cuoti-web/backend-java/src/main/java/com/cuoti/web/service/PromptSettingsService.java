@@ -98,7 +98,7 @@ public class PromptSettingsService {
             scenario.put("id", scenarioId);
             scenario.put("label", str(definition.get("label")));
             scenario.put("description", str(definition.get("description")));
-            scenario.put("requiresImages", Boolean.TRUE.equals(definition.get("requiresImages")));
+            scenario.put("requiresImages", definition.getOrDefault("requiresImages", new ArrayList<>()));
             scenario.put("temperature", definition.get("temperature"));
             scenario.put("imageRoles", defaults.imageRoles());
             scenario.put("prompt", defaultPrompt);
