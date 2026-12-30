@@ -9,7 +9,7 @@
 - **这不是 DSH 插件**，而是独立运行的浏览器应用。不要修改 DSH、DSH Web GUI 或其他项目目录来解决本应用的问题。
 - 仓库根目录是工作区根目录；本应用在 `cuoti-web/`。提交前用 `git status --short` 确认范围，通常只提交 `cuoti-web/`。
 - 技术栈（`feature/vue3-ts` 起）：
-  - 前端双轨：旧版 `public/` 原生 HTML / CSS / JavaScript（`app.js` 已转为 ES Module，无构建）仍覆盖全部功能；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`（访问 `/app/`），已迁移总览 / 学生 / 题库（只读）/ 后台任务，其余页面回旧版。两套共用的纯函数在 `public/core/*.js`。
+  - 前端双轨：旧版 `public/` 原生 HTML / CSS / JavaScript（`app.js` 已转为 ES Module，无构建）仍覆盖全部功能；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`（访问 `/app/`），已迁移总览 / 学生 / 题库（只读）/ 后台任务 / AI 设置，其余页面回旧版。两套共用的纯函数在 `public/core/*.js`。
   - 后端：Node.js ESM（`type: module`），单文件进程 `server.js` + `lib/*.js`；
   - 唯一 npm **运行**依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 在 `devDependencies`，仅用于开发/构建/测试；
   - 不要再引入第三套前端或新的 UI 框架；后台任务队列基于现有 MongoDB（`lib/job-queue.js`），不引入 Redis/消息中间件。
@@ -260,7 +260,7 @@ if (req.method === 'POST' && url.pathname === '/api/xxx') {
 
 ### 6.1 运行方式
 
-- **新版 Vue 3 + TS**：源码在 `web/`，构建产物在 `public/app/`，访问 `/app/`（hash 路由 `#/overview`、`#/students`、`#/bank`、`#/tasks`）。开发用 `npm run dev:web`（Vite 5174，代理 `/api` 到 `CUOTI_DEV_PROXY`，默认 `http://127.0.0.1:8787`）；改完源码运行 `npm run build:web` 并提交 `public/app/`。共用纯函数从 `public/core/*.js` import，颜色/组件沿用 `public/styles.css` 的 `cuoti-*` 类和 canonical token，补充样式在 `web/src/styles/app.css`。未迁移页面继续使用旧版。
+- **新版 Vue 3 + TS**：源码在 `web/`，构建产物在 `public/app/`，访问 `/app/`（hash 路由 `#/overview`、`#/students`、`#/bank`、`#/tasks`、`#/settings`）。开发用 `npm run dev:web`（Vite 5174，代理 `/api` 到 `CUOTI_DEV_PROXY`，默认 `http://127.0.0.1:8787`）；改完源码运行 `npm run build:web` 并提交 `public/app/`。共用纯函数从 `public/core/*.js` import，颜色/组件沿用 `public/styles.css` 的 `cuoti-*` 类和 canonical token，补充样式在 `web/src/styles/app.css`。未迁移页面继续使用旧版。
 - **旧版**：`public/app.js` 现为 **ES Module**（`<script type="module">`），顶部 import `public/core/text.js|tags.js|bank.js` 并定义 `state`、`esc`、`fmt` 等；没有组件框架。`node --check public/app.js` 可检查语法；必须经服务访问 `/`，不能按经典脚本直接打开。
 - `render()` 按 `state.view` 把整个 `#content.innerHTML` 重绘成模板字符串。
 - 弹窗、卡片查看、AI 分析弹窗在 `#modal-root` 中单独渲染（如 `renderAiRunModal()`、`openAiStandardModal()`、`openCard()`）；不要直接把弹窗塞到 `#content`。确认框由 `#confirm-root` 控制，图片灯箱由 `#lightbox-root` 控制，均独立于 `modalRoot`。

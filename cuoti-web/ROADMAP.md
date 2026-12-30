@@ -29,7 +29,7 @@
 - **后端后台任务**：`lib/job-queue.js`（MongoDB `generation_jobs` + GridFS `job_files`，原子领取、并发、租约回收、7 天清理）与 `/api/jobs` 路由；`pdf` 与 `data-export` 两类任务已真实跑通。
 - **自动化测试**：后端 `node --test`（纯函数、队列、真实 HTTP 任务 API）、前端 Vitest（共用 core + Vue 组件）、Playwright E2E（旧版首页、Vue 页面、后台任务下载）。
 - **前端第一步**：`public/core/*.js` 共用纯函数，旧版 `public/app.js` 转 ES Module；SW `v189`。
-- **前端第二步（部分）**：`web/` Vue 3 + TS + Vite 应用，`/app/` 已迁移总览 / 学生 / 题库（只读）/ 后台任务；CJK 样式沿用 `public/styles.css` 的 canonical token。
+- **前端第二步（部分）**：`web/` Vue 3 + TS + Vite 应用，`/app/` 已迁移总览 / 学生 / 题库（只读）/ 后台任务 / AI 设置；样式沿用 `public/styles.css` 的 canonical token。
 - **依赖**：`mongodb` 升到 `^8.0.0`（运行时 `npm audit --omit=dev` 0 漏洞）。
 - **本阶段**：GitHub Actions CI（静态/后端/E2E 三个 job）与 PDF/AI 进程内并发限制（见第 2 节 Phase 1）。
 
@@ -70,7 +70,7 @@
 
 顺序与要点（每页完成标准：功能对齐旧版、浅/深主题、窄屏、错误/空/加载态、E2E 或组件测试、文档更新、旧版入口保留）：
 
-1. **AI 设置**（最高价值也最复杂）：配置列表/新增/编辑/提交测试连接/激活/删除；六场景默认标准只读；大纲查看/预览/新增/编辑/删除；默认提示词契约不能破坏（读 AGENTS 5.3）。API Key 永远不回显。
+1. **AI 设置**（已完成，`web/src/views/AiSettingsView.vue`）：模型配置列表/新增/编辑/测试连接/激活/删除；六个场景切换；默认标准只读，自定义标准新增/编辑/删除/搜索与“设为场景默认”；大纲查看/新增（预填默认内容）/编辑/删除/搜索；最终提示词预览（默认收起、standard 合并规则与旧版一致）；删除使用页面内确认框；API Key 只保存在服务端、不回显（E2E 也校验接口响应无明文）。已知取舍：未加入旧版的“常用模型官网”链接面板和恢复默认标准/大纲入口（旧版仍可操作）；AI 分析弹窗中的“从弹窗新增大纲/标准”仍属于未迁移的录入/报告等页面。E2E：`tests/e2e/app.spec.ts` 第 4 条；单测：`tests/frontend/ai-prompts.test.ts`。
 2. **录入（错题/同类型题）**：上传图片、本地草稿、AI 分析预览后应用、保存；同类型题多图、关联错题；复用现有 JSON 字段。
 3. **组卷**：选择题目、生成、保存/历史、导出 PDF（可接到后台 `pdf` 任务）、结果回写与复习次数。
 4. **报告**：生成（SSE 可选，先用同步/后台任务）、编辑器、保存/历史/删除/导出 PDF；报告页状态隔离必须保持。

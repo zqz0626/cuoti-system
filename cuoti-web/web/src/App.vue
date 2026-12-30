@@ -14,6 +14,7 @@ const navItems = [
   { to: '/students', label: '学生' },
   { to: '/bank', label: '题库' },
   { to: '/tasks', label: '后台任务' },
+  { to: '/settings', label: 'AI 设置' },
 ]
 
 const title = computed(() => String(route.meta.title || '总览'))
@@ -76,7 +77,7 @@ onMounted(async () => {
       </nav>
 
       <p class="v2-side-note">
-        新版界面已接入总览、学生、题库与后台任务；录入、组卷、报告、AI 设置和导入导出请暂时使用
+        新版界面已接入总览、学生、题库、后台任务与 AI 设置；录入、组卷、报告和导入导出请暂时使用
         <a href="/">旧版界面</a>。
       </p>
     </aside>

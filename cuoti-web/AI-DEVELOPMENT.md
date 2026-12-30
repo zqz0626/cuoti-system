@@ -18,7 +18,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 ## 1. 30 秒系统事实
 
 - **不是 DSH 插件**，是独立 Web 应用，位于 `cuoti-web/`；不要把 DSH 的页面、端口、工具混进来。
-- 前端：旧版 `public/app.js`（已转为 ES Module，单文件）+ `public/styles.css`，全局 `state` + `render()` 重绘 + HTML 模板字符串，覆盖全部功能，访问 `/`；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`，访问 `/app/`，已迁移总览/学生/题库（只读）/后台任务，其余页面仍回旧版。共用纯函数在 `public/core/*.js`（`text/tags/bank`），两套前端都 import 它。
+- 前端：旧版 `public/app.js`（已转为 ES Module，单文件）+ `public/styles.css`，全局 `state` + `render()` 重绘 + HTML 模板字符串，覆盖全部功能，访问 `/`；新版 `web/` 是 **Vue 3 + TypeScript + Vite**，构建到 `public/app/`，访问 `/app/`，已迁移总览/学生/题库（只读）/后台任务/AI 设置，其余页面仍回旧版。共用纯函数在 `public/core/*.js`（`text/tags/bank`），两套前端都 import 它。
 - 后端：单进程 `server.js`（所有 HTTP 路由/鉴权/静态页/PDF）+ `lib/*.js` 业务模块；唯一运行依赖 `mongodb`；Vue/Vite/TS/Vitest/Playwright 是 `devDependencies`，仅用于开发/构建/测试。
 - 数据：正常用 MongoDB；文件模式只作历史兼容。当前账号通过 `lib/workspace.js` 的 AsyncLocalStorage 注入 `ownerId`；普通业务数据不要绕开 `workspaceCollection` 做无 owner 查询。
 - AI：每账号配置文件 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`；6 个场景 ID 冻结；API Key 永不返回前端。
@@ -98,7 +98,7 @@ API.md / BACKEND-STANDARDS.md / DESIGN-SYSTEM.md，再开始改代码。
 
 ### 5.2 前端页面/交互
 
-先判断改哪套前端：总览/学生/题库（只读）/后台任务已迁移到 Vue 3（`web/src/views/`，访问 `/app/`）；其余页面（录入、组卷、报告、AI 设置、导入导出、账号管理、数据审计）仍在旧版 `public/app.js`（访问 `/`）。只改共用规则/纯函数时改 `public/core/*.js`，它同时影响两套界面，改完要重新构建 Vue（`npm run build:web`）。
+先判断改哪套前端：总览/学生/题库（只读）/后台任务/AI 设置已迁移到 Vue 3（`web/src/views/`，访问 `/app/`）；其余页面（录入、组卷、报告、导入导出、账号管理、数据审计）仍在旧版 `public/app.js`（访问 `/`）。只改共用规则/纯函数时改 `public/core/*.js`，它同时影响两套界面，改完要重新构建 Vue（`npm run build:web`）。
 
 **新版（Vue 3 + TS）**
 

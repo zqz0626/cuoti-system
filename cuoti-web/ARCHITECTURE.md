@@ -7,7 +7,7 @@
 
 `cuoti-web` 是一个给老师/教培机构内部使用的**初中数学错题管理系统**，不是多租户 SaaS，也不是 DSH 插件或移动应用。
 
-- **前端**：有两套并存的界面。旧版是 `public/` 下的原生 HTML + CSS + JavaScript（`index.html` + `app.js` + `styles.css`，`/` 直接访问），覆盖全部功能；`public/core/` 放两套界面共用的纯函数 ES Module。新版是 `web/` 下的 **Vue 3 + TypeScript + Vite** 应用，构建输出到 `public/app/`，由服务端在 `/app/` 提供；目前已迁移总览、学生、题库（只读）与后台任务，其余页面仍回旧版。登录/注册/重置密码仍是独立的原生页面。
+- **前端**：有两套并存的界面。旧版是 `public/` 下的原生 HTML + CSS + JavaScript（`index.html` + `app.js` + `styles.css`，`/` 直接访问），覆盖全部功能；`public/core/` 放两套界面共用的纯函数 ES Module。新版是 `web/` 下的 **Vue 3 + TypeScript + Vite** 应用，构建输出到 `public/app/`，由服务端在 `/app/` 提供；目前已迁移总览、学生、题库（只读）、后台任务与 AI 设置，其余页面仍回旧版。登录/注册/重置密码仍是独立的原生页面。
 - **后端**：单 Node.js ESM 进程 `server.js`，全部 HTTP 路由、鉴权、静态文件和 PDF 打印都在这里；业务模块在 `lib/`。唯一 npm 运行依赖是 `mongodb`；Vue/Vite/TypeScript/Vitest/Playwright 都在 `devDependencies`，只用于开发、构建和测试。
 - **数据**：正常部署走 MongoDB；无 Mongo 时的文件模式仅为历史兼容，功能不等价（详见 AGENTS 4.2/4.3）。数据按账号 `ownerId` 隔离。
 - **外部依赖**：可选的 OpenAI 兼容聊天模型（AI 分析/找同类型题/报告/画像）、SMTP（验证码邮件）、本机 Edge/Chrome（PDF 导出）。AI 设置按账号保存在 `~/.cuoti-system/ai-settings-accounts/<ownerId>.json`，不存 MongoDB。
@@ -152,7 +152,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 
 ## 6. 前端架构
 
-- **新版 Vue 3 应用（`web/`，构建到 `public/app/`，访问 `/app/`）**：`web/src/App.vue` 提供侧栏/顶栏外壳（复用 `public/styles.css` 与 canonical token，主题键仍是 `cuoti-theme-v2`），`web/src/router.ts` 使用 hash 路由（`#/overview`、`#/students`、`#/bank`、`#/tasks`），`web/src/api/client.ts` 统一处理 JSON/401 跳登录，`web/src/views/*.vue` 为已迁移页面。`public/core/*.js`（`text/tags/bank`）由旧版 `public/app.js`（已转为 ES Module）与 Vue 版共同 import，规则只写一处。`npm run build:web` 重新生成 `public/app/`；`npm run dev:web` 在 5174 启动 Vite 并代理 `/api` 到 `CUOTI_DEV_PROXY`（默认 `http://127.0.0.1:8787`）。未迁移页面（录入、组卷、报告、AI 设置、导入导出、数据审计、账号管理）继续走旧版，界面内有“旧版界面”入口。
+- **新版 Vue 3 应用（`web/`，构建到 `public/app/`，访问 `/app/`）**：`web/src/App.vue` 提供侧栏/顶栏外壳（复用 `public/styles.css` 与 canonical token，主题键仍是 `cuoti-theme-v2`），`web/src/router.ts` 使用 hash 路由（`#/overview`、`#/students`、`#/bank`、`#/tasks`、`#/settings`），`web/src/api/client.ts` 统一处理 JSON/401 跳登录，`web/src/views/*.vue` 为已迁移页面（AI 设置页在 `AiSettingsView.vue`，纯函数在 `web/src/lib/ai-prompts.ts`）。`public/core/*.js`（`text/tags/bank`）由旧版 `public/app.js`（已转为 ES Module）与 Vue 版共同 import，规则只写一处。`npm run build:web` 重新生成 `public/app/`；`npm run dev:web` 在 5174 启动 Vite 并代理 `/api` 到 `CUOTI_DEV_PROXY`（默认 `http://127.0.0.1:8787`）。未迁移页面（录入、组卷、报告、导入导出、数据审计、账号管理）继续走旧版，界面内有“旧版界面”入口。
 - `public/app.js` 是单个全局脚本：顶部 `state` 对象、`esc()`、API 辅助函数；`render()` 按 `state.view` 整页重绘 `#content`；导航、表单、表格、弹窗模板都是字符串模板。
 - 弹窗/确认框/灯箱有独立 root：`#modal-root`、`#confirm-root`、`#lightbox-root`。**禁止原生 `alert/confirm/prompt`**，用 `openConfirmDialog` / `openNoticeDialog` 等页面内弹窗。
 - 事件：`content` 与 `modalRoot` 的委托监听；模板用 `data-*` 钩子，不用内联 onclick。若输入控件每次输入会触发 `render()`，会丢焦点；应像现有搜索框一样局部更新或恢复焦点/光标。
@@ -214,7 +214,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 
 - **上一条产品需求尚未实现**：导入导出的四个入口（学生/题目/组卷/报告）拆成各自独立校验与独立预览模态框、导出包类型前缀和跨类型拒绝、导入内容可逐项点开看详情、导航调整（导入导出移到 AI 设置上方；个人资料改为右上角帮助右侧头像入口）、个人资料页右侧空白、AI 设置页下部对齐问题。当前代码仍是共用的数据导入预览和现有布局，详见 [AI-DEVELOPMENT.md](./AI-DEVELOPMENT.md) 的“待办需求”。
 - 已建立自动化测试（`feature/vue3-ts`）：后端 `node --test`（纯函数、任务队列、真实 HTTP 任务 API，使用临时 Mongo 库）、前端 Vitest（共用核心函数 + Vue 组件）、Playwright E2E（旧版首页、Vue 页面、真实 PDF/数据导出任务）。仍需要在合并前/CI 中固定运行，详见 AI-DEVELOPMENT 第 6 节。没有 GitHub Actions CI 配置。
-- 前端正在渐进迁移：旧版 `public/app.js` 仍是全部功能的单文件实现；新版 Vue 3 只覆盖总览/学生/题库（只读）/后台任务，其余页面在旧版。`web/` 有 Vue + TypeScript + Vite + 类型检查，但旧版页面没有类型检查。
+- 前端正在渐进迁移：旧版 `public/app.js` 仍是全部功能的单文件实现；新版 Vue 3 覆盖总览/学生/题库（只读）/后台任务/AI 设置，其余页面在旧版。`web/` 有 Vue + TypeScript + Vite + 类型检查，但旧版页面没有类型检查。
 - Mongo 模式与文件模式不是等价功能；部分接口在无 Mongo 时返回 409/503。生产核心数据在 Mongo，不要用文件模式写入冒充真实数据。
 - 旧数据迁移、兼容字段（如旧 `similar` 内嵌候选、旧文档类型、旧快照集合、旧兼容接口）仍在；不要因为“看起来没用”删除，先查引用和历史数据。
 - `main` 与 `feature/community` 是并行分支：改动导出导入/架构/样式时需考虑同步到 community 分支并分别回归（保留社区差异）。

@@ -24,7 +24,7 @@ cuoti-web\start-cuoti.cmd
 
 左侧竖向导航：`错题系统` 是总览入口，下面依次是 `学生`、`题库`、`录入`、`组卷`、`报告`、`AI 设置`；`录入` 下分 `错题` / `同类型题`，`组卷` 下分 `开始组卷` / `组卷历史`，`报告` 下分 `生成报告` / `报告历史`；三个分组每次打开/刷新页面都默认收起，点标题可临时展开/收起；`帮助` 在右上角刷新右边。学生检索框在左侧学生列表顶部，题库检索框在筛选工具栏第一行左侧，顶栏不放置检索框。
 
-右上角还有「新版界面」入口（`/app/`）：这是正在迁移中的 Vue 3 + TypeScript 界面，已提供总览、学生、题库（只读筛选/搜索）、后台任务（后台生成数据导出 ZIP 并下载）四个页面。录入、组卷、报告、AI 设置、导入导出、账号/审计仍请使用 `/` 旧版界面；两边登录会话共用。
+右上角还有「新版界面」入口（`/app/`）：这是正在迁移中的 Vue 3 + TypeScript 界面，已提供总览、学生、题库（只读筛选/搜索）、后台任务（后台生成数据导出 ZIP 并下载）和 AI 设置（模型配置、分析标准、提示词大纲、最终提示词预览）五个页面。录入、组卷、报告、导入导出、账号/审计仍请使用 `/` 旧版界面；两边登录会话共用。
 
 完整教师使用文档：[使用文档.md](使用文档.md)  
 云服务器部署：[CLOUD.md](CLOUD.md)  
@@ -248,7 +248,7 @@ npm run seed:drop      # 删除种子测试库（默认 cuoti_seed_dev）
 ## 说明
 
 - 这是浏览器前端，不是 DSH 插件；DSH 侧边栏版本仍然保留。
-- 前端有两套：旧版 `/` 是原生 HTML + CSS + ES Module JavaScript（`public/app.js` 已拆分出共用 `public/core/`，无构建）；新版 `/app/` 是 `web/` 下的 Vue 3 + TypeScript + Vite，构建到 `public/app/`。两套共用 `public/styles.css` 的 `cuoti-*` 设计 token。旧版覆盖全部功能，新版仍在渐进迁移（总览/学生/题库只读/后台任务）。
+- 前端有两套：旧版 `/` 是原生 HTML + CSS + ES Module JavaScript（`public/app.js` 已拆分出共用 `public/core/`，无构建）；新版 `/app/` 是 `web/` 下的 Vue 3 + TypeScript + Vite，构建到 `public/app/`。两套共用 `public/styles.css` 的 `cuoti-*` 设计 token。旧版覆盖全部功能，新版仍在渐进迁移（总览/学生/题库只读/后台任务/AI 设置）。
 - 后端 `server.js` 是唯一入口，默认经 `lib/mongo-store.js` 读写 MongoDB；未配置 MongoDB 时回退到 `lib/data.js` 读取题卡、`lib/paper.js` 保存组卷和回写复习次数。目录自包含，不依赖 DSH 插件目录。后台任务队列 `lib/job-queue.js` 使用 MongoDB `generation_jobs` + GridFS `job_files`，无需 Redis 或独立 worker。
 - 题卡图片通过 `/api/asset` 按题卡目录读取，只允许图片文件，不能读取目录外文件。
 - 深色/浅色两套都是固定实色、不透明，不跟随 DSH 主题背景。

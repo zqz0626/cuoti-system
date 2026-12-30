@@ -125,3 +125,59 @@ export interface ExportCatalog {
   reports?: unknown[]
   profiles?: unknown[]
 }
+
+export interface AiConfigItem {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  hasKey: boolean
+  source?: string
+  editable?: boolean
+  active?: boolean
+}
+
+export interface PromptStandard {
+  id: string
+  scenario: string
+  name: string
+  value: string
+  default?: string
+  customized?: boolean
+  isDefault: boolean
+}
+
+export interface PromptTemplate {
+  id: string
+  name: string
+  prompt: string
+  isDefault?: boolean
+}
+
+export interface PromptScenario {
+  id: string
+  label: string
+  description?: string
+  requiresImages?: boolean
+  temperature?: number
+  prompt: string
+  defaultPrompt?: string
+  templates: PromptTemplate[]
+}
+
+export interface PromptSettings {
+  standards: PromptStandard[]
+  scenarioDefaults: Record<string, string>
+  scenarios: Record<string, PromptScenario>
+}
+
+export interface AiSettingsData {
+  baseUrl?: string
+  model?: string
+  enabled?: boolean
+  source?: string
+  hasKey?: boolean
+  activeConfigId?: string
+  configs: AiConfigItem[]
+  prompts: PromptSettings
+}
