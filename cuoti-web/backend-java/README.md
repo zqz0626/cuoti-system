@@ -12,7 +12,7 @@
 ## 命令行
 
 ```powershell
-mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（53 项）
+mvn test                 # 兼容性/提示词单测 + 真实 Mongo 集成测试（60 项）
 mvn spring-boot:run      # 启动，默认 http://127.0.0.1:8080
 mvn -DskipTests package  # 产出 target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
@@ -51,7 +51,7 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 - `GET/POST /api/settings/ai`、`/api/settings/ai/activate`、`/api/settings/ai/delete`、`/api/settings/ai/standards`、`/api/settings/ai/standards/restore-defaults`、`/api/settings/ai/scenario-default`、`/api/settings/ai/templates`、`/api/settings/ai/prompts`、`/api/settings/ai/test`、`/api/settings/ai/outlines/default/{delete,restore}`（与 Node 同一份 AI 设置 JSON 文件，API Key 不回显）
 - 后台任务：`GET/POST /api/jobs`（POST 返回 202）、`GET /api/jobs/{id}`、`GET /api/jobs/{id}/download`、`POST /api/jobs/{id}/cancel`、`POST /api/jobs/{id}/retry`。队列使用与 Node 相同的 MongoDB `generation_jobs` + GridFS `job_files`：原子领取、并发、进度、租约恢复、过期清理、失败重试、错误脱敏。内置任务类型：
   - `pdf`：`payload { html, filename }` → 无头 Edge/Chrome 生成 PDF（30s 超时）；
-  - `data-export`：`payload { studentIds }` → 生成 `cuoti-export` v2 ZIP（默认完整字段，按学生导出关联题卡/同类题/画像/组卷/报告/文档/导入文件，并附组卷与报告 PDF），写入 `data_exports` 与 `data_audit_log`。
+  - `data-export`：`payload { studentIds, cardIds, paperIds, reportIds, fields, privacy, includeStudent* }` → 生成 `cuoti-export` v2 ZIP（学生/题卡/组卷/报告混选、自定义字段、匿名/隐藏隐私；学生范围带出关联题卡/同类题/画像/组卷/报告/文档/导入文件并附组卷与报告 PDF），写入 `data_exports` 与 `data_audit_log`。
 - `GET /api/data/export/catalog`：后台任务页的学生/资料目录（字段清单来自 `export-field-groups.json`）。
 - 分类数据：`GET /api/taxonomy`（年级、30 个专题及知识点/常见错误、错因、难度、状态、`aiEnabled`；资源来自 Node `lib/taxonomy.json`）。
 - 学生：`POST /api/students`（新增，重名 409）、`PATCH /api/student`（改当前年级）。
@@ -66,18 +66,18 @@ java -jar target/cuoti-web-server-0.1.0-SNAPSHOT.jar
 - 应用内帮助：`GET /api/help`（普通用户：内置完整说明 + 根目录可选标准/手册；超级管理员：管理员帮助；文档资源由 `npm run java:sync-help` 同步）。
 - 旧版同步导出/历史：`POST /api/data/export`（按学生完整资料包；只选 `paperIds`/`reportIds` 时为 PDF-only 包）、`POST /api/data/export/profiles`（`cuoti-profile-export` v1）、`GET /api/data/export/history`、`GET /api/data/import/history`、`GET /api/imported-files/{id}`（inline PDF 下载）。
 - 数据导入还原：`POST /api/data/import/preview`（原始 ZIP → 预览 + 30 分钟 token）、`POST /api/data/import/confirm`（token + 选择 + fileName）、`POST /api/data/import`（直接导入）；学生重名自动改名并深层替换姓名，题卡/组卷/报告/文档/导入文件重映射新 `_id`，图片还原为 data URL，PDF 写入 `imported_files`，同 `exportId` 防重复导入，写 `data_imports` 与 `data_audit_log`。
-- 直接复制：`POST /api/data/transfer`（仅超级管理员；把所选数据导出后导入目标已启用账号，写 `data_transferred` 审计；数据选择沿用 Java 后台导出限制，仅支持按学生 `studentIds`，按题目复制仍由 Node 提供）。
+- 直接复制：`POST /api/data/transfer`（仅超级管理员；把所选数据导出后导入目标已启用账号，写 `data_transferred` 审计；数据选择与同步导出一致，支持学生/题卡/组卷/报告混选，含按题目 `cardIds` 复制）。
 - 超级管理员（第一批）：`GET /api/admin/users`、`POST /api/admin/users/review`（注册审批）；`GET/PATCH/DELETE /api/superadmin/users`、`POST /api/superadmin/users/delete-batch`（分页筛选、改名与冻结、注销/批量注销，先归档工作区）；`GET /api/superadmin/account-requests`、`POST .../review`、`POST .../delete`、`POST .../delete-batch` 与用户侧 `/api/account/requests`（GET/POST/PATCH）、`POST /api/account/requests/withdraw`（邮箱修改/注销申请）；`GET /api/superadmin/data-audits`（账号/归档/事件摘要、归档详情、账号数据详情）、`GET /api/superadmin/audit/logs`。所有超管接口先校验登录用户角色，非超管 403「需要超级管理员权限」；业务层再校验操作者仍是启用的超管。
 - 数据审计详细分栏：`GET /api/superadmin/audit/accounts`（账号汇总筛选/排序/分页/totals/facets）、`GET /api/superadmin/audit/logs`（合并两类审计日志、筛选分页、账号/归档回退）、`GET /api/superadmin/audit/account`（section=overview|students|cards|papers|documents|importedFiles|logs|ai）、`GET /api/superadmin/audit/account-item`（原始条目，去掉 ownerId）、`GET /api/superadmin/audit/archive`（section=overview|students|cards|papers|documents|logs）、`GET /api/superadmin/audit/archive-item`。
 - 登录与验证：`POST /api/register/email/send`、`POST /api/register`（approval/open 模式、邮箱验证码、账号编号从已有最大 accountId 续号）；`POST /api/auth/login-code/send|verify`（邮箱验证码登录并下发 cookie）；`POST /api/auth/password/send|reset`（找回密码，旧密码与旧会话失效）；`POST /api/account/password/email-code`、`POST /api/account/password`（登录后改密，sessionVersion+1 并下发新 cookie）；`PATCH /api/account`（显示名/profile/生日/头像裁剪，写 `profile_updated`）与 `GET /api/account/avatar/{id}`（GridFS `account_avatars`，仅本人可读，替换头像删除旧文件）；`POST /api/account/identities/send-code|verify` 与 Node 一致返回 403「修改邮箱需要提交申请并由管理员审核」；`POST /api/login` 补写 `login_success` 审计。验证码：10 分钟有效、60 秒冷却、每小时最多 5 次、最多尝试 5 次、HMAC-SHA256 存 `codeHash`，集合 `account_verifications`；SMTP 用 `spring-boot-starter-mail`（`CUOTI_SMTP_*`，见上表）。
 - 静态页面：`/`、`/login`、`/register`、`/reset-password`、`/app/`（Vue 新版）
 - Node 兼容：`scrypt` 密码哈希、`cuoti_session` HMAC cookie、`accountId`/`emailKey` 登录标识、`ownerId` 工作区隔离、空库管理员初始化
 
-**数据导出范围限制**：Java 版后台 `data-export` 任务目前只支持按学生导出默认完整字段；若 payload 含非空的 `cardIds/paperIds/reportIds`、`fields` 数组或为 true 的 `privacy` 开关，提交时返回 400 中文说明（这些场景由 Node 版本继续提供）。其余 `data-export` 开关（`includeStudentCards`、`includeStudentProfiles`、`expandLinkedSimilar`、`includeStudentRelated`、`includeStudentPapers`、`includeStudentReports`、`includeStudentDocuments`、`includeStudentImportedFiles`）已支持。**旧版同步导出** `POST /api/data/export` 支持按学生导出完整包、只选组卷/报告导出 PDF-only 包；按题目（`cardIds`）导出、自定义 `fields`、匿名/隐藏 `privacy`、学生与其他范围混选返回 400 中文说明。
+**数据导出完整选项**：后台 `data-export` 与 **旧版同步导出** `POST /api/data/export` 共用 `DataExportService.buildExportPackage`（对齐 Node `lib/data-transfer.js`）：学生/题卡（`cardIds`）/组卷/报告任意混选；自定义 `fields`（必填字段始终保留，`card.content` 展开为 `question/myAnswer/correctAnswer/analysis`，未选的非必填字段从题卡、meta、题卡正文与组卷 items 中移除）；`privacy` 支持 `anonymizeName` 与学生/题卡共 12 类隐藏开关（匿名改写姓名与 PDF 姓名，隐藏字段时按字段重建题卡/同类型题正文）；`includeStudentCards`、`includeStudentProfiles`、`expandLinkedSimilar`、`includeStudentRelated`、`includeStudentPapers`、`includeStudentReports`、`includeStudentDocuments`、`includeStudentImportedFiles` 开关；无学生等结构化数据时退化为 PDF-only 包；空选择返回「请至少选择一名学生、一道错题、一份组卷或一份报告」，选中数据不存在/不属于当前账号返回「所选数据不存在或不属于当前账号，请刷新页面后重试」。集成测试见 `ExportOptionsIntegrationTest`。
 
 **工作区接口说明**：学生/题卡/组卷/报告接口只支持 MongoDB（不实现 Node 的文件模式回退）；`/api/cards`、`GET /api/card`、`/api/papers` 等与 Node 一样要求 `config.json` 的 `root` 目录存在（否则 409「还没有建库，先运行 /错题 建库」）。校验错误返回 400、资源不存在 404、重名 409（Node 多数为 500，错误文案保持一致）。`/api/asset` 只读取根目录内的 png/jpg/jpeg/webp/gif，启用账号 + Mongo 时仅超级管理员可读。
 
-尚未迁移：旧版同步导出 `/api/data/export` 的按题目/自定义字段/匿名选项与 `/api/data/transfer` 的按题目选择、后台 `data-export` 的非学生选择方式、`/api/mongo/sync`、`/api/superadmin/*` 中其余未列接口、短信验证码通道（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
+尚未迁移：`/api/mongo/sync`（会改动真实数据，不做自动化测试）、`/api/superadmin/*` 中其余未列接口、短信验证码通道（Node 的短信代码存在但未接入当前登录/注册流程）；旧版 `public/` 页面迁 Vue、移除 Node 残留与旧 public、Docker/Caddy 指向 Java 为下一步收尾（详见 `../JAVA-MIGRATION.md` 第 4 节与 `../JAVA-CUTOVER.md`）。AI 分析链路目前只用本地 stub 上游做自动化测试，尚未对真实付费模型做端到端回归。默认提示词/标准/大纲来自 `src/main/resources/analysis-prompts-defaults.json`（Node 侧改默认值后运行 `npm run java:sync-prompts` 重新生成）；导出字段清单来自 `src/main/resources/export-field-groups.json`（`npm run java:sync-export-fields`）；分类数据来自 `src/main/resources/taxonomy.json`（`npm run java:sync-taxonomy`）；帮助文档来自 `src/main/resources/help/`（`npm run java:sync-help`）。
 
 ## 代码结构
 
@@ -114,12 +114,13 @@ src/test/java/com/cuoti/web/
 ├─ TransferImportIntegrationTest.java 导入集成测试（包校验、预览→确认还原与改名/ID 重映射/防重复导入、直接复制给账号）
 ├─ SuperAdminIntegrationTest.java 超级管理员集成测试（匿名/非超管拦截、注册审批、账号分页与修改冻结、注销归档、账号申请、数据审计）
 ├─ AuditDetailIntegrationTest.java 数据审计详细分栏集成测试（账号汇总/合并日志/账号各分栏与条目/归档各分栏与条目）
+├─ ExportOptionsIntegrationTest.java 导出完整选项集成测试（按题目/自定义字段/匿名隐私/混选/按题目复制/后台任务）
 └─ AuthVerificationIntegrationTest.java 登录与验证集成测试（本地假 SMTP：注册验证码/审批、邮箱验证码登录、改密与旧会话失效、找回密码、资料与头像、身份修改转申请）
 ```
 
 ## 注意
 
-- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置，并已迁移旧版界面的学生/题卡/组卷/报告主要读写接口、画像历史、帮助、导出页的导出/历史/导入还原/导入 PDF 下载；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，请按 [../JAVA-CUTOVER.md](../JAVA-CUTOVER.md) 的混合路由（阶段 A）先切已完全迁移的接口，阶段 B 需等 J4 剩余导出选项、J5 账号全功能完成并做字段级对比与预发演练。
+- 当前 Java 版已支撑 `/app/` 的总览、学生、题库、后台任务、AI 设置，并已迁移旧版界面的学生/题卡/组卷/报告主要读写接口、画像历史、帮助、导出页的导出/历史/导入还原/导入 PDF 下载；仍只适合并行试用（例如 8080 端口）；**不要直接替换生产 Node**，请按 [../JAVA-CUTOVER.md](../JAVA-CUTOVER.md) 的混合路由（阶段 A）先切已完全迁移的接口；阶段 B 前还需完成旧版页面迁 Vue、`/api/mongo/sync` 等剩余项并做字段级对比与预发演练。
 - 两个后端不要同时执行写任务/后台任务；切换前备份 MongoDB 与 `CUOTI_HOME`。
 - 本机验证时若 Java 报 `AccessDeniedException: ...\Temp\tomcat...`，给 JVM 传 `-Djava.io.tmpdir=<可写目录>` 并把 `TEMP/TMP` 指向该目录（普通开发机通常无此问题）。
 - Java 版调用 Edge/Chrome 打印 PDF 时会带上 `--no-sandbox`：由 JVM 启动的 Chromium 在部分 Windows 环境（例如本机验证环境）不带该参数会卡住直至 30s 超时；打印内容来自本地模板或已登录用户提交并由服务端写入临时文件的 HTML。若你的环境要求保留浏览器沙箱，可自行在 `PdfService` 调整参数。

@@ -28,12 +28,12 @@ import java.util.Map;
  * 旧版数据导出页配套接口（Node server.js / lib/data-transfer.js 的 Java 迁移）：
  * - GET  /api/data/export/catalog（后台任务页 + 旧版导出页目录）
  * - GET  /api/data/export/history、GET /api/data/import/history
- * - POST /api/data/export：按学生导出完整资料包（默认完整字段）；或只选组卷/报告导出 PDF-only 包
+ * - POST /api/data/export：学生/题卡/组卷/报告任意混选导出，支持自定义字段（必填字段保留）与匿名/隐藏隐私选项；
+ *   无学生与结构化数据时退化为 PDF-only 包（与 Node buildExportPackage 一致）
  * - POST /api/data/export/profiles：学生画像分析导出包
  * - GET  /api/imported-files/{id}：下载导入的 PDF
  * - POST /api/data/import/preview|confirm、POST /api/data/import：导入预览/确认/直接还原
  * - POST /api/data/transfer：超级管理员把数据直接复制给另一个已启用账号
- * 尚未迁移：按题目导出、自定义字段/匿名选项。
  */
 @RestController
 public class DataExportController {
@@ -74,36 +74,9 @@ public class DataExportController {
         String ownerId = AuthFilter.ownerId(request);
         Map<String, Object> current = currentUser(request);
         Map<String, Object> sourceAccount = current == null ? new LinkedHashMap<>() : current;
-        List<String> studentIds = stringArray(payload.get("studentIds"));
-        List<String> cardIds = stringArray(payload.get("cardIds"));
-        List<String> paperIds = stringArray(payload.get("paperIds"));
-        List<String> reportIds = stringArray(payload.get("reportIds"));
-        if (studentIds.isEmpty() && cardIds.isEmpty() && paperIds.isEmpty() && reportIds.isEmpty()) {
-            throw new ApiException(400, "请至少选择一名学生、一道错题、一份组卷或一份报告");
-        }
-        if (!cardIds.isEmpty()) {
-            throw new ApiException(400, "Java 版同步导出暂不支持按题目导出，请改用按学生导出或后台任务");
-        }
-        if (payload.get("fields") instanceof List<?>) {
-            throw new ApiException(400, "Java 版同步导出暂不支持自定义导出字段，请使用默认完整字段");
-        }
-        if (payload.get("privacy") instanceof Map<?, ?> privacy) {
-            for (Object value : privacy.values()) {
-                if (Boolean.TRUE.equals(value)) {
-                    throw new ApiException(400, "Java 版同步导出暂不支持匿名或隐藏字段，请使用默认完整导出");
-                }
-            }
-        }
         DataExportService.ExportResult result;
         try {
-            if (!studentIds.isEmpty()) {
-                if (!paperIds.isEmpty() || !reportIds.isEmpty()) {
-                    throw new ApiException(400, "Java 版同步导出暂不支持同时按学生与其他范围混合选择");
-                }
-                result = exports.buildExportPackage(ownerId, BsonValues.toDocument(payload), sourceAccount);
-            } else {
-                result = transfer.buildPdfOnlyPackage(ownerId, paperIds, reportIds, sourceAccount);
-            }
+            result = exports.buildExportPackage(ownerId, BsonValues.toDocument(payload), sourceAccount);
         } catch (ApiException error) {
             throw error;
         } catch (IllegalArgumentException error) {
@@ -261,4 +234,5 @@ public class DataExportController {
         }
         return new ArrayList<>(out);
     }
+
 }

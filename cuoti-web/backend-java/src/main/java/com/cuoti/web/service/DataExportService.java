@@ -28,14 +28,11 @@ import java.util.regex.Pattern;
 /**
  * 后台数据导出包（cuoti-export v2 ZIP）生成器。
  * <p>
- * 本轮 Java 版本聚焦 Vue 后台任务页实际使用的场景：<b>按学生导出默认完整资料包</b>
- * （students.json、cards.json、profile-analyses.json、papers.json、reports.json、documents.json、
- * imported-files.json、随附组卷/报告 PDF、题卡图片、导入 PDF）。
- * 选择逻辑、manifest 结构、文件命名与 Node lib/data-transfer.js 的 buildExportPackage 对齐，
- * 生成结果可被 Node 侧 previewImportPackage / importExportPackage 读取并导入。
- * <p>
- * 暂未支持（会被明确拒绝并返回中文说明）：只选择题卡/组卷/报告、自定义导出字段、匿名/隐藏字段。
- * 这些选项由 Node 版本继续提供，后续可在 Java 侧补齐。
+ * 与 Node lib/data-transfer.js 的 buildExportPackage 对齐：学生、题卡、组卷、报告可任意混选，
+ * 支持自定义导出字段（必填字段始终保留）、匿名学生名与隐藏字段（privacy），
+ * 并生成 students.json、cards.json、profile-analyses.json、papers.json、reports.json、documents.json、
+ * imported-files.json、随附组卷/报告 PDF、题卡图片、导入 PDF 及 manifest/README。
+ * 导出包可由 Java 导入服务还原；无学生等结构化数据时退化为 PDF-only 包。
  */
 @Service
 public class DataExportService {
@@ -293,10 +290,232 @@ public class DataExportService {
     }
 
     /**
-     * 生成导出包并记录 data_audit_log（与 Node buildExportPackage 一致；历史记录见 recordExportHistory）。
-     *
-     * @param selection     后台任务的 payload（Mongo Document 形态）
-     * @param sourceAccount 提交任务的账号 {accountId, displayName}
+     * 生成 cuoti-export v2 导出包（与 Node buildExportPackage 对齐）：
+     * 学生/题卡/组卷/报告任意混选、自定义字段（必填字段保留）、隐私（匿名与隐藏字段）、
+     * 匿名姓名改写、题卡正文按字段过滤、PDF 匿名、manifest 与 README 说明。
+     */
+    private static final Pattern BODY_FIRST = Pattern.compile("^##\\s+", Pattern.MULTILINE);
+    private static final Pattern BODY_SECTION = Pattern.compile("^##\\s+([^\\n]+)\\n?", Pattern.MULTILINE);
+    private static final Pattern BODY_ANSWER_REMOVE = Pattern.compile("\\*\\*答案：\\*\\*[^\\n]*\\n?");
+    private static final Pattern BODY_SIGNAL_REMOVE = Pattern.compile("^- 识别信号：.*(?:\\n|$)", Pattern.MULTILINE);
+    private static final Pattern BODY_IMAGE_REMOVE = Pattern.compile("!\\[[^\\]]*\\]\\([^)]*\\)\\n?");
+    private static final Pattern MY_ANSWER_RE = Pattern.compile("\\*\\*我的答案：\\*\\*\\s*([\\s\\S]*?)(?=\\n\\s*\\n|\\n\\*\\*正确答案：\\*\\*|$)");
+    private static final Pattern CORRECT_ANSWER_RE = Pattern.compile("\\*\\*正确答案：\\*\\*\\s*([\\s\\S]*?)$");
+    private static final Pattern ANSWER_MARKER = Pattern.compile("\\*\\*我的答案：\\*\\*|\\*\\*正确答案：\\*\\*");
+
+    private record CardBodyParts(String prefix, List<String[]> sections) {
+    }
+
+    /** Node selectedExportFields：未传 fields 时返回全部字段；必填字段总是保留；card.content 展开为四个内容字段。 */
+    private Set<String> selectedExportFieldSet(Object value) {
+        List<Map<String, Object>> list = exportFields.fieldList();
+        LinkedHashSet<String> all = new LinkedHashSet<>();
+        for (Map<String, Object> field : list) all.add(BsonValues.text(field.get("key")));
+        if (!(value instanceof List<?> raw)) return all;
+        LinkedHashSet<String> keys = new LinkedHashSet<>();
+        for (Object item : raw) {
+            String key = BsonValues.text(item).trim();
+            if (!key.isEmpty()) keys.add(key);
+        }
+        if (keys.contains("card.content")) {
+            keys.add("card.question");
+            keys.add("card.myAnswer");
+            keys.add("card.correctAnswer");
+            keys.add("card.analysis");
+        }
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        for (Map<String, Object> field : list) if (Boolean.TRUE.equals(field.get("required"))) out.add(BsonValues.text(field.get("key")));
+        for (String key : keys) if (all.contains(key)) out.add(key);
+        return out;
+    }
+
+    private Set<String> effectiveFields(Document sel) {
+        Set<String> fields = selectedExportFieldSet(sel.get("fields"));
+        LinkedHashSet<String> effective = new LinkedHashSet<>(fields);
+        if (sel.get("privacy") instanceof Map<?, ?> privacy) {
+            Map<String, String> hideMap = new LinkedHashMap<>();
+            hideMap.put("hideGrade", "student.grade");
+            hideMap.put("hideGroup", "student.group");
+            hideMap.put("hideQuestion", "card.question");
+            hideMap.put("hideMyAnswer", "card.myAnswer");
+            hideMap.put("hideCorrectAnswer", "card.correctAnswer");
+            hideMap.put("hideAnalysis", "card.analysis");
+            hideMap.put("hideImages", "card.images");
+            hideMap.put("hidePoint", "card.point");
+            hideMap.put("hideCause", "card.cause");
+            hideMap.put("hideDifficulty", "card.difficulty");
+            hideMap.put("hideDate", "card.date");
+            for (Map.Entry<String, String> entry : hideMap.entrySet()) {
+                if (Boolean.TRUE.equals(privacy.get(entry.getKey()))) effective.remove(entry.getValue());
+            }
+        }
+        return effective;
+    }
+
+    private static String aliasForName(Map<String, String> aliases, Object nameValue) {
+        String original = BsonValues.text(nameValue).trim();
+        if (original.isEmpty()) return "";
+        String existing = aliases.get(original);
+        if (existing != null) return existing;
+        String alias = "匿名学生" + (aliases.size() + 1);
+        aliases.put(original, alias);
+        return alias;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mapCast(Object value) {
+        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : new LinkedHashMap<>();
+    }
+
+    private static Object replaceNamesDeep(Object value, Map<String, String> aliases) {
+        if (value instanceof String text) {
+            String next = text;
+            for (Map.Entry<String, String> alias : aliases.entrySet()) {
+                if (!alias.getKey().isEmpty() && next.contains(alias.getKey())) next = next.replace(alias.getKey(), alias.getValue());
+            }
+            return next;
+        }
+        if (value instanceof List<?> list) {
+            List<Object> out = new ArrayList<>();
+            for (Object item : list) out.add(replaceNamesDeep(item, aliases));
+            return out;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) out.put(String.valueOf(entry.getKey()), replaceNamesDeep(entry.getValue(), aliases));
+            return out;
+        }
+        return value;
+    }
+
+    private static String exportNameFor(Object rawName, Map<String, String> exportedNameBySource,
+                                        Map<String, String> aliases, boolean showStudentName) {
+        String original = BsonValues.text(rawName).trim();
+        if (original.isEmpty()) return "";
+        if (exportedNameBySource.containsKey(original)) return exportedNameBySource.get(original);
+        return showStudentName ? original : aliasForName(aliases, original);
+    }
+
+    private static String addExportStudent(Document student, boolean synthetic, List<Map<String, Object>> exportStudents,
+                                           Map<String, String> studentExportByName, Map<String, String> aliases,
+                                           boolean showStudentName, boolean includeGrade, boolean includeGroup) {
+        String sourceName = BsonValues.text(student.get("name")).trim();
+        if (sourceName.isEmpty()) return "";
+        if (studentExportByName.containsKey(sourceName)) return studentExportByName.get(sourceName);
+        String name = showStudentName ? sourceName : aliasForName(aliases, sourceName);
+        String exportId = "student-" + (exportStudents.size() + 1);
+        Map<String, Object> record = new LinkedHashMap<>();
+        record.put("exportId", exportId);
+        if (showStudentName) record.put("sourceId", student.get("_id") != null ? BsonValues.idString(student.get("_id")) : "");
+        record.put("name", name);
+        if (includeGrade) record.put("grade", BsonValues.text(student.get("grade")));
+        if (includeGroup) record.put("group", BsonValues.text(student.get("group")));
+        if (!synthetic) {
+            if (includeGroup) record.put("class_name", BsonValues.text(student.get("class_name")));
+            record.put("created_at", jsDefaultValue(student.get("created_at"), ""));
+        }
+        exportStudents.add(record);
+        studentExportByName.put(sourceName, exportId);
+        return exportId;
+    }
+
+    private static CardBodyParts splitCardBody(String body) {
+        String text = body == null ? "" : body;
+        Matcher first = BODY_FIRST.matcher(text);
+        if (!first.find()) return new CardBodyParts(text.trim(), new ArrayList<>());
+        String prefix = text.substring(0, first.start()).trim();
+        String rest = text.substring(first.start());
+        List<String[]> sections = new ArrayList<>();
+        Matcher matcher = BODY_SECTION.matcher(rest);
+        String lastName = null;
+        int lastStart = -1;
+        while (matcher.find()) {
+            if (lastName != null) sections.add(new String[]{lastName, rest.substring(lastStart, matcher.start()).trim()});
+            lastName = matcher.group(1).trim();
+            lastStart = matcher.end();
+        }
+        if (lastName != null) sections.add(new String[]{lastName, rest.substring(lastStart).trim()});
+        return new CardBodyParts(prefix, sections);
+    }
+
+    private static String filterWrongCardBody(String body, Set<String> fields) {
+        String text = body == null ? "" : body;
+        if (text.isEmpty()) return "";
+        boolean hasContent = false;
+        for (String key : List.of("card.question", "card.myAnswer", "card.correctAnswer", "card.analysis")) {
+            if (fields.contains(key)) hasContent = true;
+        }
+        if (!hasContent) return "";
+        CardBodyParts bodyParts = splitCardBody(text);
+        List<String> parts = new ArrayList<>();
+        if (!bodyParts.prefix().isEmpty()) parts.add(bodyParts.prefix());
+        for (String[] section : bodyParts.sections()) {
+            String heading = section[0];
+            String content = section[1];
+            if ("原题".equals(heading)) {
+                Matcher markerMatcher = ANSWER_MARKER.matcher(content);
+                int marker = markerMatcher.find() ? markerMatcher.start() : -1;
+                String questionPart = (marker >= 0 ? content.substring(0, marker) : content).trim();
+                String myAnswer = "";
+                String correctAnswer = "";
+                Matcher my = MY_ANSWER_RE.matcher(content);
+                if (my.find()) myAnswer = my.group(1);
+                Matcher correct = CORRECT_ANSWER_RE.matcher(content);
+                if (correct.find()) correctAnswer = correct.group(1);
+                List<String> chunks = new ArrayList<>();
+                if (fields.contains("card.question")) chunks.add(questionPart);
+                if (fields.contains("card.myAnswer")) chunks.add("**我的答案：** " + myAnswer.trim());
+                if (fields.contains("card.correctAnswer")) chunks.add("**正确答案：** " + correctAnswer.trim());
+                List<String> nonEmpty = new ArrayList<>();
+                for (String chunk : chunks) if (!chunk.isEmpty()) nonEmpty.add(chunk);
+                if (!nonEmpty.isEmpty()) parts.add("## " + heading + "\n\n" + String.join("\n\n", nonEmpty));
+                continue;
+            }
+            if ("解题过程".equals(heading)) {
+                if (!fields.contains("card.analysis")) continue;
+                if (!fields.contains("card.correctAnswer")) content = BODY_ANSWER_REMOVE.matcher(content).replaceAll("").trim();
+                if (!content.isEmpty()) parts.add("## " + heading + "\n\n" + content);
+                continue;
+            }
+            if ("补充备注".equals(heading)) {
+                if (!fields.contains("card.analysis")) continue;
+                if (!content.isEmpty()) parts.add("## " + heading + "\n\n" + content);
+                continue;
+            }
+            if ("错因".equals(heading) && !fields.contains("card.cause")) continue;
+            if ("来源".equals(heading) && !fields.contains("card.source")) continue;
+            if ("总结".equals(heading) && (!fields.contains("card.point") || !fields.contains("card.topic"))) {
+                content = BODY_SIGNAL_REMOVE.matcher(content).replaceAll("").trim();
+            }
+            if (!content.isEmpty()) parts.add("## " + heading + "\n\n" + content);
+        }
+        String result = String.join("\n\n", parts);
+        if (!fields.contains("card.images")) result = BODY_IMAGE_REMOVE.matcher(result).replaceAll("");
+        return result.trim();
+    }
+
+    private static String buildSimilarCardBody(Map<String, Object> record, Set<String> fields) {
+        List<String> parts = new ArrayList<>();
+        if (fields.contains("card.question")) {
+            parts.add("## 原题\n\n" + (truthy(record.get("question")) ? BsonValues.text(record.get("question")) : "（见题图）"));
+        }
+        if (fields.contains("card.analysis")) {
+            if (truthy(record.get("analysis"))) parts.add("## 解题过程\n\n" + BsonValues.text(record.get("analysis")));
+            if (truthy(record.get("similarity"))) parts.add("## 相似点\n\n- " + BsonValues.text(record.get("similarity")));
+            if (truthy(record.get("notes"))) parts.add("## 补充备注\n\n" + BsonValues.text(record.get("notes")));
+        }
+        if (fields.contains("card.correctAnswer") && truthy(record.get("answer"))) parts.add("## 答案\n\n" + BsonValues.text(record.get("answer")));
+        if (fields.contains("card.source") && truthy(record.get("source"))) parts.add("## 来源\n\n" + BsonValues.text(record.get("source")));
+        String result = String.join("\n\n", parts);
+        if (!fields.contains("card.images")) result = BODY_IMAGE_REMOVE.matcher(result).replaceAll("");
+        return result;
+    }
+
+    /**
+     * 数据导出包（Node lib/data-transfer.js buildExportPackage 的完整 Java 迁移）：
+     * 支持按学生/题卡/组卷/报告任意组合与混选、fields 自定义字段、privacy 匿名/隐藏字段；
+     * 选择学生时导出可还原的结构化资料包（学生/题卡/画像/组卷/报告/文档/导入文件 + PDF），
+     * 只选题卡或只选组卷/报告时不产生结构化数据（由调用方按 hasStructured 决定文件名/路由）。
      */
     public ExportResult buildExportPackage(String ownerId, Document selection, Map<String, Object> sourceAccount) {
         Document sel = selection == null ? new Document() : selection;
@@ -304,24 +523,15 @@ public class DataExportService {
         List<String> selectedCardIds = stringArray(sel.get("cardIds"));
         List<String> selectedPaperIds = stringArray(sel.get("paperIds"));
         List<String> selectedReportIds = stringArray(sel.get("reportIds"));
-        if (!selectedCardIds.isEmpty() || !selectedPaperIds.isEmpty() || !selectedReportIds.isEmpty()) {
-            throw new IllegalArgumentException("Java 版数据导出任务暂不支持按题卡、组卷或报告单独导出，请只选择学生");
+        Set<String> effectiveFields = effectiveFields(sel);
+        Map<String, Object> privacyInput = sel.get("privacy") instanceof Map<?, ?> pm ? toStringMap(pm) : null;
+        boolean showStudentName = privacyInput != null ? !Boolean.TRUE.equals(privacyInput.get("anonymizeName"))
+                : effectiveFields.contains("student.name");
+        boolean includeGrade = effectiveFields.contains("student.grade");
+        boolean includeGroup = effectiveFields.contains("student.group");
+        if (selectedStudentIds.isEmpty() && selectedCardIds.isEmpty() && selectedPaperIds.isEmpty() && selectedReportIds.isEmpty()) {
+            throw new IllegalArgumentException("请至少选择一名学生、一道错题、一份组卷或一份报告");
         }
-        if (sel.get("fields") instanceof List<?>) {
-            throw new IllegalArgumentException("Java 版数据导出任务暂不支持自定义导出字段，请使用默认完整字段");
-        }
-        Object privacyRaw = sel.get("privacy");
-        if (privacyRaw instanceof Map<?, ?> privacy) {
-            for (Object value : privacy.values()) {
-                if (Boolean.TRUE.equals(value)) {
-                    throw new IllegalArgumentException("Java 版数据导出任务暂不支持匿名或隐藏字段导出，请使用默认完整导出");
-                }
-            }
-        }
-        if (selectedStudentIds.isEmpty()) {
-            throw new IllegalArgumentException("请至少选择一名学生");
-        }
-
         boolean includeStudentCards = !Boolean.FALSE.equals(sel.get("includeStudentCards"));
         boolean includeRelatedStructured = hasValue(sel, "includeStudentRelated")
                 ? !Boolean.FALSE.equals(sel.get("includeStudentRelated")) : includeStudentCards;
@@ -352,13 +562,11 @@ public class DataExportService {
         List<Document> allDocuments = new ArrayList<>();
         documentsCol.find(Filters.eq("ownerId", ownerId)).forEach(allDocuments::add);
 
-        // 1) 所选学生
+        List<Document> documents = new ArrayList<>();
+        for (Document doc : allDocuments) if ("学习报告".equals(BsonValues.text(doc.get("type")))) documents.add(doc);
         List<Document> chosenStudents = new ArrayList<>();
         for (Document student : students) {
             if (selectedStudentIds.contains(BsonValues.idString(student.get("_id")))) chosenStudents.add(student);
-        }
-        if (chosenStudents.isEmpty()) {
-            throw new IllegalArgumentException("所选数据不存在或不属于当前账号，请刷新页面后重试");
         }
         List<String> chosenNames = new ArrayList<>();
         for (Document student : chosenStudents) {
@@ -366,55 +574,49 @@ public class DataExportService {
             if (!name.isEmpty()) chosenNames.add(name);
         }
         Set<String> chosenNameSet = new LinkedHashSet<>(chosenNames);
-
-        // 2) 与所选学生关联的卡片 / 组卷 / 报告 / 画像 / 其他文档 / 导入文件
         Set<String> chosenCardIds = new LinkedHashSet<>();
         for (Document card : cards) {
-            if (chosenNameSet.contains(BsonValues.text(card.get("student")))) {
-                chosenCardIds.add(BsonValues.idString(card.get("_id")));
-            }
+            if (chosenNameSet.contains(BsonValues.text(card.get("student")))) chosenCardIds.add(BsonValues.idString(card.get("_id")));
         }
-        List<Document> chosenCards = collectExportCards(cards, List.of(),
+        List<Document> chosenCards = collectExportCards(cards, selectedCardIds,
                 includeStudentCards ? chosenNames : List.of(), expandLinkedSimilar);
 
-        List<Document> chosenPapers = new ArrayList<>();
+        Map<String, Document> chosenPaperMap = new LinkedHashMap<>();
         for (Document paper : papers) {
-            if (includeStudentPapers && !chosenNames.isEmpty()
-                    && paperMatchesChosenStudent(paper, chosenNameSet, chosenCardIds)) {
-                chosenPapers.add(paper);
+            String pid = BsonValues.idString(paper.get("_id"));
+            if (selectedPaperIds.contains(pid)
+                    || (includeStudentPapers && !chosenNames.isEmpty() && paperMatchesChosenStudent(paper, chosenNameSet, chosenCardIds))) {
+                chosenPaperMap.putIfAbsent(pid, paper);
             }
         }
-
-        List<Document> chosenReports = new ArrayList<>();
-        for (Document doc : allDocuments) {
-            if ("学习报告".equals(BsonValues.text(doc.get("type")))
-                    && includeStudentReports && !chosenNames.isEmpty()
-                    && chosenNameSet.contains(BsonValues.text(doc.get("student")))) {
-                chosenReports.add(doc);
+        List<Document> chosenPapers = new ArrayList<>(chosenPaperMap.values());
+        Map<String, Document> chosenReportMap = new LinkedHashMap<>();
+        for (Document doc : documents) {
+            String did = BsonValues.idString(doc.get("_id"));
+            if (selectedReportIds.contains(did)
+                    || (includeStudentReports && !chosenNames.isEmpty() && chosenNameSet.contains(BsonValues.text(doc.get("student"))))) {
+                chosenReportMap.putIfAbsent(did, doc);
             }
         }
+        List<Document> chosenReports = new ArrayList<>(chosenReportMap.values());
         chosenReports.sort(Comparator.comparingLong(doc ->
                 BsonValues.sortMillis(truthy(doc.get("updatedAt")) ? doc.get("updatedAt") : doc.get("createdAt"))));
 
         List<Document> profileDocuments = new ArrayList<>();
         if (includeStudentProfiles && !chosenNames.isEmpty()) {
             for (Document doc : allDocuments) {
-                if ("学生画像分析".equals(BsonValues.text(doc.get("type")))
-                        && chosenNameSet.contains(BsonValues.text(doc.get("student")))) {
+                if ("学生画像分析".equals(BsonValues.text(doc.get("type"))) && chosenNameSet.contains(BsonValues.text(doc.get("student")))) {
                     profileDocuments.add(doc);
                 }
             }
-            profileDocuments.sort((a, b) -> Long.compare(
-                    BsonValues.sortMillis(b.get("createdAt")), BsonValues.sortMillis(a.get("createdAt"))));
+            profileDocuments.sort((a, b) -> Long.compare(BsonValues.sortMillis(b.get("createdAt")), BsonValues.sortMillis(a.get("createdAt"))));
         }
-
         List<Document> otherStudentDocuments = new ArrayList<>();
         if (includeStudentDocuments && !chosenNames.isEmpty()) {
             for (Document doc : allDocuments) {
                 String student = BsonValues.text(doc.get("student"));
                 String type = BsonValues.text(doc.get("type"));
-                if (!student.isEmpty() && chosenNameSet.contains(student)
-                        && !"学习报告".equals(type) && !"学生画像分析".equals(type)) {
+                if (!student.isEmpty() && chosenNameSet.contains(student) && !"学习报告".equals(type) && !"学生画像分析".equals(type)) {
                     otherStudentDocuments.add(doc);
                 }
             }
@@ -422,21 +624,30 @@ public class DataExportService {
                     BsonValues.sortMillis(truthy(a.get("updatedAt")) ? a.get("updatedAt") : a.get("createdAt")),
                     BsonValues.sortMillis(truthy(b.get("updatedAt")) ? b.get("updatedAt") : b.get("createdAt"))));
         }
-
         List<Document> importedFileDocs = new ArrayList<>();
         if (includeStudentImportedFiles && !chosenNames.isEmpty()) {
             importedFilesCol.find(Filters.and(Filters.eq("ownerId", ownerId), Filters.in("student", chosenNames)))
                     .sort(Sorts.descending("createdAt")).forEach(importedFileDocs::add);
         }
+        boolean selectedCardFound = false;
+        for (Document card : chosenCards) if (selectedCardIds.contains(BsonValues.idString(card.get("_id")))) selectedCardFound = true;
+        if ((!selectedStudentIds.isEmpty() && chosenStudents.isEmpty())
+                || (!selectedCardIds.isEmpty() && !selectedCardFound)
+                || (!selectedPaperIds.isEmpty() && chosenPapers.isEmpty())
+                || (!selectedReportIds.isEmpty() && chosenReports.isEmpty())) {
+            throw new IllegalArgumentException("所选数据不存在或不属于当前账号，请刷新页面后重试");
+        }
 
-        // 3) 导出学生清单：所选学生按姓名 zh-CN 排序，再补充卡片上出现但未在所选学生里的姓名
+        // 匿名映射：首次遇到某学生姓名时按顺序分配 匿名学生1、匿名学生2…
+        Map<String, String> aliases = new LinkedHashMap<>();
         List<Map<String, Object>> exportStudents = new ArrayList<>();
         Map<String, String> studentExportByName = new LinkedHashMap<>();
         List<Document> sortedChosen = new ArrayList<>(chosenStudents);
         Collator collator = Collator.getInstance(Locale.CHINA);
-        sortedChosen.sort((a, b) -> collator.compare(
-                BsonValues.text(a.get("name")), BsonValues.text(b.get("name"))));
-        for (Document student : sortedChosen) addStudent(student, false, exportStudents, studentExportByName);
+        sortedChosen.sort((a, b) -> collator.compare(BsonValues.text(a.get("name")), BsonValues.text(b.get("name"))));
+        for (Document student : sortedChosen) {
+            addExportStudent(student, false, exportStudents, studentExportByName, aliases, showStudentName, includeGrade, includeGroup);
+        }
         for (Document card : chosenCards) {
             String cardStudent = BsonValues.text(card.get("student"));
             if (cardStudent.isEmpty() || studentExportByName.containsKey(cardStudent)) continue;
@@ -448,154 +659,281 @@ public class DataExportService {
                 }
             }
             if (source != null) {
-                addStudent(source, false, exportStudents, studentExportByName);
+                addExportStudent(source, false, exportStudents, studentExportByName, aliases, showStudentName, includeGrade, includeGroup);
             } else {
                 Document meta = card.get("meta") instanceof Document d ? d : new Document();
-                String grade = firstNonEmpty(BsonValues.text(card.get("grade")),
-                        BsonValues.text(meta.get("grade")), "未填写");
+                String grade = firstNonEmpty(BsonValues.text(card.get("grade")), BsonValues.text(meta.get("grade")), "未填写");
                 Document synthetic = new Document("name", cardStudent).append("grade", grade);
-                addStudent(synthetic, true, exportStudents, studentExportByName);
+                addExportStudent(synthetic, true, exportStudents, studentExportByName, aliases, showStudentName, includeGrade, includeGroup);
             }
         }
+        Map<String, String> exportedNameBySource = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : studentExportByName.entrySet()) {
+            for (Map<String, Object> record : exportStudents) {
+                if (entry.getValue().equals(record.get("exportId"))) {
+                    exportedNameBySource.put(entry.getKey(), BsonValues.text(record.get("name")));
+                    break;
+                }
+            }
+        }
+        if (!showStudentName) {
+            for (Document paper : chosenPapers) {
+                aliasForName(aliases, paper.get("student"));
+                if (paper.get("items") instanceof List<?> items) {
+                    for (Object rawItem : items) if (rawItem instanceof Map<?, ?> item) aliasForName(aliases, item.get("student"));
+                }
+            }
+            for (Document doc : chosenReports) aliasForName(aliases, doc.get("student"));
+            for (Document doc : profileDocuments) aliasForName(aliases, doc.get("student"));
+            for (Document doc : otherStudentDocuments) aliasForName(aliases, doc.get("student"));
+            for (Document file : importedFileDocs) aliasForName(aliases, file.get("student"));
+        }
 
-        // 4) 题卡导出 + 图片拆分
+        List<Map<String, Object>> exportProfiles = new ArrayList<>();
+        for (Document doc : profileDocuments) {
+            String originalStudent = BsonValues.text(doc.get("student")).trim();
+            if (!exportedNameBySource.containsKey(originalStudent)) continue;
+            Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id"));
+            copy.put("student", exportedNameBySource.getOrDefault(originalStudent, BsonValues.text(copy.get("student"))));
+            copy.put("profileExportId", "profile-" + (exportProfiles.size() + 1));
+            if (!showStudentName) {
+                for (String key : List.of("title", "summary", "result", "snapshot", "grade", "student")) {
+                    if (copy.containsKey(key)) copy.put(key, replaceNamesDeep(copy.get(key), aliases));
+                }
+            }
+            if (!includeGrade) copy.remove("grade");
+            exportProfiles.add(copy);
+        }
+
         List<Map<String, Object>> exportCards = new ArrayList<>();
         List<StoreZip.Entry> imageEntries = new ArrayList<>();
         for (int index = 0; index < chosenCards.size(); index++) {
             Document card = chosenCards.get(index);
             String exportId = "card-" + (index + 1);
-            Map<String, Object> copy = copyWithout(card, Set.of("ownerId", "_id", "relPath", "syncedAt", "legacyKey", "dir", "similar"));
+            Map<String, Object> copy = copyWithout(card,
+                    Set.of("ownerId", "_id", "relPath", "syncedAt", "legacyKey", "dir", "similar"));
             copy.put("exportId", exportId);
             copy.put("sourceId", BsonValues.idString(card.get("_id")));
             copy.put("studentExportId", studentExportByName.getOrDefault(BsonValues.text(card.get("student")), ""));
-            List<Object> nextImages = new ArrayList<>();
-            if (card.get("images") instanceof List<?> images) {
-                for (int imageIndex = 0; imageIndex < images.size(); imageIndex++) {
-                    Object rawImage = images.get(imageIndex);
-                    Map<String, Object> imageMap = rawImage instanceof Map<?, ?> map ? toStringMap(map) : null;
-                    ImageData parsed = imageMap == null ? null : imageDataUrl(imageMap.get("path"));
-                    if (parsed == null) {
-                        nextImages.add(BsonValues.jsonSafe(rawImage));
-                        continue;
+            if (!showStudentName) copy.put("student", aliasForName(aliases, card.get("student")));
+            if (effectiveFields.contains("card.images")) {
+                List<Object> nextImages = new ArrayList<>();
+                if (card.get("images") instanceof List<?> images) {
+                    for (int imageIndex = 0; imageIndex < images.size(); imageIndex++) {
+                        Object rawImage = images.get(imageIndex);
+                        Map<String, Object> imageMap = rawImage instanceof Map<?, ?> map ? toStringMap(map) : null;
+                        ImageData parsed = imageMap == null ? null : imageDataUrl(imageMap.get("path"));
+                        if (parsed == null) {
+                            nextImages.add(BsonValues.jsonSafe(rawImage));
+                            continue;
+                        }
+                        String fileName = "images/" + exportId + "-" + (imageIndex + 1) + "." + parsed.ext();
+                        imageEntries.add(new StoreZip.Entry(fileName, parsed.data()));
+                        Map<String, Object> nextImage = new LinkedHashMap<>();
+                        for (Map.Entry<String, Object> entry : imageMap.entrySet()) nextImage.put(entry.getKey(), BsonValues.jsonSafe(entry.getValue()));
+                        nextImage.put("path", fileName);
+                        nextImage.put("mime", parsed.mime());
+                        nextImages.add(nextImage);
                     }
-                    String fileName = "images/" + exportId + "-" + (imageIndex + 1) + "." + parsed.ext();
-                    imageEntries.add(new StoreZip.Entry(fileName, parsed.data()));
-                    Map<String, Object> nextImage = new LinkedHashMap<>();
-                    for (Map.Entry<String, Object> entry : imageMap.entrySet()) {
-                        nextImage.put(entry.getKey(), BsonValues.jsonSafe(entry.getValue()));
-                    }
-                    nextImage.put("path", fileName);
-                    nextImage.put("mime", parsed.mime());
-                    nextImages.add(nextImage);
                 }
+                copy.put("images", nextImages);
+            } else {
+                copy.remove("images");
             }
-            copy.put("images", nextImages);
-            if (card.get("meta") != null) copy.put("meta", BsonValues.jsonSafe(card.get("meta")));
+            Object metaRaw = copy.get("meta");
+            Map<String, Object> meta = metaRaw instanceof Map<?, ?> mm ? toStringMap(mm) : null;
+            if (!includeGrade) {
+                copy.remove("grade");
+                if (meta != null) meta.remove("grade");
+            }
+            if (!effectiveFields.contains("card.topic")) {
+                copy.remove("topic");
+                copy.remove("topicId");
+                if (meta != null) { meta.remove("topic"); meta.remove("topic_id"); }
+            }
+            if (!effectiveFields.contains("card.point")) {
+                copy.remove("point");
+                if (meta != null) meta.remove("point");
+            }
+            if (!effectiveFields.contains("card.cause")) {
+                copy.remove("cause");
+                if (meta != null) { meta.remove("cause"); meta.remove("cause_2"); }
+            }
+            if (!effectiveFields.contains("card.difficulty")) {
+                copy.remove("difficulty");
+                if (meta != null) meta.remove("difficulty");
+            }
+            if (!effectiveFields.contains("card.date")) {
+                copy.remove("date");
+                if (meta != null) { meta.remove("date"); meta.remove("recorded_at"); }
+            }
+            if (!effectiveFields.contains("card.tags")) {
+                copy.remove("tags");
+                if (meta != null) meta.remove("tags");
+            }
+            if (!effectiveFields.contains("card.source")) {
+                copy.remove("source");
+                if (meta != null) meta.remove("source");
+            }
+            if (!effectiveFields.contains("card.status")) {
+                copy.remove("status");
+                if (meta != null) meta.remove("status");
+            }
+            boolean isSimilar = "similar".equals(BsonValues.text(copy.get("type")));
+            copy.put("body", isSimilar ? buildSimilarCardBody(copy, effectiveFields)
+                    : filterWrongCardBody(BsonValues.text(copy.get("body")), effectiveFields));
+            if (!effectiveFields.contains("card.question")) {
+                copy.remove("question");
+                copy.remove("dedupeKey");
+            }
+            if (!effectiveFields.contains("card.myAnswer")) copy.remove("myAnswer");
+            if (!effectiveFields.contains("card.correctAnswer")) copy.remove("answer");
+            if (!effectiveFields.contains("card.analysis")) {
+                copy.remove("analysis");
+                copy.remove("similarity");
+                copy.remove("notes");
+            }
+            if (BsonValues.text(copy.get("body")).isEmpty()) copy.remove("body");
+            if (metaRaw == null) copy.remove("meta");
+            else if (meta != null) copy.put("meta", meta);
+            if (!showStudentName) {
+                for (String key : List.of("student", "grade", "question", "answer", "analysis", "similarity", "topic", "topicId",
+                        "point", "cause", "source", "date", "status", "difficulty", "tags", "body", "notes", "dedupeKey")) {
+                    if (copy.containsKey(key)) copy.put(key, replaceNamesDeep(copy.get(key), aliases));
+                }
+                if (meta != null) copy.put("meta", replaceNamesDeep(meta, aliases));
+            }
             exportCards.add(copy);
         }
         List<String> warnings = new ArrayList<>();
         for (Map<String, Object> card : exportCards) {
             boolean hasContent = truthy(card.get("question")) || truthy(card.get("body"))
                     || (card.get("images") instanceof List<?> list && !list.isEmpty());
-            if (!hasContent) {
-                warnings.add(firstNonEmpty(card.get("sourceId"), card.get("exportId")) + " 缺少题目文字和图片");
-            }
+            if (!hasContent) warnings.add(firstNonEmpty(card.get("sourceId"), card.get("exportId")) + " 缺少题目文字和图片");
         }
 
-        // 5) 学生画像
-        List<Map<String, Object>> exportProfiles = new ArrayList<>();
-        for (Document doc : profileDocuments) {
-            String originalStudent = BsonValues.text(doc.get("student")).trim();
-            if (!studentExportByName.containsKey(originalStudent)) continue;
-            Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id"));
-            copy.put("student", originalStudent);
-            copy.put("profileExportId", "profile-" + (exportProfiles.size() + 1));
-            exportProfiles.add(copy);
-        }
-
-        // 6) 结构化组卷 / 报告 / 其他文档 / 导入文件
+        boolean studentStructured = !chosenStudents.isEmpty();
         List<Map<String, Object>> exportPaperRecords = new ArrayList<>();
-        for (int index = 0; index < chosenPapers.size(); index++) {
-            Document paper = chosenPapers.get(index);
-            Map<String, Object> copy = copyWithout(paper, Set.of("ownerId", "_id", "path", "savedPath"));
-            copy.put("exportId", "paper-" + (index + 1));
-            copy.put("sourceId", BsonValues.idString(paper.get("_id")));
-            copy.put("studentExportIds", paperRelatedStudentExportIds(paper, chosenNameSet, studentExportByName));
-            copy.put("student", BsonValues.text(paper.get("student")).trim());
-            if (paper.get("items") instanceof List<?> items) {
-                List<Object> nextItems = new ArrayList<>();
-                for (Object rawItem : items) {
-                    if (!(rawItem instanceof Map<?, ?> itemMap)) {
-                        nextItems.add(BsonValues.jsonSafe(rawItem));
-                        continue;
-                    }
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    for (Map.Entry<?, ?> entry : itemMap.entrySet()) {
-                        item.put(String.valueOf(entry.getKey()), BsonValues.jsonSafe(entry.getValue()));
-                    }
-                    if (truthy(itemMap.get("student"))) {
-                        item.put("student", BsonValues.text(itemMap.get("student")).trim());
-                    }
-                    nextItems.add(item);
-                }
-                copy.put("items", nextItems);
-            }
-            exportPaperRecords.add(copy);
-        }
-
         List<Map<String, Object>> exportReportRecords = new ArrayList<>();
-        for (int index = 0; index < chosenReports.size(); index++) {
-            Document doc = chosenReports.get(index);
-            Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "path"));
-            String student = BsonValues.text(doc.get("student")).trim();
-            String studentExportId = studentExportByName.get(student);
-            copy.put("exportId", "report-" + (index + 1));
-            copy.put("sourceId", BsonValues.idString(doc.get("_id")));
-            copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
-            copy.put("student", student);
-            exportReportRecords.add(copy);
-        }
-
         List<Map<String, Object>> exportDocumentRecords = new ArrayList<>();
-        for (int index = 0; index < otherStudentDocuments.size(); index++) {
-            Document doc = otherStudentDocuments.get(index);
-            Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "path"));
-            String student = BsonValues.text(doc.get("student")).trim();
-            String studentExportId = studentExportByName.get(student);
-            copy.put("exportId", "document-" + (index + 1));
-            copy.put("sourceId", BsonValues.idString(doc.get("_id")));
-            copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
-            copy.put("student", student);
-            exportDocumentRecords.add(copy);
-        }
-
         List<Map<String, Object>> exportImportedFiles = new ArrayList<>();
         List<StoreZip.Entry> importedFileEntries = new ArrayList<>();
-        for (int index = 0; index < importedFileDocs.size(); index++) {
-            Document doc = importedFileDocs.get(index);
-            byte[] binary = binaryBytes(doc.get("data"));
-            if (binary == null || binary.length == 0) continue;
-            Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "data", "importedFrom"));
-            String file = "imports/import-file-" + (index + 1) + ".pdf";
-            String student = BsonValues.text(doc.get("student")).trim();
-            String studentExportId = studentExportByName.get(student);
-            copy.put("exportId", "import-file-" + (index + 1));
-            copy.put("sourceId", BsonValues.idString(doc.get("_id")));
-            copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
-            copy.put("student", student);
-            copy.put("file", file);
-            exportImportedFiles.add(copy);
-            importedFileEntries.add(new StoreZip.Entry(file, binary));
+        if (studentStructured) {
+            for (int index = 0; index < chosenPapers.size(); index++) {
+                Document paper = chosenPapers.get(index);
+                Map<String, Object> copy = copyWithout(paper, Set.of("ownerId", "_id", "path", "savedPath"));
+                copy.put("exportId", "paper-" + (index + 1));
+                copy.put("sourceId", BsonValues.idString(paper.get("_id")));
+                copy.put("studentExportIds", paperRelatedStudentExportIds(paper, chosenNameSet, studentExportByName));
+                copy.put("student", exportNameFor(paper.get("student"), exportedNameBySource, aliases, showStudentName));
+                if (paper.get("items") instanceof List<?> items) {
+                    List<Object> nextItems = new ArrayList<>();
+                    for (Object rawItem : items) {
+                        if (!(rawItem instanceof Map<?, ?> itemMap)) {
+                            nextItems.add(BsonValues.jsonSafe(rawItem));
+                            continue;
+                        }
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        for (Map.Entry<?, ?> entry : itemMap.entrySet()) item.put(String.valueOf(entry.getKey()), BsonValues.jsonSafe(entry.getValue()));
+                        if (truthy(itemMap.get("student"))) {
+                            item.put("student", exportNameFor(itemMap.get("student"), exportedNameBySource, aliases, showStudentName));
+                        }
+                        if (!effectiveFields.contains("card.question")) item.remove("question");
+                        if (!effectiveFields.contains("card.correctAnswer")) item.remove("answer");
+                        if (!effectiveFields.contains("card.date")) item.remove("date");
+                        if (!effectiveFields.contains("card.topic")) item.remove("topic");
+                        if (!effectiveFields.contains("card.point")) item.remove("point");
+                        if (!effectiveFields.contains("card.analysis")) item.remove("similarity");
+                        nextItems.add(item);
+                    }
+                    copy.put("items", nextItems);
+                }
+                if (!includeGrade) copy.remove("grade");
+                if (!includeGroup) copy.remove("group");
+                if (!showStudentName) copy = mapCast(replaceNamesDeep(copy, aliases));
+                exportPaperRecords.add(copy);
+            }
+            for (int index = 0; index < chosenReports.size(); index++) {
+                Document doc = chosenReports.get(index);
+                Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "path"));
+                String student = BsonValues.text(doc.get("student")).trim();
+                String studentExportId = studentExportByName.get(student);
+                copy.put("exportId", "report-" + (index + 1));
+                copy.put("sourceId", BsonValues.idString(doc.get("_id")));
+                copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
+                copy.put("student", exportNameFor(doc.get("student"), exportedNameBySource, aliases, showStudentName));
+                if (!includeGrade) copy.remove("grade");
+                if (!includeGroup) copy.remove("group");
+                if (!showStudentName) copy = mapCast(replaceNamesDeep(copy, aliases));
+                exportReportRecords.add(copy);
+            }
+            for (int index = 0; index < otherStudentDocuments.size(); index++) {
+                Document doc = otherStudentDocuments.get(index);
+                Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "path"));
+                String student = BsonValues.text(doc.get("student")).trim();
+                String studentExportId = studentExportByName.get(student);
+                copy.put("exportId", "document-" + (index + 1));
+                copy.put("sourceId", BsonValues.idString(doc.get("_id")));
+                copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
+                copy.put("student", exportNameFor(doc.get("student"), exportedNameBySource, aliases, showStudentName));
+                if (!includeGrade) copy.remove("grade");
+                if (!includeGroup) copy.remove("group");
+                if (!showStudentName) copy = mapCast(replaceNamesDeep(copy, aliases));
+                exportDocumentRecords.add(copy);
+            }
+            for (int index = 0; index < importedFileDocs.size(); index++) {
+                Document doc = importedFileDocs.get(index);
+                byte[] binary = binaryBytes(doc.get("data"));
+                if (binary == null || binary.length == 0) continue;
+                int fileIndex = exportImportedFiles.size() + 1;
+                Map<String, Object> copy = copyWithout(doc, Set.of("ownerId", "_id", "data", "importedFrom"));
+                String file = "imports/import-file-" + fileIndex + ".pdf";
+                String student = BsonValues.text(doc.get("student")).trim();
+                String studentExportId = studentExportByName.get(student);
+                copy.put("exportId", "import-file-" + fileIndex);
+                copy.put("sourceId", BsonValues.idString(doc.get("_id")));
+                copy.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
+                copy.put("student", exportNameFor(doc.get("student"), exportedNameBySource, aliases, showStudentName));
+                copy.put("file", file);
+                if (!effectiveFields.contains("card.date")) copy.remove("date");
+                if (!showStudentName) copy = mapCast(replaceNamesDeep(copy, aliases));
+                copy.put("file", file);
+                exportImportedFiles.add(copy);
+                importedFileEntries.add(new StoreZip.Entry(file, binary));
+            }
         }
 
-        // 7) 组卷 / 报告 PDF
+        // 组卷 / 报告 PDF（匿名时同步替换 PDF 中的姓名）
         List<Map<String, Object>> papersManifest = new ArrayList<>();
         List<Map<String, Object>> reportsManifest = new ArrayList<>();
         List<StoreZip.Entry> pdfEntries = new ArrayList<>();
         int pdfCount = 0;
         for (int index = 0; index < chosenPapers.size(); index++) {
             Document paper = chosenPapers.get(index);
-            byte[] pdf = pdfService.printPdf(PdfHtml.paperPdfHtml(paper));
+            Document paperForPdf = paper;
+            if (!showStudentName) {
+                aliasForName(aliases, paper.get("student"));
+                if (paper.get("items") instanceof List<?> items) {
+                    for (Object rawItem : items) if (rawItem instanceof Map<?, ?> item) aliasForName(aliases, item.get("student"));
+                }
+                Map<String, Object> anon = mapCast(replaceNamesDeep(BsonValues.jsonSafe(paper), aliases));
+                anon.put("student", aliasForName(aliases, paper.get("student")));
+                if (anon.get("items") instanceof List<?> itemList) {
+                    List<Object> nextItems = new ArrayList<>();
+                    for (Object rawItem : itemList) {
+                        if (rawItem instanceof Map<?, ?> itemMap) {
+                            Map<String, Object> item = mapCast(itemMap);
+                            if (truthy(item.get("student"))) item.put("student", aliasForName(aliases, item.get("student")));
+                            nextItems.add(item);
+                        } else {
+                            nextItems.add(rawItem);
+                        }
+                    }
+                    anon.put("items", nextItems);
+                }
+                paperForPdf = BsonValues.toDocument(anon);
+            }
+            byte[] pdf = pdfService.printPdf(PdfHtml.paperPdfHtml(paperForPdf));
             if (!isPdf(pdf)) throw new IllegalStateException("组卷 PDF 生成失败");
             String file = "papers/paper-" + (index + 1) + ".pdf";
             pdfEntries.add(new StoreZip.Entry(file, pdf));
@@ -604,43 +942,48 @@ public class DataExportService {
             item.put("file", file);
             item.put("title", firstNonEmpty(BsonValues.text(paper.get("title")), "错题重组卷"));
             String student = BsonValues.text(paper.get("student"));
-            item.put("student", student);
+            item.put("student", showStudentName ? student : aliasForName(aliases, paper.get("student")));
             item.put("date", jsDefaultValue(paper.get("date"), ""));
             item.put("itemCount", paper.get("items") instanceof List<?> items ? items.size() : 0);
             item.put("studentExportId", student.isEmpty() ? "" : studentExportByName.getOrDefault(student, ""));
             item.put("studentExportIds", paperRelatedStudentExportIds(paper, chosenNameSet, studentExportByName));
-            item.put("companion", !exportPaperRecords.isEmpty());
-            item.put("recordExportId", "paper-" + (index + 1));
+            item.put("companion", studentStructured);
+            item.put("recordExportId", studentStructured ? "paper-" + (index + 1) : "");
             item.put("viewOnly", true);
             papersManifest.add(item);
         }
         for (int index = 0; index < chosenReports.size(); index++) {
             Document doc = chosenReports.get(index);
-            byte[] pdf = pdfService.printPdf(PdfHtml.reportPdfHtml(doc));
+            Map<String, Object> data = doc.get("data") instanceof Map<?, ?> map ? toStringMap(map) : new LinkedHashMap<>();
+            Document reportForPdf = doc;
+            if (!showStudentName) {
+                aliasForName(aliases, doc.get("student"));
+                Map<String, Object> anon = mapCast(replaceNamesDeep(BsonValues.jsonSafe(doc), aliases));
+                anon.put("student", aliasForName(aliases, doc.get("student")));
+                reportForPdf = BsonValues.toDocument(anon);
+            }
+            byte[] pdf = pdfService.printPdf(PdfHtml.reportPdfHtml(reportForPdf));
             if (!isPdf(pdf)) throw new IllegalStateException("报告 PDF 生成失败");
             String file = "reports/report-" + (index + 1) + ".pdf";
             pdfEntries.add(new StoreZip.Entry(file, pdf));
             pdfCount++;
-            Map<String, Object> data = doc.get("data") instanceof Map<?, ?> map ? toStringMap(map) : new LinkedHashMap<>();
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("file", file);
-            item.put("title", firstNonEmpty(BsonValues.text(data.get("title")),
-                    BsonValues.text(doc.get("title")), "学习报告"));
+            item.put("title", firstNonEmpty(BsonValues.text(data.get("title")), BsonValues.text(doc.get("title")), "学习报告"));
             String student = BsonValues.text(doc.get("student"));
             String studentExportId = studentExportByName.get(student.trim());
-            item.put("student", student);
+            item.put("student", showStudentName ? student : aliasForName(aliases, doc.get("student")));
             item.put("studentExportId", studentExportId == null ? "" : studentExportId);
             item.put("studentExportIds", studentExportId == null ? List.of() : List.of(studentExportId));
-            item.put("companion", !exportReportRecords.isEmpty());
-            item.put("recordExportId", "report-" + (index + 1));
-            item.put("period", jsDefaultValue(truthy(doc.get("period")) ? doc.get("period") : data.get("period"),
-                    new LinkedHashMap<>()));
+            item.put("companion", studentStructured);
+            item.put("recordExportId", studentStructured ? "report-" + (index + 1) : "");
+            item.put("period", jsDefaultValue(truthy(doc.get("period")) ? doc.get("period") : data.get("period"), new LinkedHashMap<>()));
             item.put("createdAt", jsDefaultValue(doc.get("createdAt"), ""));
             item.put("viewOnly", true);
             reportsManifest.add(item);
         }
 
-        // 8) manifest
+        // manifest
         String exportedAt = BsonValues.nowIso();
         String exportId = Ids.exportId();
         Map<String, Object> counts = new LinkedHashMap<>();
@@ -648,8 +991,8 @@ public class DataExportService {
         counts.put("cards", exportCards.size());
         counts.put("profiles", exportProfiles.size());
         counts.put("images", imageEntries.size());
-        counts.put("papers", exportPaperRecords.size());
-        counts.put("reports", exportReportRecords.size());
+        counts.put("papers", studentStructured ? exportPaperRecords.size() : papersManifest.size());
+        counts.put("reports", studentStructured ? exportReportRecords.size() : reportsManifest.size());
         counts.put("pdfs", pdfCount);
         counts.put("paperRecords", exportPaperRecords.size());
         counts.put("reportRecords", exportReportRecords.size());
@@ -662,30 +1005,41 @@ public class DataExportService {
         sAccount.put("accountId", sourceAccount == null ? null : BsonValues.jsonSafe(sourceAccount.get("accountId")));
         sAccount.put("displayName", sourceAccount == null ? "" : BsonValues.text(sourceAccount.get("displayName")));
 
+        List<Map<String, Object>> selectedFieldList = new ArrayList<>();
+        for (Map<String, Object> field : exportFields.fieldList()) {
+            if (!effectiveFields.contains(BsonValues.text(field.get("key")))) continue;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("key", field.get("key"));
+            item.put("label", field.get("label"));
+            selectedFieldList.add(item);
+        }
         Map<String, Object> privacy = new LinkedHashMap<>();
-        privacy.put("anonymizeName", false);
-        privacy.put("hideGrade", false);
-        privacy.put("hideGroup", false);
-        privacy.put("hideQuestion", false);
-        privacy.put("hideMyAnswer", false);
-        privacy.put("hideCorrectAnswer", false);
-        privacy.put("hideAnalysis", false);
-        privacy.put("hideImages", false);
-        privacy.put("hidePoint", false);
-        privacy.put("hideCause", false);
-        privacy.put("hideDifficulty", false);
-        privacy.put("hideDate", false);
+        privacy.put("anonymizeName", !showStudentName);
+        privacy.put("hideGrade", !includeGrade);
+        privacy.put("hideGroup", !includeGroup);
+        privacy.put("hideQuestion", !effectiveFields.contains("card.question"));
+        privacy.put("hideMyAnswer", !effectiveFields.contains("card.myAnswer"));
+        privacy.put("hideCorrectAnswer", !effectiveFields.contains("card.correctAnswer"));
+        privacy.put("hideAnalysis", !effectiveFields.contains("card.analysis"));
+        privacy.put("hideImages", !effectiveFields.contains("card.images"));
+        privacy.put("hidePoint", !effectiveFields.contains("card.point"));
+        privacy.put("hideCause", !effectiveFields.contains("card.cause"));
+        privacy.put("hideDifficulty", !effectiveFields.contains("card.difficulty"));
+        privacy.put("hideDate", !effectiveFields.contains("card.date"));
 
+        boolean hasStructured = !exportStudents.isEmpty() || !exportCards.isEmpty() || !exportProfiles.isEmpty()
+                || !exportPaperRecords.isEmpty() || !exportReportRecords.isEmpty() || !exportDocumentRecords.isEmpty()
+                || !exportImportedFiles.isEmpty();
         Map<String, Object> manifest = new LinkedHashMap<>();
         manifest.put("format", "cuoti-export");
         manifest.put("version", 2);
-        manifest.put("pdfOnly", false);
+        manifest.put("pdfOnly", !hasStructured);
         manifest.put("exportId", exportId);
         manifest.put("exportedAt", exportedAt);
         manifest.put("sourceAccount", sAccount);
         manifest.put("counts", counts);
-        manifest.put("selectedFields", exportFields.selectedFields());
-        manifest.put("anonymous", false);
+        manifest.put("selectedFields", selectedFieldList);
+        manifest.put("anonymous", !showStudentName);
         manifest.put("privacy", privacy);
         manifest.put("warnings", warnings);
         manifest.put("papers", papersManifest);
@@ -716,8 +1070,7 @@ public class DataExportService {
             item.put("student", firstNonEmpty(record.get("student"), ""));
             item.put("studentExportIds", record.get("studentExportIds"));
             item.put("createdAt", jsDefaultValue(record.get("createdAt"), ""));
-            item.put("period", jsDefaultValue(truthy(record.get("period")) ? record.get("period") : data.get("period"),
-                    new LinkedHashMap<>()));
+            item.put("period", jsDefaultValue(truthy(record.get("period")) ? record.get("period") : data.get("period"), new LinkedHashMap<>()));
             reportRecordManifest.add(item);
         }
         manifest.put("reportRecords", reportRecordManifest);
@@ -768,7 +1121,23 @@ public class DataExportService {
         manifest.put("profiles", profileManifest);
         manifest.put("note", NOTE);
 
-        // 9) README 与 ZIP 条目（顺序与 Node 一致）
+        // README 与 ZIP 条目（顺序与 Node 一致；仅结构化资料包才包含 README/JSON 文件）
+        List<String> privacyNotes = new ArrayList<>();
+        if (!showStudentName) privacyNotes.add("学生姓名：已按匿名编号导出（匿名学生1、匿名学生2…），PDF 中的学生姓名也已同步替换。");
+        List<String> hiddenLabels = new ArrayList<>();
+        if (!includeGrade) hiddenLabels.add("年级");
+        if (!includeGroup) hiddenLabels.add("分组/班级");
+        if (!effectiveFields.contains("card.question")) hiddenLabels.add("题目");
+        if (!effectiveFields.contains("card.myAnswer")) hiddenLabels.add("学生答案");
+        if (!effectiveFields.contains("card.correctAnswer")) hiddenLabels.add("正确答案");
+        if (!effectiveFields.contains("card.analysis")) hiddenLabels.add("解析/过程");
+        if (!effectiveFields.contains("card.images")) hiddenLabels.add("图片");
+        if (!effectiveFields.contains("card.point")) hiddenLabels.add("知识点");
+        if (!effectiveFields.contains("card.cause")) hiddenLabels.add("错因");
+        if (!effectiveFields.contains("card.difficulty")) hiddenLabels.add("难度");
+        if (!effectiveFields.contains("card.date")) hiddenLabels.add("日期");
+        if (!hiddenLabels.isEmpty()) privacyNotes.add("已隐藏：" + String.join("、", hiddenLabels) + "。");
+
         List<String> readme = new ArrayList<>();
         readme.add("cuoti-web 数据导出包");
         readme.add("导出时间：" + exportedAt);
@@ -777,48 +1146,54 @@ public class DataExportService {
         if (!exportImportedFiles.isEmpty()) readme.add("原导入 PDF：imported-files.json 和 imports/ 目录随学生一并导出。");
         readme.add("只单独导出组卷或报告时仍为 PDF，可查看或下载，不能在导入后重新编辑；选择学生导出的组卷/报告另附结构化数据和 PDF。");
         List<String> labels = new ArrayList<>();
-        for (Map<String, Object> field : exportFields.fieldList()) labels.add(BsonValues.text(field.get("label")));
+        for (Map<String, Object> field : selectedFieldList) labels.add(BsonValues.text(field.get("label")));
         readme.add("导出字段：" + String.join("、", labels));
+        readme.addAll(privacyNotes);
         readme.add("本包不包含账号密码、邮箱验证码、模型 API Key、审计日志或未选中的数据。");
         String readmeText = String.join("\n", readme);
 
         List<StoreZip.Entry> entries = new ArrayList<>();
         entries.add(new StoreZip.Entry("manifest.json", prettyJson(manifest)));
-        entries.add(new StoreZip.Entry("README.txt", readmeText.getBytes(StandardCharsets.UTF_8)));
-        entries.add(new StoreZip.Entry("students.json", prettyJson(exportStudents)));
-        entries.add(new StoreZip.Entry("cards.json", prettyJson(exportCards)));
-        if (!exportProfiles.isEmpty()) entries.add(new StoreZip.Entry("profile-analyses.json", prettyJson(exportProfiles)));
-        if (!exportPaperRecords.isEmpty()) entries.add(new StoreZip.Entry("papers.json", prettyJson(exportPaperRecords)));
-        if (!exportReportRecords.isEmpty()) entries.add(new StoreZip.Entry("reports.json", prettyJson(exportReportRecords)));
-        if (!exportDocumentRecords.isEmpty()) entries.add(new StoreZip.Entry("documents.json", prettyJson(exportDocumentRecords)));
-        if (!exportImportedFiles.isEmpty()) entries.add(new StoreZip.Entry("imported-files.json", prettyJson(exportImportedFiles)));
+        if (hasStructured) {
+            entries.add(new StoreZip.Entry("README.txt", readmeText.getBytes(StandardCharsets.UTF_8)));
+            entries.add(new StoreZip.Entry("students.json", prettyJson(exportStudents)));
+            entries.add(new StoreZip.Entry("cards.json", prettyJson(exportCards)));
+            if (!exportProfiles.isEmpty()) entries.add(new StoreZip.Entry("profile-analyses.json", prettyJson(exportProfiles)));
+            if (!exportPaperRecords.isEmpty()) entries.add(new StoreZip.Entry("papers.json", prettyJson(exportPaperRecords)));
+            if (!exportReportRecords.isEmpty()) entries.add(new StoreZip.Entry("reports.json", prettyJson(exportReportRecords)));
+            if (!exportDocumentRecords.isEmpty()) entries.add(new StoreZip.Entry("documents.json", prettyJson(exportDocumentRecords)));
+            if (!exportImportedFiles.isEmpty()) entries.add(new StoreZip.Entry("imported-files.json", prettyJson(exportImportedFiles)));
+        }
         entries.addAll(pdfEntries);
         entries.addAll(imageEntries);
         entries.addAll(importedFileEntries);
         byte[] buffer = StoreZip.create(entries);
 
-        // 10) 数据审计（与 Node buildExportPackage 末尾的 logDataAuditEvent 一致）
         try {
             Map<String, Object> audit = new LinkedHashMap<>();
             audit.put("event", "data_exported");
-            audit.put("actorId", sourceAccount != null && sourceAccount.get("id") != null
-                    ? BsonValues.text(sourceAccount.get("id")) : "");
+            audit.put("actorId", sourceAccount != null && sourceAccount.get("id") != null ? BsonValues.text(sourceAccount.get("id")) : "");
             audit.put("actorAccountId", sourceAccount == null ? null : BsonValues.jsonSafe(sourceAccount.get("accountId")));
             audit.put("actorDisplayName", sourceAccount == null ? "" : BsonValues.text(sourceAccount.get("displayName")));
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("exportId", exportId);
             details.put("counts", counts);
-            details.put("anonymous", false);
+            details.put("anonymous", !showStudentName);
             List<Object> studentNames = new ArrayList<>();
-            for (Map<String, Object> student : exportStudents) studentNames.add(student.get("name"));
+            if (showStudentName) for (Map<String, Object> student : exportStudents) studentNames.add(student.get("name"));
             details.put("studentNames", studentNames);
             audit.put("details", details);
             audit.put("at", new Date());
             mongo.collection("data_audit_log").insertOne(BsonValues.toDocument(audit));
         } catch (Exception ignored) {
-            // Node 的 logDataAuditEvent 同样吞掉审计写入失败，不影响导出结果
         }
         return new ExportResult(buffer, manifest);
+    }
+
+    /** 导出是否包含结构化数据（学生/题卡/画像/组卷/报告/文档/导入文件）——决定 sync 导出文件名（cuoti-export vs PDF-only）。 */
+    public static boolean manifestHasStructured(Map<String, Object> manifest) {
+        if (manifest == null) return false;
+        return !Boolean.TRUE.equals(manifest.get("pdfOnly"));
     }
 
     /** 写入导出历史 data_exports（Node 的 recordExportHistory）。失败不抛出，与 Node 行为一致。 */

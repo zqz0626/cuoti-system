@@ -102,20 +102,9 @@ public class JobsController {
             if (studentIds.isEmpty() && cardIds.isEmpty() && paperIds.isEmpty() && reportIds.isEmpty()) {
                 throw new ApiException(400, "请至少选择一名学生、一道错题、一份组卷或一份报告");
             }
-            // Java 版当前范围：仅按学生导出默认完整字段；其他选择方式在提交时明确拒绝
-            if (!cardIds.isEmpty() || !paperIds.isEmpty() || !reportIds.isEmpty()) {
-                throw new ApiException(400, "Java 版数据导出任务目前只支持按学生导出，请只选择学生");
-            }
-            if (raw.get("fields") instanceof List<?>) {
-                throw new ApiException(400, "Java 版数据导出任务暂不支持自定义导出字段，请使用默认完整字段");
-            }
             Object privacy = raw.get("privacy");
             if (privacy instanceof Map<?, ?> privacyMap) {
-                for (Object value : privacyMap.values()) {
-                    if (Boolean.TRUE.equals(value)) {
-                        throw new ApiException(400, "Java 版数据导出任务暂不支持匿名或隐藏字段导出，请使用默认完整导出");
-                    }
-                }
+                privacy = new LinkedHashMap<>(privacyMap);
             } else {
                 privacy = null;
             }

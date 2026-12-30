@@ -12,7 +12,8 @@ import java.util.Map;
  * 注册内置后台任务处理器（与 Node server.js 启动时 registerHandler('pdf'|'data-export') 对应）：
  * <ul>
  *   <li>{@code pdf}：payload { html, filename } → 用无头 Edge/Chrome 渲染为 PDF；</li>
- *   <li>{@code data-export}：payload { studentIds, ...开关 } → 生成 cuoti-export v2 ZIP，并写入导出历史。</li>
+ *   <li>{@code data-export}：payload { studentIds, cardIds, paperIds, reportIds, fields, privacy, ...开关 } →
+ *       生成 cuoti-export v2 ZIP（与同步导出共用 buildExportPackage 全量选项），并写入导出历史。</li>
  * </ul>
  * 在 Bean 初始化阶段注册即可；队列在 ApplicationReadyEvent 之后才开始领取任务。
  */

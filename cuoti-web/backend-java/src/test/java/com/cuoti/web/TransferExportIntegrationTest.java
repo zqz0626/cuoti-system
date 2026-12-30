@@ -449,7 +449,7 @@ class TransferExportIntegrationTest {
         assertTrue(imports.isArray(), importHistory.text());
         assertEquals(0, imports.size(), imports.toString());
 
-        // 空选择 / 尚未迁移的选项给明确中文错误
+        // 空选择给明确中文错误（按题目/自定义字段/匿名与混选已由 ExportOptionsIntegrationTest 覆盖）
         Resp empty = post("/api/data/export", mapOf());
         assertEquals(400, empty.status(), empty.text());
         assertEquals("请至少选择一名学生、一道错题、一份组卷或一份报告", errorOf(empty));
@@ -457,23 +457,5 @@ class TransferExportIntegrationTest {
         Resp emptyProfile = post("/api/data/export/profiles", mapOf("profileIds", List.of()));
         assertEquals(400, emptyProfile.status(), emptyProfile.text());
         assertEquals("请至少选择一份学生画像分析", errorOf(emptyProfile));
-
-        Resp cardOnly = post("/api/data/export", mapOf("cardIds", List.of("card_1")));
-        assertEquals(400, cardOnly.status(), cardOnly.text());
-        assertTrue(errorOf(cardOnly).contains("暂不支持按题目导出"), errorOf(cardOnly));
-
-        Resp customFields = post("/api/data/export", mapOf("studentIds", List.of("s1"),
-                "fields", List.of("question", "answer")));
-        assertEquals(400, customFields.status(), customFields.text());
-        assertTrue(errorOf(customFields).contains("暂不支持自定义导出字段"), errorOf(customFields));
-
-        Resp privacy = post("/api/data/export", mapOf("studentIds", List.of("s1"),
-                "privacy", mapOf("anonymizeName", true)));
-        assertEquals(400, privacy.status(), privacy.text());
-        assertTrue(errorOf(privacy).contains("暂不支持匿名或隐藏字段"), errorOf(privacy));
-
-        Resp mixed = post("/api/data/export", mapOf("studentIds", List.of("s1"), "paperIds", List.of("p1")));
-        assertEquals(400, mixed.status(), mixed.text());
-        assertTrue(errorOf(mixed).contains("暂不支持同时按学生与其他范围混合选择"), errorOf(mixed));
     }
 }

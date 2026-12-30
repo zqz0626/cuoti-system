@@ -322,21 +322,6 @@ class JobsIntegrationTest {
         assertEquals(HttpStatus.BAD_REQUEST, exportEmpty.getStatusCode());
         assertEquals("请至少选择一名学生、一道错题、一份组卷或一份报告", json(exportEmpty).path("error").asText());
 
-        // Java 版暂未支持的数据导出选项在提交时明确拒绝
-        ResponseEntity<String> exportCardOnly = post("/api/jobs", Map.of("type", "data-export",
-                "payload", Map.of("studentIds", List.of(), "cardIds", List.of("card_1"))));
-        assertEquals(HttpStatus.BAD_REQUEST, exportCardOnly.getStatusCode());
-        assertTrue(json(exportCardOnly).path("error").asText().contains("只支持按学生导出"));
-        ResponseEntity<String> exportFields = post("/api/jobs", Map.of("type", "data-export",
-                "payload", Map.of("studentIds", List.of(STUDENT_ID), "fields", List.of("student.name"))));
-        assertEquals(HttpStatus.BAD_REQUEST, exportFields.getStatusCode());
-        assertTrue(json(exportFields).path("error").asText().contains("自定义导出字段"));
-        ResponseEntity<String> exportPrivacy = post("/api/jobs", Map.of("type", "data-export",
-                "payload", Map.of("studentIds", List.of(STUDENT_ID),
-                        "privacy", Map.of("anonymizeName", true))));
-        assertEquals(HttpStatus.BAD_REQUEST, exportPrivacy.getStatusCode());
-        assertTrue(json(exportPrivacy).path("error").asText().contains("匿名"));
-
         // 不存在的任务与冲突状态
         assertEquals(HttpStatus.NOT_FOUND, rest.getForEntity("/api/jobs/job_missing", String.class).getStatusCode());
         assertEquals("找不到这个后台任务",
@@ -591,7 +576,8 @@ class JobsIntegrationTest {
         assertEquals("images/card-1-1.png", wrong.at("/images/0/path").asText());
         assertEquals("image/png", wrong.at("/images/0/mime").asText());
         assertFalse(wrong.at("/images/0/path").asText().startsWith("data:"));
-        assertEquals("## 原题\n\n1+1=?", wrong.path("body").asText());
+        // 与 Node filterWrongCardBody 对齐：原题分节保留学生答案/正确答案占位（正文中没有则留空）
+        assertEquals("## 原题\n\n1+1=?\n\n**我的答案：** \n\n**正确答案：**", wrong.path("body").asText());
         assertArrayEquals(IMAGE_BYTES, entries.get("images/card-1-1.png"));
         JsonNode similarCard = similar;
         assertEquals("similar_1", similarCard.path("sourceId").asText());

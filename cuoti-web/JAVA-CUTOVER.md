@@ -92,13 +92,13 @@ curl -s -b /tmp/java-cookie.txt http://127.0.0.1:8787/api/account     # 同一�
 
 | 归属 | 接口 |
 |---|---|
-| **Java**（已完全迁移、契约对齐） | `/api/health`、`/healthz`、`/api/auth/config`、`/api/login`、`/api/account`、`/api/logout`、`/logout`；`/api/mongo/status`、`/api/dashboard`；`/api/settings/ai*`；`/api/jobs*`（接口；worker 仍由 Node 执行）；`/api/taxonomy`；`/api/students`、`/api/students/profile-analyses`、`/api/student`；`/api/cards`、`/api/card`、`/api/card/review`、`/api/asset`；`/api/papers`、`/api/paper`、`/api/paper/result`；`/api/reports/saved`、`/api/reports/weekly`、`/api/reports/profile`、`/api/documents`、`/api/export/pdf`；`/api/analysis`、`/api/analysis/scenarios`、`/api/analyze`、`/api/similar/*`；`/api/help`；`/api/data/export/catalog`、`/api/data/export/history`、`/api/data/export/profiles`、`/api/data/import`、`/api/data/import/preview`、`/api/data/import/confirm`、`/api/data/import/history`、`/api/imported-files/*`；超级管理员：`/api/admin/users`、`/api/admin/users/review`、`/api/superadmin/users`（含 `delete-batch`）、`/api/superadmin/account-requests`（含 `review`/`delete`/`delete-batch`）、`/api/superadmin/data-audits`、`/api/superadmin/audit/logs`（完整筛选/分页/合并日志）、`/api/superadmin/audit/accounts`（账号审计汇总筛选/排序/分页）、`/api/superadmin/audit/account|account-item|archive|archive-item`（审计详情与归档分栏）；用户侧 `/api/account/requests`（GET/POST/PATCH）与 `/api/account/requests/withdraw`；登录与验证：`POST /api/register`、`/api/register/email/send`、`/api/auth/login-code/send|verify`、`/api/auth/password/send|reset`、`PATCH /api/account`、`GET /api/account/avatar/*`、`POST /api/account/password`、`/api/account/password/email-code`、`/api/account/identities/send-code|verify`（与 Node 一致 403 提示走账号申请） |
-| **Node**（阶段 A 保留） | `/api/data/export`（完整选项：按题目导出、`fields` 自定义字段、`privacy` 匿名/隐藏、学生与其他范围混选——旧版导出页主按钮总会带 `fields`）；`/api/data/transfer`（旧版“复制题目给账号”用 `cardIds` 选择，Java 版暂只支持 `studentIds`）；`/api/superadmin/*` 其余未列接口；`/api/mongo/sync`；旧版 `/` 页面、Vue `/app/` 静态资源及登录/注册/重置密码页面壳 |
+| **Java**（已完全迁移、契约对齐） | `/api/health`、`/healthz`、`/api/auth/config`、`/api/login`、`/api/account`、`/api/logout`、`/logout`；`/api/mongo/status`、`/api/dashboard`；`/api/settings/ai*`；`/api/jobs*`（接口；worker 仍由 Node 执行）；`/api/taxonomy`；`/api/students`、`/api/students/profile-analyses`、`/api/student`；`/api/cards`、`/api/card`、`/api/card/review`、`/api/asset`；`/api/papers`、`/api/paper`、`/api/paper/result`；`/api/reports/saved`、`/api/reports/weekly`、`/api/reports/profile`、`/api/documents`、`/api/export/pdf`；`/api/analysis`、`/api/analysis/scenarios`、`/api/analyze`、`/api/similar/*`；`/api/help`；`/api/data/export`（完整选项：按题目/自定义 `fields`/匿名隐藏 `privacy`/学生与其他范围混选）、`/api/data/transfer`（含按题目 `cardIds` 复制）、`/api/data/export/catalog`、`/api/data/export/history`、`/api/data/export/profiles`、`/api/data/import`、`/api/data/import/preview`、`/api/data/import/confirm`、`/api/data/import/history`、`/api/imported-files/*`；超级管理员：`/api/admin/users`、`/api/admin/users/review`、`/api/superadmin/users`（含 `delete-batch`）、`/api/superadmin/account-requests`（含 `review`/`delete`/`delete-batch`）、`/api/superadmin/data-audits`、`/api/superadmin/audit/logs`（完整筛选/分页/合并日志）、`/api/superadmin/audit/accounts`（账号审计汇总筛选/排序/分页）、`/api/superadmin/audit/account|account-item|archive|archive-item`（审计详情与归档分栏）；用户侧 `/api/account/requests`（GET/POST/PATCH）与 `/api/account/requests/withdraw`；登录与验证：`POST /api/register`、`/api/register/email/send`、`/api/auth/login-code/send|verify`、`/api/auth/password/send|reset`、`PATCH /api/account`、`GET /api/account/avatar/*`、`POST /api/account/password`、`/api/account/password/email-code`、`/api/account/identities/send-code|verify`（与 Node 一致 403 提示走账号申请） |
+| **Node**（阶段 A 保留） | `/api/mongo/sync`；`/api/superadmin/*` 中其余未列接口；旧版 `/` 页面、Vue `/app/` 静态资源及登录/注册/重置密码页面壳（旧页面迁 Vue 后删除）；同步导出完整选项、按题目复制与后台 `data-export` 已由 Java 提供 |
 | **共享数据** | 两端读写同一 MongoDB 集合与 GridFS（`generation_jobs`/`job_files`）；`CUOTI_HOME/ai-settings-accounts/<ownerId>.json`、`config.json`/`mongo.json` 共用；登录 cookie 互认 |
 
 说明：
 
-- `/api/data/export/profiles` 与 `/api/data/import*`、`/api/imported-files/*` 在 Java 上已按旧前端调用方式验证（导出画像包；导入预览→确认、按选择导入、防重复导入）；`/api/data/export` 的完整选项仍只有 Node 实现，所以**该接口整体留给 Node**，避免旧版导出页部分按钮在 Java 上返回 400。
+- `/api/data/export`（含按题目/自定义字段/匿名/混选）、`/api/data/transfer`（含按题目复制）、后台 `data-export` 的完整选项已在 Java 实现并通过集成测试（`ExportOptionsIntegrationTest`），该接口可以整体走 Java；`/api/data/export/profiles` 与 `/api/data/import*`、`/api/imported-files/*` 也已按旧前端调用方式验证。
 - `/api/jobs*` 的 HTTP 接口在 Java 上可用，但任务由 Node 进程的 worker 领取执行（`generation_jobs` 格式兼容）。如果阶段 A 想更保守，也可以把 `/api/jobs*` 从 `@java` 中移除，走 Node。
 - 静态页面（`/`、`/app/`、`/login` 等）阶段 A 仍由 Node 提供；页面里发起的 `/api/*` 请求会按路径被 Caddy 分流。
 
@@ -124,7 +124,7 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 - [ ] 旧版 `/`：学生增改、题卡新增/编辑/复习、组卷/结果、报告保存/删除、周报/画像汇总、同步 PDF。
 - [ ] 画像历史列表/保存/改名/删除；`/api/help` 返回内置说明与根目录附加文档。
 - [ ] AI：真实模型错题分析、找同类型题、同类型题保存/分析、录入草稿（含仅图片）。
-- [ ] 导出：按学生导出 ZIP（旧版导出页按钮走 Node）、组卷/报告 PDF-only、画像包、导出/导入历史；导入预览→勾选→确认导入、导入 PDF 下载、同一导出包重复导入被拒。
+- [ ] 导出：按学生导出 ZIP、同步导出完整选项（按题目/自定义字段/匿名/混选走 Java）、组卷/报告 PDF-only、画像包、导出/导入历史；导入预览→勾选→确认导入、导入 PDF 下载、同一导出包重复导入被拒。
 - [ ] 超级管理员：旧版 `/` 的超管概览/账号管理/数据审计——注册审批通过/拒绝、账号改名与冻结、注销并归档、账号申请分页与审批、数据审计摘要/归档详情/账号详情；普通用户访问超管接口返回 403「需要超级管理员权限」，未登录返回 401。
 - [ ] 登录与验证（需配置 `CUOTI_SMTP_*`）：注册邮箱验证码 → 提交注册（approval 模式为待审批）→ 超管审批 → 密码登录；邮箱验证码登录；登录后修改密码（旧会话/旧密码失效）；找回密码（旧会话/旧密码失效）；个人资料保存与头像上传/替换/读取；修改邮箱提示走账号申请。
 - [ ] 后台任务：Node worker 正常领取并完成（`/api/jobs` 列表/下载/取消/重试），未出现双端同时执行任务。
@@ -147,7 +147,7 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 3. Caddy 指回 Node（`Caddyfile` 原版），reload；
 4. 验证清单同 3.3；检查 `generation_jobs` 中是否有 Java 期间写入的进行中任务，必要时通过 Node 的 `/api/jobs` 重试/取消。
 
-数据兼容性说明：Java 的导入/画像/导出写入与 Node 使用相同集合和字段语义；Java 额外写入的 `importedFrom`、`data_imports.importedBy` 等字段 Node 会原样保留但不依赖。Java 版后台 `data-export` 只支持按学生默认完整字段，Node 读 Java 生成的任务结果没有格式差异（ZIP v2 STORED）。切流前建议用副本库做一次「Java 写入 → Node 读取」与「Node 写入 → Java 读取」的双向抽样验证。
+数据兼容性说明：Java 的导入/画像/导出写入与 Node 使用相同集合和字段语义；Java 额外写入的 `importedFrom`、`data_imports.importedBy` 等字段 Node 会原样保留但不依赖。Java 版后台 `data-export` 与同步导出已支持完整选项（学生/题卡/组卷/报告混选、自定义字段、匿名隐私），Node 读 Java 生成的任务结果没有格式差异（ZIP v2 STORED）。切流前建议用副本库做一次「Java 写入 → Node 读取」与「Node 写入 → Java 读取」的双向抽样验证。
 
 ### 4.3 回退触发条件（任一满足即回退）
 
@@ -156,12 +156,12 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # docker 
 - AI 调用、PDF 导出、后台任务连续失败，或任务出现双端同时执行；
 - 导入出现重复/错名/丢数据，或旧版页面关键操作报错。
 
-## 5. 仍未迁移 / 阶段 B 前置条件（截至 Round 8 如实列出）
+## 5. 仍未迁移 / 阶段 B 前置条件（截至 Round 10 如实列出）
 
-- **旧版同步导出完整选项**：`POST /api/data/export` 的按题目（`cardIds`）导出、自定义 `fields`、匿名/隐藏 `privacy`、学生与其他范围混选——仍只有 Node 实现（Java 返回明确中文 400）。
-- **直接复制 `/api/data/transfer` 的按题目选择**：Java 版仅支持按学生（`studentIds`）复制；旧版“复制题目给账号”用 `cardIds`，阶段 A 走 Node。
-- **后台 `data-export` 任务**：Java 版只支持按学生默认完整字段（学生以外的选择方式由 Node 提供；阶段 A 任务 worker 在 Node）。
-- **超级管理员（第一批已迁移）**：注册审批（`/api/admin/users*`）、账号分页/修改/冻结/注销/批量注销与注销归档（`/api/superadmin/users*`）、账号申请提交与审批（`/api/account/requests*`、`/api/superadmin/account-requests*`）、数据审计摘要/归档详情/账号详情（`/api/superadmin/data-audits`）、审计事件（`/api/superadmin/audit/logs`）已迁到 Java；测试见 `SuperAdminIntegrationTest`。
+- **旧版同步导出完整选项（已迁移）**：`POST /api/data/export` 的按题目（`cardIds`）导出、自定义 `fields`、匿名/隐藏 `privacy`、学生与其他范围混选，与后台 `data-export` 共用 `DataExportService.buildExportPackage`；空选择/不存在的选中数据返回与 Node 一致的中文 400。
+- **直接复制 `/api/data/transfer`（已迁移）**：按学生/题卡/组卷/报告任选（含旧版“复制题目给账号”的 `cardIds`），仅超级管理员。
+- **后台 `data-export` 任务（已迁移）**：学生/题卡/组卷/报告混选、`fields`、`privacy`、`includeStudent*` 开关均已支持；阶段 A 的 worker 可由 Java 执行（去掉 `CUOTI_JOB_WORKER=0`，同一时刻只允许一端跑 worker）。
+- **超级管理员（已迁移）**：注册审批（`/api/admin/users*`）、账号分页/修改/冻结/注销/批量注销与注销归档（`/api/superadmin/users*`）、账号申请提交与审批（`/api/account/requests*`、`/api/superadmin/account-requests*`）、数据审计摘要/归档详情/账号详情（`/api/superadmin/data-audits`）、审计事件与详细审计分栏 6 个接口（`/api/superadmin/audit/accounts|logs|account|account-item|archive|archive-item`）；测试见 `SuperAdminIntegrationTest`、`AuditDetailIntegrationTest`。
 - **登录与验证（已迁移）**：注册与注册邮箱验证码、邮箱验证码登录、找回密码、登录后修改密码、`PATCH /api/account`（个人资料/头像 GridFS）、身份修改（与 Node 一致 403 提示走账号申请）、`POST /api/login` 写 `login_success` 审计已迁到 Java；SMTP 邮件发送用 `spring-boot-starter-mail`，配置沿用 `CUOTI_SMTP_*`（未配置时注册/验证码 503）；测试见 `AuthVerificationIntegrationTest`（本地假 SMTP）。**仍缺**：`/api/superadmin/*` 其余未列接口、短信验证码通道（Node 的短信代码未接入当前登录/注册流程）。
 - **运维/数据接口**：`/api/mongo/sync`（会改动真实数据，不做自动化测试）。
 - **验证状态**：Java AI 链路只用本地 stub 上游验证，**未对真实付费模型做端到端回归**；Java 版 PDF 在 Windows 上带 `--no-sandbox`；时区按 JVM 默认时区（服务器请保持 `Asia/Shanghai` 或 `-Duser.timezone=Asia/Shanghai`）；登录限流在内存中（多实例前需共享化）。
