@@ -14,6 +14,7 @@
     "java:sync-prompts": "node scripts/dump-java-prompt-defaults.mjs",
     "java:sync-export-fields": "node scripts/dump-java-export-fields.mjs",
     "java:sync-taxonomy": "node scripts/dump-java-taxonomy.mjs",
+    "java:sync-help": "node scripts/dump-java-help.mjs",
     "dev:web": "vite --config web/vite.config.ts",
     "build:web": "vite build --config web/vite.config.ts",
     "preview:web": "vite preview --config web/vite.config.ts",

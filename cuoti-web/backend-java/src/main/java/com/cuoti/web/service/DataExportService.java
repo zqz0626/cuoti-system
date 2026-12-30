@@ -829,7 +829,8 @@ public class DataExportService {
             record.put("exportId", firstNonEmpty(manifest == null ? null : manifest.get("exportId"), ""));
             String trimmed = fileName == null ? "" : fileName.trim();
             record.put("fileName", trimmed.length() > 200 ? trimmed.substring(0, 200) : trimmed);
-            record.put("kind", "data");
+            record.put("kind", manifest != null && "cuoti-profile-export".equals(manifest.get("format"))
+                    ? "profiles" : "data");
             record.put("counts", manifest != null && manifest.get("counts") instanceof Map<?, ?>
                     ? manifest.get("counts") : new LinkedHashMap<>());
             record.put("exportedAt", firstNonEmpty(manifest == null ? null : manifest.get("exportedAt"), ""));
