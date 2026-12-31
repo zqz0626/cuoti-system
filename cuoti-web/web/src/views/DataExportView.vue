@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend, apiUpload } from '../api/client'
 import ExportOptionsPanel from '../components/ExportOptionsPanel.vue'
-import TasksPanel from '../components/TasksPanel.vue'
 import {
   HISTORY_PAGE_SIZE,
   IMPORT_SET_KEYS,
@@ -69,11 +68,10 @@ const MODE_TABS = [
   { id: 'export', label: '导出' },
   { id: 'import', label: '导入' },
   { id: 'history', label: '历史记录' },
-  { id: 'tasks', label: '后台任务' },
 ] as const
 type ExportMode = (typeof MODE_TABS)[number]['id']
 type ExportType = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
-type ExportTabValue = ExportType | 'import' | 'history' | 'tasks'
+type ExportTabValue = ExportType | 'import' | 'history'
 
 /** 导出按数据类型区分：学生资料包、题目、组卷、报告、画像分析各走对应的导出接口。 */
 const EXPORT_TYPE_TABS: Array<{ id: ExportType; label: string; superAdminHidden?: boolean }> = [
@@ -84,7 +82,7 @@ const EXPORT_TYPE_TABS: Array<{ id: ExportType; label: string; superAdminHidden?
   { id: 'profiles', label: '画像分析', superAdminHidden: true },
 ]
 
-const ALL_TAB_IDS: ExportTabValue[] = ['students', 'wrong', 'papers', 'reports', 'profiles', 'import', 'history', 'tasks']
+const ALL_TAB_IDS: ExportTabValue[] = ['students', 'wrong', 'papers', 'reports', 'profiles', 'import', 'history']
 const superAdmin = computed(() => isSuperAdmin())
 
 const requestedTab = computed<ExportTabValue | ''>(() => {
@@ -94,15 +92,13 @@ const requestedTab = computed<ExportTabValue | ''>(() => {
 })
 /** 与旧版一致：超级管理员看不到「报告」「画像分析」导出。 */
 const visibleTypeTabs = computed(() => EXPORT_TYPE_TABS.filter(tab => !(tab.superAdminHidden && superAdmin.value)))
-const availableTabIds = computed<ExportTabValue[]>(() => [...visibleTypeTabs.value.map(tab => tab.id), 'import', 'history', 'tasks'])
+const availableTabIds = computed<ExportTabValue[]>(() => [...visibleTypeTabs.value.map(tab => tab.id), 'import', 'history'])
 const activeTab = computed<ExportTabValue>(() => {
   const requested = requestedTab.value
   return requested && availableTabIds.value.includes(requested) ? requested : 'students'
 })
 const exportMode = computed<ExportMode>(() => (
-  activeTab.value === 'import' ? 'import'
-    : activeTab.value === 'history' ? 'history'
-      : activeTab.value === 'tasks' ? 'tasks' : 'export'
+  activeTab.value === 'import' ? 'import' : activeTab.value === 'history' ? 'history' : 'export'
 ))
 
 watch([activeTab, requestedTab], () => {
@@ -117,9 +113,9 @@ function switchTab(tab: ExportTabValue): void {
   void router.replace({ query: { ...route.query, tab } }).catch(() => { /* 导航被取消时忽略 */ })
 }
 
-/** 顶层模式切换：进入「导出」时回到上次数据类型（默认学生）；导入/历史/后台任务走各自的 tab。 */
+/** 顶层模式切换：进入「导出」时回到上次数据类型（默认学生）；导入/历史走各自的 tab。 */
 const lastExportType = ref<ExportType>('students')
-watch(activeTab, tab => { if (tab !== 'import' && tab !== 'history' && tab !== 'tasks') lastExportType.value = tab })
+watch(activeTab, tab => { if (tab !== 'import' && tab !== 'history') lastExportType.value = tab })
 function switchMode(mode: ExportMode): void {
   if (mode === 'export') {
     if (exportMode.value !== 'export') switchTab(lastExportType.value)
@@ -1392,7 +1388,7 @@ onBeforeUnmount(() => {
                       @click="exportStudents"
                     >{{ state.busy === 'students' ? '正在生成…' : '导出已选学生 ZIP' }}</button>
 
-                    <small class="export-tasks-hint">所选关联资料与对应 PDF 会一并打包；人数较多或资料包较大时，可切到 <RouterLink to="/export?tab=tasks">后台任务</RouterLink> 提交「后台导出所选学生（ZIP）」，完成后在那里下载。</small>
+                    <small>所选关联资料与对应 PDF 会一并打包，导出完成后自动下载。</small>
                   </div>
                 </aside>
               </div>
@@ -1848,8 +1844,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
-        <!-- 后台任务是导入导出里的一个模式：耗时较长的学生资料包导出与 PDF 生成都走同一个后台队列 -->
-        <TasksPanel v-if="exportMode === 'tasks'" />
     </template>
 
     <!-- ===== 导入预览弹窗 ===== -->
@@ -2185,7 +2179,6 @@ onBeforeUnmount(() => {
   color: var(--cuoti-accent);
   font-weight: 650;
 }
-.export-tasks-hint a { color: var(--cuoti-accent); font-weight: 600; }
 .cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
 .cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }
 .cuoti-import-preview-check > input { flex: none; margin: 2px 0 0; }

@@ -79,37 +79,24 @@ test('Vue 3 新版界面：总览、学生、题库与筛选', async ({ page }) 
   expect(pageErrors).toEqual([])
 })
 
-test('后台任务：提交数据导出、等待完成、下载任务结果', async ({ page, request }) => {
-  const pdf = await request.post('/api/jobs', {
-    data: { type: 'pdf', payload: { html: '<!doctype html><html><body><h1>E2E PDF</h1></body></html>', filename: 'e2e-task.pdf' } },
-  })
-  expect(pdf.status()).toBe(202)
-
+test('导入导出：只有 导出 / 导入 / 历史记录 三种模式，不再有后台任务', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
+  await page.goto('/app/#/export')
+  const view = page.getByTestId('export-view')
+  await expect(view).toBeVisible()
+  await expect(page.locator('.cuoti-export-mode-tabs .cuoti-export-tab')).toHaveText(['导出', '导入', '历史记录'])
+  await expect(page.getByTestId('export-tab-tasks')).toHaveCount(0)
+  await expect(page.getByTestId('tasks-view')).toHaveCount(0)
+  await expect(page.locator('.cuoti-side-nav')).not.toContainText('后台任务')
+  await expect(page.getByTestId('export-tab-students')).toBeVisible()
+  await expect(view).toContainText('学生关联资料')
+
+  // 旧地址 /tasks 回到导入导出
   await page.goto('/app/#/tasks')
-  const tasks = page.getByTestId('tasks-view')
-  await expect(tasks).toContainText('端到端学生')
-  await expect(tasks.locator('tbody tr')).toHaveCount(1, { timeout: 30000 })
-
-  await tasks.getByRole('checkbox', { name: /端到端学生/ }).check()
-  await tasks.getByRole('button', { name: /后台导出所选学生/ }).click()
-  await expect(tasks.getByTestId('task-message')).toContainText('已提交后台导出任务')
-  await expect(tasks.locator('tbody tr')).toHaveCount(2, { timeout: 30000 })
-
-  // 轮询直到两个任务全部完成（PDF 需要调用本机 Edge/Chrome）
-  await expect(tasks.getByTestId('job-status').filter({ hasText: /排队中|生成中/ })).toHaveCount(0, { timeout: 90000 })
-  await expect(tasks.getByTestId('job-status').filter({ hasText: '已完成' })).toHaveCount(2)
-  await expect(tasks.getByRole('link', { name: '下载' })).toHaveCount(2)
-  await expect(tasks).toContainText('e2e-task.pdf')
-  await expect(tasks).toContainText(/\.zip/)
-
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    tasks.getByRole('link', { name: '下载' }).first().click(),
-  ])
-  expect(download.suggestedFilename()).toMatch(/\.(pdf|zip)$/)
+  await expect(page).toHaveURL(/\/app\/#\/export/)
+  await expect(page.getByTestId('export-view')).toBeVisible()
 
   expect(pageErrors).toEqual([])
 })

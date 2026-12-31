@@ -413,17 +413,17 @@ describe('DataExportView smoke', () => {
     wrapper.unmount()
   })
 
-  it('后台任务是导入导出里的一个模式，不再是独立页面或导航项', async () => {
+  it('导入导出只有 导出 / 导入 / 历史记录 三种模式，不再有后台任务', async () => {
     const router = await makeRouter()
     await router.replace({ query: { tab: 'tasks' } })
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await nextTick()
-    expect(router.currentRoute.value.query.tab).toBe('tasks')
-    expect(wrapper.find('[data-testid="tasks-view"]').exists()).toBe(true)
-    expect(wrapper.find('.cuoti-export-mode-tabs [data-testid="export-tab-tasks"]').exists()).toBe(true)
-    // 后台任务模式不再显示导出数据类型标签
-    expect(wrapper.find('.cuoti-export-type-tabs').exists()).toBe(false)
+    // 旧的 tasks 参数会回落到默认的导出（学生）并写回地址栏
+    expect(router.currentRoute.value.query.tab).toBe('students')
+    expect(wrapper.findAll('.cuoti-export-mode-tabs .cuoti-export-tab').map(node => node.text())).toEqual(['导出', '导入', '历史记录'])
+    expect(wrapper.find('[data-testid="export-tab-tasks"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="tasks-view"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

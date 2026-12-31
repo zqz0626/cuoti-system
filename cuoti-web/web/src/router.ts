@@ -41,8 +41,8 @@ const router = createRouter({
     { path: '/admin', name: 'adminOverview', component: AdminOverviewView, meta: { title: '管理概览' } },
     { path: '/admin/accounts', name: 'adminAccounts', component: AdminAccountsView, meta: { title: '账号管理' } },
     { path: '/admin/audit', name: 'adminAudit', component: DataAuditView, meta: { title: '数据审计' } },
-    // 「后台任务」是导入导出里的一个模式，不再是独立页面；旧地址自动跳转。
-    { path: '/tasks', redirect: { path: '/export', query: { tab: 'tasks' } } },
+    // 旧「后台任务」页面已移除，旧地址回到导入导出。
+    { path: '/tasks', redirect: '/export' },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { title: '设置' } },
     { path: '/help', name: 'help', component: HelpView, meta: { title: '帮助' } },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },
