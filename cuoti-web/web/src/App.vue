@@ -57,6 +57,7 @@ const navEntries = computed<NavEntry[]>(() => {
       children: [
         { to: '/intake?kind=wrong', label: '错题' },
         { to: '/intake?kind=similar', label: '同类型题' },
+        { to: '/similar-find', label: 'AI 找同类型题' },
       ],
     },
     {
@@ -95,6 +96,7 @@ const openGroups = reactive<Record<string, boolean>>({
 
 function groupForPath(path: string): string | null {
   if (path === '/intake') return 'intake'
+  if (path === '/similar-find') return 'intake'
   if (path === '/compose' || path === '/compose/history') return 'compose'
   if (path === '/report' || path === '/report/history') return 'report'
   if (path === '/admin/accounts') return 'accounts'

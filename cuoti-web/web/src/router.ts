@@ -3,6 +3,7 @@ import OverviewView from './views/OverviewView.vue'
 import StudentsView from './views/StudentsView.vue'
 import BankView from './views/BankView.vue'
 import IntakeView from './views/IntakeView.vue'
+import SimilarFinderView from './views/SimilarFinderView.vue'
 import ComposeView from './views/ComposeView.vue'
 import ComposeHistoryView from './views/ComposeHistoryView.vue'
 import ReportView from './views/ReportView.vue'
@@ -30,6 +31,7 @@ const router = createRouter({
     { path: '/students', name: 'students', component: StudentsView, meta: { title: '学生' } },
     { path: '/bank', name: 'bank', component: BankView, meta: { title: '题库' } },
     { path: '/intake', name: 'intake', component: IntakeView, meta: { title: '录入' } },
+    { path: '/similar-find', name: 'similarFind', component: SimilarFinderView, meta: { title: 'AI 找同类型题' } },
     { path: '/compose', name: 'compose', component: ComposeView, meta: { title: '开始组卷' } },
     { path: '/compose/history', name: 'composeHistory', component: ComposeHistoryView, meta: { title: '组卷历史' } },
     { path: '/report', name: 'report', component: ReportView, meta: { title: '生成报告' } },

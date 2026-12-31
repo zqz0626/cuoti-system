@@ -16,6 +16,7 @@ async function makeRouter(initial = '/overview') {
       { path: '/students', component: Dummy, meta: { title: '学生' } },
       { path: '/bank', component: Dummy, meta: { title: '题库' } },
       { path: '/intake', component: Dummy, meta: { title: '录入' } },
+      { path: '/similar-find', component: Dummy, meta: { title: 'AI 找同类型题' } },
       { path: '/compose', component: Dummy, meta: { title: '开始组卷' } },
       { path: '/compose/history', component: Dummy, meta: { title: '组卷历史' } },
       { path: '/report', component: Dummy, meta: { title: '生成报告' } },
@@ -66,6 +67,7 @@ describe('App 外壳细节（与旧版一致）', () => {
     expect(parent('intake').attributes('aria-expanded')).toBe('true')
     expect(subnav('compose').style.display).toBe('none')
     expect(subnav('report').style.display).toBe('none')
+    expect(group('intake').findAll('.cuoti-side-sublink').map(node => node.text())).toEqual(['错题', '同类型题', 'AI 找同类型题'])
 
     // 点开组卷：各组独立，录入仍保持展开（点开其他分组不会收起已展开的分组）
     await parent('compose').trigger('click')
@@ -102,6 +104,13 @@ describe('App 外壳细节（与旧版一致）', () => {
     expect(subnav('compose').style.display).not.toBe('none')
     expect(subnav('intake').style.display).not.toBe('none')
     expect(wrapper.find('#view-title').text()).toBe('组卷历史')
+
+    // AI 找同类型题是录入分组下的独立页面
+    await router.push('/similar-find')
+    await flushPromises()
+    expect(wrapper.find('#view-title').text()).toBe('AI 找同类型题')
+    expect(subnav('intake').style.display).not.toBe('none')
+    expect(group('intake').find('.cuoti-side-sublink[data-active="true"]').text()).toBe('AI 找同类型题')
 
     wrapper.unmount()
   })

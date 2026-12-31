@@ -15,7 +15,9 @@ import SimilarAnalysisPanel from './SimilarAnalysisPanel.vue'
 const props = withDefaults(defineProps<{
   wrongCards: BankCard[]
   modelValue: string
-}>(), {})
+  /** 独立页面使用时隐藏面板内的重复标题，改为一行说明。 */
+  standalone?: boolean
+}>(), { standalone: false })
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
@@ -257,14 +259,15 @@ function selectSource(relPath: string) {
 </script>
 
 <template>
-  <section class="cuoti-panel intake-finder" data-testid="similar-finder">
-    <div class="cuoti-panel-head">
+  <section class="cuoti-panel intake-finder" :data-standalone="standalone ? 'true' : 'false'" data-testid="similar-finder">
+    <div v-if="!standalone" class="cuoti-panel-head">
       <h3>AI 找同类型题</h3>
       <span>选一道错题作为来源，AI 生成候选题；勾选后写入题库</span>
     </div>
+    <p v-else class="intake-finder-lead">选一道错题作为来源，AI 会生成候选题；确认后写入题库，并自动关联来源错题。</p>
 
     <div v-if="!wrongCards.length" class="cuoti-empty-mini">
-      还没有错题可作为来源。先在「错题」里录入几道错题，或直接使用下方的手动录入。
+      还没有错题可作为来源。先在「录入 → 错题」里录入几道错题，再回来找同类型题。
     </div>
     <template v-else>
       <div class="intake-finder-toolbar">
@@ -810,6 +813,12 @@ function selectSource(relPath: string) {
   color: var(--cuoti-muted);
   font-size: 11px;
   word-break: break-all;
+}
+.intake-finder-lead {
+  margin: 0 0 14px;
+  color: var(--cuoti-muted);
+  font-size: 12.5px;
+  line-height: 1.65;
 }
 @media (max-width: 760px) {
   .intake-finder-grid {

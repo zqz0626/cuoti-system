@@ -1049,7 +1049,7 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-intake-success span { color:var(--cuoti-muted); font-size: 11px; }
 .cuoti-intake-preview-head { display:flex; justify-content:space-between; gap:10px; padding:0 2px 9px; color:var(--cuoti-muted); font-size: 11px; }
 .cuoti-intake-preview-head span { color:var(--cuoti-text); font-weight:700; font-size: 12px; }
-.cuoti-intake-paper { padding:18px; border:1px solid var(--cuoti-border); border-radius:10px; background:var(--cuoti-paper, #fffdf8); color:var(--cuoti-paper-text, #202733); }
+.cuoti-intake-paper { padding:18px; border:1px solid color-mix(in srgb, var(--cuoti-accent) 14%, var(--cuoti-border)); border-radius:12px; background:linear-gradient(180deg, color-mix(in srgb, var(--cuoti-accent) 5%, var(--cuoti-surface)) 0%, var(--cuoti-surface) 100%); color:var(--cuoti-text); }
 .cuoti-intake-paper-kicker { color:var(--cuoti-accent); font-size: 10px; letter-spacing:.16em; }
 .cuoti-intake-paper h2 { margin:6px 0 4px; font-size: 20px; letter-spacing:-.03em; }
 .cuoti-intake-paper-meta { color:var(--cuoti-muted); font-size: 11px; }
@@ -1296,19 +1296,20 @@ html[data-theme="dark"] .cuoti-intake-field textarea[data-intake-question] { bac
 .cuoti-intake-preview-head span { font-size: 13px; letter-spacing: .04em; }
 .cuoti-intake-preview-head small { font-size: 12px; }
 .cuoti-intake-paper {
-  padding: 24px; border: 1px solid #e7dfd0; border-radius: 16px;
-  background: #fffdf8; color: #202733;
-  box-shadow: 0 8px 22px rgba(58, 45, 25, .06);
+  padding: 24px; border: 1px solid color-mix(in srgb, var(--cuoti-accent) 16%, var(--cuoti-border)); border-radius: 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cuoti-accent) 6%, var(--cuoti-surface)) 0%, var(--cuoti-surface) 100%);
+  color: var(--cuoti-text);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--cuoti-shadow) 45%, transparent);
 }
 .cuoti-intake-paper-kicker { color: var(--cuoti-accent); font-size: 11px; letter-spacing: .15em; }
 .cuoti-intake-paper h2 { margin: 8px 0 6px; font-size: 25px; letter-spacing: -.04em; }
-.cuoti-intake-paper-meta { color: #8d8677; font-size: 12px; }
+.cuoti-intake-paper-meta { color: var(--cuoti-muted); font-size: 12px; }
 .cuoti-intake-paper-question {
-  margin: 19px 0 14px; padding: 15px 0; border-top: 1px solid #e7dfd0; border-bottom: 1px solid #e7dfd0;
-  color: #28303c; font-size: 14px; line-height: 1.85;
+  margin: 19px 0 14px; padding: 15px 0; border-top: 1px solid var(--cuoti-border); border-bottom: 1px solid var(--cuoti-border);
+  color: var(--cuoti-text); font-size: 14px; line-height: 1.85;
 }
-.cuoti-intake-paper-label { margin-top: 16px; color: #9b9383; font-size: 11px; letter-spacing: .08em; }
-.cuoti-intake-paper p { margin: 5px 0 0; color: #454d59; font-size: 13px; line-height: 1.75; }
+.cuoti-intake-paper-label { margin-top: 16px; color: var(--cuoti-muted); font-size: 11px; letter-spacing: .08em; }
+.cuoti-intake-paper p { margin: 5px 0 0; color: var(--cuoti-text); font-size: 13px; line-height: 1.75; }
 .cuoti-intake-preview-foot { margin-top: 13px; padding: 0 2px; color: var(--cuoti-muted); font-size: 12px; line-height: 1.6; }
 .cuoti-intake-success { border-radius: 15px; margin-bottom: 18px; }
 .cuoti-new-student { border-radius: 14px; background: var(--cuoti-bg); }
@@ -1535,8 +1536,8 @@ button, input, select, textarea { font-family: inherit; }
 .cuoti-intake-hint { font-size: 12px; }
 .cuoti-intake-more { border-radius: 13px; border-color: var(--cuoti-border); background: var(--cuoti-surface-2); }
 .cuoti-intake-more > summary { padding: 13px 4px; }
-.cuoti-intake-paper { border-radius: 14px; background: #fbfaf5; border-color: #e7e0cf; box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
-html[data-theme="dark"] .cuoti-intake-paper { background: #f8f5e9; color: #202733; }
+.cuoti-intake-paper { border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--cuoti-accent) 5%, var(--cuoti-surface)) 0%, var(--cuoti-surface) 100%); border-color: color-mix(in srgb, var(--cuoti-accent) 14%, var(--cuoti-border)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cuoti-surface) 60%, transparent); }
+html[data-theme="dark"] .cuoti-intake-paper { background: linear-gradient(180deg, color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)) 0%, var(--cuoti-surface) 100%); color: var(--cuoti-text); }
 .cuoti-intake-paper h2 { font-size: 22px; }
 .cuoti-intake-preview-foot { margin-top: 11px; }
 

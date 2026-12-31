@@ -578,6 +578,57 @@ onBeforeUnmount(() => {
     <template v-else>
       <div v-if="loadNotice" class="cuoti-compose-status" data-error="true">{{ loadNotice }}</div>
 
+      <!-- 第二行：横向筛选，换筛选不影响右侧已选 -->
+      <div class="cuoti-compose-filterbar" data-testid="compose-filterbar">
+        <span class="compose-filterbar-title">筛选题目</span>
+        <label>
+          <span>学生</span>
+          <select v-model="filters.student" data-testid="compose-filter-student">
+            <option value="all">全部学生 · 同类型</option>
+            <option v-for="student in students" :key="student.name" :value="student.name">
+              {{ student.name }} · {{ student.grade }}
+            </option>
+          </select>
+        </label>
+        <label>
+          <span>类型</span>
+          <select v-model="filters.kind" data-testid="compose-filter-kind">
+            <option value="all">错题 + 同类型题</option>
+            <option value="wrong">只看错题</option>
+            <option value="similar">只看同类型题</option>
+          </select>
+        </label>
+        <label>
+          <span>专题</span>
+          <select v-model="filters.topic" data-testid="compose-filter-topic">
+            <option value="all">全部专题</option>
+            <option v-for="item in options.topics" :key="item" :value="item">{{ item }}</option>
+          </select>
+        </label>
+        <label>
+          <span>错因</span>
+          <select v-model="filters.cause" data-testid="compose-filter-cause">
+            <option value="all">全部错因</option>
+            <option v-for="item in options.causes" :key="item" :value="item">{{ item }}</option>
+          </select>
+        </label>
+        <label>
+          <span>标签</span>
+          <select v-model="filters.tag" data-testid="compose-filter-tag">
+            <option value="all">全部标签</option>
+            <option v-for="item in options.tags" :key="item" :value="item">{{ item }}</option>
+          </select>
+        </label>
+        <label>
+          <span>状态</span>
+          <select v-model="filters.status" data-testid="compose-filter-status">
+            <option value="all">全部状态</option>
+            <option v-for="item in options.statuses" :key="item" :value="item">{{ item }}</option>
+          </select>
+        </label>
+        <span class="compose-filterbar-count">{{ filteredCandidates.length }} 道 · 换筛选不影响已选</span>
+      </div>
+
       <div class="cuoti-compose">
         <section class="cuoti-compose-main">
           <div class="cuoti-compose-toolbar">
@@ -681,12 +732,9 @@ onBeforeUnmount(() => {
         </section>
 
         <aside class="cuoti-compose-config">
-          <div class="cuoti-compose-title">筛选题目 <span>{{ filteredCandidates.length }} 道 · 换筛选不影响已选</span></div>
-
-
           <div class="cuoti-compose-basket" data-testid="compose-basket">
             <div class="cuoti-compose-basket-head">
-              <b>已选题目</b><span>{{ selectedEntries.length ? `${selectedEntries.length} 道` : '还没有选题' }}</span>
+              <b>已选题目</b><span data-testid="compose-selected-count">{{ selectedEntries.length ? `${selectedEntries.length} 道` : '还没有选题' }}</span>
             </div>
             <div
               v-for="(item, index) in selectedEntries"
@@ -704,53 +752,14 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="cuoti-compose-filters">
-            <label>学生
-              <select v-model="filters.student" data-testid="compose-filter-student">
-                <option value="all">全部学生 · 同类型</option>
-                <option v-for="student in students" :key="student.name" :value="student.name">
-                  {{ student.name }} · {{ student.grade }}
-                </option>
-              </select>
-            </label>
-            <label>类型
-              <select v-model="filters.kind" data-testid="compose-filter-kind">
-                <option value="all">错题 + 同类型题</option>
-                <option value="wrong">只看错题</option>
-                <option value="similar">只看同类型题</option>
-              </select>
-            </label>
-            <label>专题
-              <select v-model="filters.topic" data-testid="compose-filter-topic">
-                <option value="all">全部专题</option>
-                <option v-for="item in options.topics" :key="item" :value="item">{{ item }}</option>
-              </select>
-            </label>
-            <label>错因
-              <select v-model="filters.cause" data-testid="compose-filter-cause">
-                <option value="all">全部错因</option>
-                <option v-for="item in options.causes" :key="item" :value="item">{{ item }}</option>
-              </select>
-            </label>
-            <label>标签
-              <select v-model="filters.tag" data-testid="compose-filter-tag">
-                <option value="all">全部标签</option>
-                <option v-for="item in options.tags" :key="item" :value="item">{{ item }}</option>
-              </select>
-            </label>
-            <label>状态
-              <select v-model="filters.status" data-testid="compose-filter-status">
-                <option value="all">全部状态</option>
-                <option v-for="item in options.statuses" :key="item" :value="item">{{ item }}</option>
-              </select>
-            </label>
+          <div class="cuoti-compose-title cuoti-compose-list-title">
+            题目 <span>{{ filteredCandidates.length }} 道 · 换筛选不影响已选</span>
           </div>
 
           <div class="cuoti-compose-tools">
             <button type="button" class="cuoti-btn" :disabled="!filteredCandidates.length" @click="recommend">智能推荐</button>
             <button type="button" class="cuoti-btn" :disabled="!filteredCandidates.length" @click="selectAllCandidates">全选</button>
             <button type="button" class="cuoti-btn" title="移除全部已选题目" :disabled="!selectedEntries.length" @click="clearSelection">清空</button>
-            <span data-testid="compose-selected-count">已选 {{ selectedEntries.length }} 道</span>
           </div>
 
           <div class="cuoti-compose-list" data-testid="compose-candidates">
@@ -797,12 +806,63 @@ onBeforeUnmount(() => {
 .compose-view .cuoti-compose-config {
   position: sticky;
   top: 10px;
-  max-height: calc(100vh - 150px);
+  max-height: calc(100vh - 210px);
 }
 .compose-view .cuoti-compose-basket { max-height: 150px; }
 .compose-view .cuoti-compose-list { max-height: 40vh; }
-.compose-view .cuoti-compose-paper { max-height: calc(100vh - 190px); }
+.compose-view .cuoti-compose-paper { max-height: calc(100vh - 240px); }
 .compose-view .cuoti-compose-toolbar .compose-scope { min-width: 140px; }
+
+/* 第二行横向筛选条 */
+.cuoti-compose-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: 14px;
+  background: var(--cuoti-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--cuoti-shadow) 60%, transparent),
+              0 8px 22px color-mix(in srgb, var(--cuoti-shadow) 40%, transparent);
+}
+.compose-filterbar-title {
+  color: var(--cuoti-text);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.cuoti-compose-filterbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cuoti-muted);
+  font-size: 12px;
+}
+.cuoti-compose-filterbar label > span { white-space: nowrap; }
+.cuoti-compose-filterbar select {
+  height: 34px;
+  min-width: 108px;
+  max-width: 164px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: 9px;
+  background: var(--cuoti-surface-2);
+  color: var(--cuoti-text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.cuoti-compose-filterbar select:focus { border-color: var(--cuoti-accent); }
+.compose-filterbar-count {
+  margin-left: auto;
+  color: var(--cuoti-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cuoti-compose-list-title { margin-top: 2px; }
 
 .compose-date {
   width: 138px;
@@ -851,5 +911,7 @@ onBeforeUnmount(() => {
   .compose-view .cuoti-compose-list { max-height: 320px; }
   .compose-view .cuoti-compose-paper { max-height: none; }
   .compose-view .cuoti-compose-main { min-height: 420px; }
+  .cuoti-compose-filterbar { gap: 10px 12px; padding: 10px 12px; }
+  .compose-filterbar-count { margin-left: 0; flex-basis: 100%; }
 }
 </style>

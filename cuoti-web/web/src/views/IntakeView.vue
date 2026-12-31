@@ -5,7 +5,6 @@ import { apiGet, apiSend } from '../api/client'
 import AiDraftPanel from '../components/intake/AiDraftPanel.vue'
 import NewStudentDialog from '../components/intake/NewStudentDialog.vue'
 import SimilarAnalysisPanel from '../components/intake/SimilarAnalysisPanel.vue'
-import SimilarFinder from '../components/intake/SimilarFinder.vue'
 import { askAiRun } from '../lib/ai-run'
 import StudentPicker from '../components/intake/StudentPicker.vue'
 import {
@@ -856,7 +855,7 @@ watch(kind, () => {
                 <small>{{ wrongStudent ? `${wrongStudent.name} · ${wrongStudent.grade}` : '未选学生' }}</small>
               </div>
               <div class="cuoti-intake-paper">
-                <div class="cuoti-intake-paper-kicker">MISTAKE CARD</div>
+                <div class="cuoti-intake-paper-kicker">错题预览</div>
                 <h2>{{ wrongTopicPreview }}</h2>
                 <div class="cuoti-intake-paper-meta">{{ wrongStudent?.name || '学生' }}　·　{{ wrongForm.point || '知识点待定' }}　·　{{ wrongToday }}</div>
                 <div class="cuoti-intake-paper-question">{{ wrongForm.question || '原题会显示在这里。' }}</div>
@@ -882,11 +881,13 @@ watch(kind, () => {
 
         <!-- ================= 同类型题录入 ================= -->
         <template v-else>
-          <SimilarFinder
-            v-model="similarSourcePath"
-            :wrong-cards="wrongCards"
-            @saved="onSimilarChanged"
-          />
+          <div class="intake-ai-callout">
+            <div>
+              <b>想让 AI 帮你找同类型题？</b>
+              <span>选一道错题作为来源，AI 生成候选题，确认后写入题库并自动关联来源错题。</span>
+            </div>
+            <RouterLink class="cuoti-btn cuoti-primary" to="/similar-find">去 AI 找同类型题</RouterLink>
+          </div>
 
           <div v-if="similarSaved" class="cuoti-intake-success" role="status">
             <div>
@@ -909,7 +910,7 @@ watch(kind, () => {
           <div class="cuoti-intake-layout">
             <section class="cuoti-intake-panel">
               <div class="cuoti-intake-section-title">
-                <span>01</span><b>手动录入同类型题</b><small>学生可选 · 原题或题图</small>
+                <span>01</span><b>题目</b><small>学生可选 · 原题或题图</small>
               </div>
 
               <StudentPicker
@@ -1059,7 +1060,7 @@ watch(kind, () => {
                 <small>{{ similarStudent ? `${similarStudent.name} · ${similarStudent.grade}` : '通用 · 不指定学生' }}</small>
               </div>
               <div class="cuoti-intake-paper">
-                <div class="cuoti-intake-paper-kicker">SIMILAR QUESTION</div>
+                <div class="cuoti-intake-paper-kicker">同类型题预览</div>
                 <h2>{{ similarTopicPreview }}</h2>
                 <div class="cuoti-intake-paper-meta">{{ similarStudentLabel }}　·　{{ similarForm.point || '知识点待定' }}　·　{{ todayLabel() }}</div>
                 <div class="cuoti-intake-paper-question">{{ similarForm.question || '原题会显示在这里。' }}</div>
@@ -1276,4 +1277,20 @@ watch(kind, () => {
     width: 100%;
   }
 }
+
+.intake-ai-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 22%, var(--cuoti-border));
+  border-radius: 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cuoti-accent) 8%, transparent), transparent 70%), var(--cuoti-surface);
+}
+.intake-ai-callout > div { display: grid; gap: 3px; min-width: 0; }
+.intake-ai-callout b { color: var(--cuoti-text); font-size: 13px; }
+.intake-ai-callout span { color: var(--cuoti-muted); font-size: 12px; line-height: 1.5; }
+.intake-ai-callout .cuoti-btn { flex: none; }
 </style>
