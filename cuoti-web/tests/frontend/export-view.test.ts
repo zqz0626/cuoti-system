@@ -6,7 +6,6 @@ import DataExportView from '../../web/src/views/DataExportView.vue'
 import { exportPageState } from '../../web/src/lib/export-store'
 import {
   defaultPdfFilter,
-  defaultPrivacy,
   defaultProfileFilter,
   defaultStudentFilter,
   defaultWrongFilter,
@@ -113,7 +112,6 @@ function resetState(): void {
     catalogError: '',
     fieldsInitialized: false,
     selectedOptionalFields: [],
-    privacy: defaultPrivacy(),
     switches: defaultExportSwitches(),
     studentFilter: defaultStudentFilter(),
     wrongFilter: defaultWrongFilter(),
@@ -224,7 +222,7 @@ describe('DataExportView smoke', () => {
     expect(payload.fields).toEqual(['student.name', 'student.grade', 'student.group', 'card.question', 'card.topic', 'card.tags'])
     expect(payload.includeStudentCards).toBe(true)
     expect(payload.expandLinkedSimilar).toBe(true)
-    expect((payload.privacy as Record<string, boolean>).anonymizeName).toBe(false)
+    expect(payload.privacy).toBeUndefined()
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('导出包已生成并开始下载：学生 1 名')
 
     // 导入预览
@@ -345,18 +343,15 @@ describe('DataExportView smoke', () => {
     expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('组卷 1 份')
     expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('学习报告 1 份')
 
-    // 匿名设置统一在导出字段面板里
+    // 导出设置弹窗只保留关联资料与字段，不再有隐私处理
     await wrapper.find('[data-testid="export-options-open"]').trigger('click')
     await nextTick()
-    expect(document.body.querySelector('[data-testid="export-options-modal"]')).not.toBeNull()
-    const privacyLabel = Array.from(document.body.querySelectorAll<HTMLElement>('[data-testid="export-options"] .cuoti-export-privacy-option'))
-      .find(label => (label.textContent || '').includes('匿名学生姓名'))!
-    const privacyInput = privacyLabel.querySelector('input[type="checkbox"]') as HTMLInputElement
-    privacyInput.checked = true
-    privacyInput.dispatchEvent(new Event('change', { bubbles: true }))
-    await nextTick()
-    const optionsDone = document.body.querySelector('[data-testid="export-options-modal"] .cuoti-export-modal-foot button') as HTMLButtonElement
-    optionsDone.click()
+    const optionsModal = document.body.querySelector('[data-testid="export-options-modal"]') as HTMLElement
+    expect(optionsModal).not.toBeNull()
+    expect(optionsModal.textContent).toContain('导出字段')
+    expect(optionsModal.textContent).not.toContain('隐私处理')
+    expect(optionsModal.querySelector('.cuoti-export-privacy-block')).toBeNull()
+    ;(optionsModal.querySelector('.cuoti-export-modal-foot button') as HTMLButtonElement).click()
     await nextTick()
     expect(document.body.querySelector('[data-testid="export-options-modal"]')).toBeNull()
     await wrapper.find('[data-testid="export-submit"]').trigger('click')
@@ -369,7 +364,7 @@ describe('DataExportView smoke', () => {
     expect(payload.studentIds).toEqual([])
     expect(payload.expandLinkedSimilar).toBe(false)
     expect(payload.fields).toContain('card.topic')
-    expect((payload.privacy as Record<string, boolean>).anonymizeName).toBe(true)
+    expect(payload.privacy).toBeUndefined()
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('题目 2 道、组卷 1 份、学习报告 1 份')
     expect(calls.filter(call => call.url === '/api/data/export/profiles')).toHaveLength(0)
 

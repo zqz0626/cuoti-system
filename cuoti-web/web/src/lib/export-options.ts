@@ -1,6 +1,6 @@
 /**
- * 「导入导出」页（/export）的类型、字段/隐私选项与纯函数。
- * 迁移自 public/app.js 旧版 dataExportPageHtml 及其筛选、字段、隐私、导入预览逻辑。
+ * 「导入导出」页（/export）的类型、字段选项与纯函数。
+ * 迁移自 public/app.js 旧版 dataExportPageHtml 及其筛选、字段、导入预览逻辑。
  */
 
 // ===== 导出目录 =====
@@ -107,73 +107,7 @@ export interface ExportCatalogData {
   importedFiles: ExportImportedFile[]
 }
 
-// ===== 字段与隐私 =====
-
-export type ExportPrivacyKey =
-  | 'anonymizeName'
-  | 'hideGrade'
-  | 'hideGroup'
-  | 'hideQuestion'
-  | 'hideMyAnswer'
-  | 'hideCorrectAnswer'
-  | 'hideAnalysis'
-  | 'hideImages'
-  | 'hidePoint'
-  | 'hideCause'
-  | 'hideDifficulty'
-  | 'hideDate'
-
-export type ExportPrivacyState = Record<ExportPrivacyKey, boolean>
-
-export interface ExportPrivacyItem {
-  key: ExportPrivacyKey
-  label: string
-  hint?: string
-  field?: string
-}
-
-export interface ExportPrivacyGroup {
-  label: string
-  items: ExportPrivacyItem[]
-}
-
-export const EXPORT_PRIVACY_GROUPS: ExportPrivacyGroup[] = [
-  {
-    label: '学生身份',
-    items: [
-      { key: 'anonymizeName', label: '匿名学生姓名', hint: '替换为“匿名学生1、匿名学生2…”，PDF 同步替换' },
-      { key: 'hideGrade', field: 'student.grade', label: '隐藏年级' },
-      { key: 'hideGroup', field: 'student.group', label: '隐藏分组 / 班级' },
-    ],
-  },
-  {
-    label: '题目内容',
-    items: [
-      { key: 'hideQuestion', field: 'card.question', label: '隐藏题目' },
-      { key: 'hideMyAnswer', field: 'card.myAnswer', label: '隐藏学生答案' },
-      { key: 'hideCorrectAnswer', field: 'card.correctAnswer', label: '隐藏正确答案' },
-      { key: 'hideAnalysis', field: 'card.analysis', label: '隐藏解析 / 过程' },
-      { key: 'hideImages', field: 'card.images', label: '隐藏图片' },
-    ],
-  },
-  {
-    label: '题目属性',
-    items: [
-      { key: 'hidePoint', field: 'card.point', label: '隐藏知识点' },
-      { key: 'hideCause', field: 'card.cause', label: '隐藏错因' },
-      { key: 'hideDifficulty', field: 'card.difficulty', label: '隐藏难度' },
-      { key: 'hideDate', field: 'card.date', label: '隐藏日期' },
-    ],
-  },
-]
-
-export function defaultPrivacy(): ExportPrivacyState {
-  const privacy = {} as ExportPrivacyState
-  for (const group of EXPORT_PRIVACY_GROUPS) {
-    for (const item of group.items) privacy[item.key] = false
-  }
-  return privacy
-}
+// ===== 字段 =====
 
 /** 学生关联资料导出开关（与后端 includeStudent* / expandLinkedSimilar 对应）。 */
 export interface ExportSwitchState {
@@ -215,33 +149,13 @@ export function selectedExportFields(groups: ExportFieldGroup[] | null | undefin
   return exportFieldList(groups).filter(field => field.required || selected.has(field.key)).map(field => field.key)
 }
 
-export function privacyHiddenFieldKeys(privacy: ExportPrivacyState): Set<string> {
-  const keys = new Set<string>()
-  for (const group of EXPORT_PRIVACY_GROUPS) {
-    for (const item of group.items) {
-      if (item.field && privacy[item.key] === true) keys.add(item.field)
-    }
-  }
-  return keys
-}
-
-/** 与旧版 exportSummaryText 一致的“将导出”摘要。 */
-export function exportSummaryText(groups: ExportFieldGroup[] | null | undefined, selectedOptional: string[], privacy: ExportPrivacyState): string {
+/** “将导出”的字段摘要：按固定字段 + 已选可选字段原样导出。 */
+export function exportSummaryText(groups: ExportFieldGroup[] | null | undefined, selectedOptional: string[]): string {
   const fields = exportFieldList(groups)
-  const hiddenKeys = privacyHiddenFieldKeys(privacy)
-  const requiredLabels = fields.filter(field => field.required).map(field => {
-    if (hiddenKeys.has(field.key)) return ''
-    if (field.key === 'student.name' && privacy.anonymizeName) return `${field.label}（匿名）`
-    return field.label
-  }).filter(Boolean)
+  const requiredLabels = fields.filter(field => field.required).map(field => field.label)
   const selected = new Set(selectedOptional)
   const optional = fields.filter(field => !field.required && selected.has(field.key)).map(field => field.label)
-  const privacyParts: string[] = []
-  if (privacy.anonymizeName) privacyParts.push('学生姓名匿名（匿名学生1、匿名学生2…）')
-  const hiddenLabels = fields.filter(field => field.required && hiddenKeys.has(field.key)).map(field => field.label)
-  if (hiddenLabels.length) privacyParts.push(`已隐藏：${hiddenLabels.join('、')}`)
-  if (!privacy.anonymizeName && !hiddenLabels.length) privacyParts.push('不隐藏固定字段，保留原值')
-  return `固定导出：${requiredLabels.join('、')}。可选：${optional.length ? optional.join('、') : '未选'}。隐私：${privacyParts.join('；')}。`
+  return `固定导出：${requiredLabels.join('、')}。可选：${optional.length ? optional.join('、') : '未选'}。`
 }
 
 // ===== 筛选 =====

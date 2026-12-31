@@ -30,7 +30,6 @@ import {
   type ExportFieldGroup,
   type ExportHistoryItem,
   type ExportPaper,
-  type ExportPrivacyKey,
   type ExportProfile,
   type ExportReport,
   type ExportStudent,
@@ -208,7 +207,7 @@ function retryCatalog(): void {
   void loadCatalog(true)
 }
 
-// ===== 字段 / 隐私 =====
+// ===== 字段 =====
 
 const catalog = computed(() => state.catalog)
 const fieldGroups = computed<ExportFieldGroup[]>(() => state.catalog?.fields || [])
@@ -226,10 +225,6 @@ function toggleAllOptionalFields(): void {
   const all = optionalFieldKeys.value
   const allSelected = all.length > 0 && all.every(key => state.selectedOptionalFields.includes(key))
   state.selectedOptionalFields = allSelected ? [] : [...all]
-}
-
-function togglePrivacy(key: ExportPrivacyKey, checked: boolean): void {
-  state.privacy[key] = checked
 }
 
 // ===== 学生 =====
@@ -576,7 +571,6 @@ function combinedExportPayload(): Record<string, unknown> {
     paperIds: c.papers ? validSelectedPdfIdsOf('papers') : [],
     reportIds: c.reports ? validSelectedPdfIdsOf('reports') : [],
     fields: [...selectedFieldKeys.value],
-    privacy: { ...state.privacy },
     includeStudentCards: sw.includeStudentCards,
     includeStudentProfiles: sw.includeStudentProfiles,
     includeStudentPapers: sw.includeStudentPapers,
@@ -1501,7 +1495,7 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <div class="cuoti-export-basket-foot">
-                  <small>导出字段与隐私设置在底部「导出设置」里调整；选好后到页面底部点「导出所选」。</small>
+                    <small>导出字段设置在底部「导出设置」里调整；选好后到页面底部点「导出所选」。</small>
                 </div>
               </aside>
             </div>
@@ -1771,7 +1765,7 @@ onBeforeUnmount(() => {
           <div class="cuoti-modal-head">
             <div>
               <h2 class="cuoti-modal-title">导出设置</h2>
-              <p class="cuoti-modal-sub">学生关联资料、导出字段与隐私处理对本次导出统一生效。</p>
+              <p class="cuoti-modal-sub">学生关联资料与导出字段对本次导出统一生效。</p>
             </div>
             <button class="cuoti-close" type="button" aria-label="关闭" @click="closeOptions">×</button>
           </div>
@@ -1823,10 +1817,8 @@ onBeforeUnmount(() => {
             <ExportOptionsPanel
               :groups="fieldGroups"
               :selected-optional="state.selectedOptionalFields"
-              :privacy="state.privacy"
               @toggle-optional="toggleOptionalField"
               @toggle-all="toggleAllOptionalFields"
-              @toggle-privacy="togglePrivacy"
             />
           </div>
           <div class="cuoti-export-modal-foot">

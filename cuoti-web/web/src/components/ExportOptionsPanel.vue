@@ -1,29 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  EXPORT_PRIVACY_GROUPS,
   exportFieldList,
   exportSummaryText,
   type ExportField,
   type ExportFieldGroup,
-  type ExportPrivacyKey,
-  type ExportPrivacyState,
 } from '../lib/export-options'
 
 /**
- * 导出字段 + 隐私处理面板（学生导出 / 题目导出共用）。
- * 固定字段始终勾选且不可取消；可选字段与隐私项通过事件交给父组件状态。
+ * 导出字段面板（学生 / 题目导出共用）。
+ * 固定字段始终勾选且不可取消；可选字段通过事件交给父组件状态。
  */
 const props = defineProps<{
   groups: ExportFieldGroup[]
   selectedOptional: string[]
-  privacy: ExportPrivacyState
 }>()
 
 const emit = defineEmits<{
   (event: 'toggle-optional', key: string, checked: boolean): void
   (event: 'toggle-all'): void
-  (event: 'toggle-privacy', key: ExportPrivacyKey, checked: boolean): void
 }>()
 
 const fields = computed<ExportField[]>(() => exportFieldList(props.groups))
@@ -33,15 +28,12 @@ const studentFixed = computed<ExportField[]>(() => requiredFields.value.filter(f
 const cardFixed = computed<ExportField[]>(() => requiredFields.value.filter(field => field.key.startsWith('card.')))
 const otherFixed = computed<ExportField[]>(() => requiredFields.value.filter(field => !field.key.startsWith('student.') && !field.key.startsWith('card.')))
 const allOptionalSelected = computed(() => optionalFields.value.length > 0 && optionalFields.value.every(field => props.selectedOptional.includes(field.key)))
-const summary = computed(() => exportSummaryText(props.groups, props.selectedOptional, props.privacy))
+const summary = computed(() => exportSummaryText(props.groups, props.selectedOptional))
 
 function onOptionalChange(key: string, event: Event): void {
   emit('toggle-optional', key, (event.target as HTMLInputElement).checked)
 }
 
-function onPrivacyChange(key: ExportPrivacyKey, event: Event): void {
-  emit('toggle-privacy', key, (event.target as HTMLInputElement).checked)
-}
 </script>
 
 <template>
@@ -98,29 +90,6 @@ function onPrivacyChange(key: ExportPrivacyKey, event: Event): void {
         </label>
       </div>
       <p v-else class="v2-hint">当前没有可选字段，固定字段会全部导出。</p>
-    </div>
-
-    <div class="cuoti-export-privacy-block">
-      <div class="cuoti-export-block-head">
-        <b>隐私处理</b>
-        <span>擦除固定字段里的敏感内容，导出结构不变；匿名学生姓名同步处理 PDF，其余作用于学生/题库 JSON 与题卡正文</span>
-      </div>
-      <div class="cuoti-export-privacy-groups">
-        <div v-for="group in EXPORT_PRIVACY_GROUPS" :key="group.label" class="cuoti-export-privacy-group">
-          <div class="cuoti-export-privacy-group-title">{{ group.label }}</div>
-          <div class="cuoti-export-privacy-options">
-            <label
-              v-for="item in group.items"
-              :key="item.key"
-              class="cuoti-export-privacy-option"
-              :title="item.hint || ''"
-            >
-              <input type="checkbox" :checked="props.privacy[item.key]" @change="onPrivacyChange(item.key, $event)">
-              <span>{{ item.label }}</span>
-            </label>
-          </div>
-        </div>
-      </div>
     </div>
 
     <div class="cuoti-export-summary">

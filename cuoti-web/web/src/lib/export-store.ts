@@ -2,14 +2,12 @@ import { reactive } from 'vue'
 import {
   defaultExportSwitches,
   defaultPdfFilter,
-  defaultPrivacy,
   defaultProfileFilter,
   defaultStudentFilter,
   defaultWrongFilter,
   emptyImportSelection,
   type ExportCatalogData,
   type ExportHistoryItem,
-  type ExportPrivacyState,
   type ExportSwitchState,
   type ImportHistoryItem,
   type ImportPreviewData,
@@ -35,7 +33,6 @@ export interface ExportPageState {
   catalogError: string
   fieldsInitialized: boolean
   selectedOptionalFields: string[]
-  privacy: ExportPrivacyState
   switches: ExportSwitchState
   studentFilter: StudentFilter
   wrongFilter: WrongFilter
@@ -77,7 +74,6 @@ export const exportPageState = reactive<ExportPageState>({
   catalogError: '',
   fieldsInitialized: false,
   selectedOptionalFields: [],
-  privacy: defaultPrivacy(),
   switches: defaultExportSwitches(),
   studentFilter: defaultStudentFilter(),
   wrongFilter: defaultWrongFilter(),
