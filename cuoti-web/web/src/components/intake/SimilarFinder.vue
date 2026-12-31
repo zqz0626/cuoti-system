@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { apiGet, apiSend } from '../../api/client'
+import { askAiRun } from '../../lib/ai-run'
 import {
   candidateImages, difficultyKind, errorText, mediaSrc,
 } from '../../lib/intake'
@@ -114,6 +115,13 @@ async function findSimilar() {
     findError.value = '先选择一道来源错题'
     return
   }
+  const options = await askAiRun({
+    scenario: 'similar_question',
+    title: 'AI 找同类型题',
+    description: `基于当前错题让 AI 生成 ${count.value} 道同类型题；结果先显示为候选，勾选后再写入题库。`,
+    confirmLabel: '开始寻找',
+  })
+  if (!options) return
   finding.value = true
   findError.value = ''
   saveError.value = ''
@@ -123,9 +131,9 @@ async function findSimilar() {
     const data = await apiSend<SimilarFindResult>('POST', '/api/similar/find', {
       path: sourcePath.value,
       count: count.value,
-      configId: '',
-      standardId: '',
-      promptOverride: '',
+      configId: options.configId,
+      standardId: options.standardId,
+      promptOverride: options.promptOverride,
     })
     const list = Array.isArray(data?.items) ? data.items : []
     if (!list.length) throw new Error('模型没有返回可写入题库的同类型题，请检查提示词后重试')

@@ -107,46 +107,6 @@ export interface ExportCatalogData {
   importedFiles: ExportImportedFile[]
 }
 
-export type ExportTab = 'students' | 'wrong' | 'papers' | 'reports' | 'history'
-
-export const EXPORT_TABS: Array<{ id: ExportTab; label: string; superAdminHidden?: boolean }> = [
-  { id: 'students', label: '学生导出' },
-  { id: 'wrong', label: '题目导出' },
-  { id: 'papers', label: '组卷导出' },
-  { id: 'reports', label: '报告导出', superAdminHidden: true },
-  { id: 'history', label: '历史记录' },
-]
-
-export interface ExportZoneCopy {
-  importTitle: string
-  importDesc: string
-  exportTitle: string
-}
-
-/** 旧版 dataExportPageHtml 里各分区的导入区文案。 */
-export const EXPORT_ZONES: Record<Exclude<ExportTab, 'history'>, ExportZoneCopy> = {
-  students: {
-    importTitle: '导入学生',
-    importDesc: '上传学生导出包或包含学生的数据包，预览后选择要导入的学生；学生关联的题卡、组卷、报告、画像分析等会一并导入。',
-    exportTitle: '导出学生',
-  },
-  wrong: {
-    importTitle: '导入题目',
-    importDesc: '上传题目导出包或包含题目的数据包，预览后选择要导入的题目；勾选题目会自动选中所属学生。',
-    exportTitle: '导出题目',
-  },
-  papers: {
-    importTitle: '导入组卷',
-    importDesc: '上传组卷导出包（PDF 只读），或上传包含该学生的完整资料包（可还原为结构化组卷）。',
-    exportTitle: '导出组卷',
-  },
-  reports: {
-    importTitle: '导入报告',
-    importDesc: '上传报告导出包（PDF 只读），或上传包含该学生的完整资料包（可还原为结构化学习报告）。',
-    exportTitle: '导出报告',
-  },
-}
-
 // ===== 字段与隐私 =====
 
 export type ExportPrivacyKey =

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend, apiUpload } from '../api/client'
 import ExportOptionsPanel from '../components/ExportOptionsPanel.vue'
 import {
-  EXPORT_TABS,
-  EXPORT_ZONES,
   HISTORY_PAGE_SIZE,
   IMPORT_SET_KEYS,
   WRONG_FILTER_META,
@@ -36,7 +34,6 @@ import {
   type ExportProfile,
   type ExportReport,
   type ExportStudent,
-  type ExportTab,
   type ImportCard,
   type ImportDocument,
   type ImportHistoryItem,
@@ -66,36 +63,64 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 // ===== 地址栏 tab 同步 =====
 
-const ALL_TAB_IDS: ExportTab[] = ['students', 'wrong', 'papers', 'reports', 'history']
+const MODE_TABS = [
+  { id: 'export', label: '导出' },
+  { id: 'import', label: '导入' },
+  { id: 'history', label: '历史记录' },
+] as const
+type ExportMode = (typeof MODE_TABS)[number]['id']
+type ExportType = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
+type ExportTabValue = ExportType | 'import' | 'history'
+
+/** 导出按数据类型区分：学生资料包、题目、组卷、报告、画像分析各走对应的导出接口。 */
+const EXPORT_TYPE_TABS: Array<{ id: ExportType; label: string; superAdminHidden?: boolean }> = [
+  { id: 'students', label: '学生' },
+  { id: 'wrong', label: '题目' },
+  { id: 'papers', label: '组卷' },
+  { id: 'reports', label: '报告', superAdminHidden: true },
+  { id: 'profiles', label: '画像分析', superAdminHidden: true },
+]
+
+const ALL_TAB_IDS: ExportTabValue[] = ['students', 'wrong', 'papers', 'reports', 'profiles', 'import', 'history']
 const superAdmin = computed(() => isSuperAdmin())
 
-const requestedTab = computed<ExportTab | ''>(() => {
+const requestedTab = computed<ExportTabValue | ''>(() => {
   const raw = route.query.tab
   const value = Array.isArray(raw) ? raw[0] : raw
-  return typeof value === 'string' && (ALL_TAB_IDS as string[]).includes(value) ? value as ExportTab : ''
+  return typeof value === 'string' && (ALL_TAB_IDS as string[]).includes(value) ? value as ExportTabValue : ''
 })
-/** 与旧版一致：超级管理员看不到「报告导出」。 */
-const visibleTabs = computed(() => EXPORT_TABS.filter(tab => !(tab.superAdminHidden && superAdmin.value)))
-const availableTabIds = computed<ExportTab[]>(() => visibleTabs.value.map(tab => tab.id))
-const activeTab = computed<ExportTab>(() => {
+/** 与旧版一致：超级管理员看不到「报告」「画像分析」导出。 */
+const visibleTypeTabs = computed(() => EXPORT_TYPE_TABS.filter(tab => !(tab.superAdminHidden && superAdmin.value)))
+const availableTabIds = computed<ExportTabValue[]>(() => [...visibleTypeTabs.value.map(tab => tab.id), 'import', 'history'])
+const activeTab = computed<ExportTabValue>(() => {
   const requested = requestedTab.value
   return requested && availableTabIds.value.includes(requested) ? requested : 'students'
 })
-const zone = computed(() => {
-  const tab = activeTab.value
-  return tab === 'history' ? null : EXPORT_ZONES[tab]
-})
+const exportMode = computed<ExportMode>(() => (
+  activeTab.value === 'import' ? 'import' : activeTab.value === 'history' ? 'history' : 'export'
+))
 
 watch([activeTab, requestedTab], () => {
   if (requestedTab.value === activeTab.value) return
   void router.replace({ query: { ...route.query, tab: activeTab.value } }).catch(() => { /* 导航被取消时忽略 */ })
 }, { immediate: true })
 
-function switchTab(tab: ExportTab): void {
+function switchTab(tab: ExportTabValue): void {
   if (!availableTabIds.value.includes(tab) || activeTab.value === tab) return
   setMessage('')
   state.historyPage = 1
   void router.replace({ query: { ...route.query, tab } }).catch(() => { /* 导航被取消时忽略 */ })
+}
+
+/** 顶层模式切换：进入「导出」时回到上次数据类型（默认学生）；导入/历史走各自的 tab。 */
+const lastExportType = ref<ExportType>('students')
+watch(activeTab, tab => { if (tab !== 'import' && tab !== 'history') lastExportType.value = tab })
+function switchMode(mode: ExportMode): void {
+  if (mode === 'export') {
+    if (exportMode.value !== 'export') switchTab(lastExportType.value)
+    return
+  }
+  switchTab(mode)
 }
 
 // ===== 消息 / 错误 =====
@@ -616,17 +641,12 @@ async function exportProfiles(): Promise<void> {
 
 // ===== 直接复制给账号（仅超级管理员） =====
 
-const showTransferCard = computed(() => superAdmin.value && (
-  activeTab.value === 'wrong'
-  || activeTab.value === 'papers'
-  || activeTab.value === 'reports'
-  || (activeTab.value === 'students' && state.studentSubTab === 'students')
-))
+const showTransferCard = computed(() => superAdmin.value && exportMode.value === 'export')
 
 const canTransfer = computed(() => {
   if (!state.transferTargetId) return false
   const tab = activeTab.value
-  if (tab === 'students') return state.studentSubTab === 'students' && validSelectedStudentIds.value.length > 0 && selectedFieldKeys.value.length > 0
+  if (tab === 'students') return validSelectedStudentIds.value.length > 0 && selectedFieldKeys.value.length > 0
   if (tab === 'wrong') return validSelectedCardIds.value.length > 0 && selectedFieldKeys.value.length > 0
   if (tab === 'papers' || tab === 'reports') return validSelectedPdfIds.value.length > 0
   return false
@@ -644,7 +664,6 @@ const transferHint = computed(() => {
 function buildTransferPayload(): Record<string, unknown> | null {
   const tab = activeTab.value
   if (tab === 'students') {
-    if (state.studentSubTab !== 'students') return null
     if (!validSelectedStudentIds.value.length || !selectedFieldKeys.value.length) return null
     return studentExportPayload()
   }
@@ -1086,19 +1105,33 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="v2-view cuoti-export-page" data-testid="export-view">
-<div class="cuoti-export-tabs" role="tablist" aria-label="导入导出分类">
-          <button
-            v-for="tab in visibleTabs"
-            :key="tab.id"
-            class="cuoti-export-tab"
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === tab.id"
-            :data-active="activeTab === tab.id ? 'true' : 'false'"
-            :data-testid="`export-tab-${tab.id}`"
-            @click="switchTab(tab.id)"
-          >{{ tab.label }}</button>
-        </div>
+    <div class="cuoti-export-tabs cuoti-export-mode-tabs" role="tablist" aria-label="导入导出">
+      <button
+        v-for="mode in MODE_TABS"
+        :key="mode.id"
+        class="cuoti-export-tab"
+        type="button"
+        role="tab"
+        :aria-selected="exportMode === mode.id"
+        :data-active="exportMode === mode.id ? 'true' : 'false'"
+        :data-testid="`export-tab-${mode.id}`"
+        @click="switchMode(mode.id)"
+      >{{ mode.label }}</button>
+    </div>
+
+    <div v-if="exportMode === 'export'" class="cuoti-export-tabs cuoti-export-type-tabs" role="tablist" aria-label="导出数据类型">
+      <button
+        v-for="tab in visibleTypeTabs"
+        :key="tab.id"
+        class="cuoti-export-tab"
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === tab.id"
+        :data-active="activeTab === tab.id ? 'true' : 'false'"
+        :data-testid="`export-tab-${tab.id}`"
+        @click="switchTab(tab.id)"
+      >{{ tab.label }}</button>
+    </div>
 
     <section v-if="state.catalogLoading && !state.catalog" class="cuoti-account-card">
       <div class="cuoti-account-note">正在读取可导出的数据…</div>
@@ -1110,13 +1143,13 @@ onBeforeUnmount(() => {
     </section>
 
     <template v-else>
-      <section v-if="activeTab !== 'history' && zone && catalog" class="cuoti-export-import-zone">
+      <section v-if="exportMode === 'import' && catalog" class="cuoti-export-import-zone" data-testid="import-zone">
         <div class="cuoti-export-import-zone-main">
           <span class="cuoti-export-import-zone-icon" aria-hidden="true">↑</span>
           <div>
-            <span class="cuoti-export-zone-kicker">导入区</span>
-            <h2>{{ zone.importTitle }}</h2>
-            <p>{{ zone.importDesc }}</p>
+            <span class="cuoti-export-zone-kicker">导入数据包</span>
+            <h2>上传并预览要导入的内容</h2>
+            <p>数据包可以包含学生、题目、组卷、报告和画像分析；上传后先预览并勾选，确认后才会写入当前账号。学生关联的题卡、组卷、报告、画像分析等会一并导入。</p>
           </div>
         </div>
         <div class="import-zone-actions">
@@ -1125,6 +1158,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </section>
+
       <input ref="fileInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden @change="onImportFileChange">
 
       <div v-if="state.message" class="cuoti-export-message-row">
@@ -1235,33 +1269,9 @@ onBeforeUnmount(() => {
         </template>
       </section>
 
-      <template v-else-if="catalog">
+      <template v-else-if="exportMode === 'export' && catalog">
         <!-- ===== 学生导出 ===== -->
         <div v-if="activeTab === 'students'" class="cuoti-export-zone" data-testid="students-panel">
-          <div class="cuoti-export-zone-head">
-            <span class="cuoti-export-zone-kicker">导出区</span>
-            <h2>{{ state.studentSubTab === 'profiles' ? '导出学生画像分析' : '导出学生' }}</h2>
-          </div>
-          <div class="cuoti-export-subtabs" role="tablist" aria-label="学生导出类型">
-            <button
-              type="button"
-              role="tab"
-              class="cuoti-export-subtab"
-              :data-active="state.studentSubTab === 'students' ? 'true' : 'false'"
-              :aria-selected="state.studentSubTab === 'students'"
-              @click="state.studentSubTab = 'students'"
-            >学生资料</button>
-            <button
-              type="button"
-              role="tab"
-              class="cuoti-export-subtab"
-              :data-active="state.studentSubTab === 'profiles' ? 'true' : 'false'"
-              :aria-selected="state.studentSubTab === 'profiles'"
-              @click="state.studentSubTab = 'profiles'"
-            >画像分析</button>
-          </div>
-
-          <template v-if="state.studentSubTab === 'students'">
             <div class="cuoti-export-tab-body">
               <div class="cuoti-export-workbench">
                 <div class="cuoti-export-pool">
@@ -1358,6 +1368,7 @@ onBeforeUnmount(() => {
                       @click="exportStudents"
                     >{{ state.busy === 'students' ? '正在生成…' : '导出已选学生 ZIP' }}</button>
                     <small>导出包包含该学生所选的关联资料（题卡与同类型题、组卷、学习报告、画像分析、其他文档、原导入 PDF），并附带对应 PDF。</small>
+                    <small class="export-tasks-hint">人数较多或资料包较大时，可到 <RouterLink to="/tasks">后台任务</RouterLink> 提交「后台导出所选学生（ZIP）」，完成后在那里下载。</small>
                   </div>
                 </aside>
               </div>
@@ -1415,14 +1426,15 @@ onBeforeUnmount(() => {
                 @toggle-privacy="togglePrivacy"
               />
             </div>
-          </template>
+        </div>
 
-          <template v-else>
-            <div class="cuoti-export-tab-body">
-              <section class="cuoti-account-card cuoti-export-filter-card">
-                <div class="cuoti-export-section-head">
-                  <div>
-                    <h3>筛选学生画像分析</h3>
+        <!-- ===== 画像分析导出 ===== -->
+        <div v-else-if="activeTab === 'profiles'" class="cuoti-export-zone" data-testid="profiles-panel">
+          <div class="cuoti-export-tab-body">
+            <section class="cuoti-account-card cuoti-export-filter-card">
+              <div class="cuoti-export-section-head">
+                <div>
+                  <h3>筛选学生画像分析</h3>
                     <p class="cuoti-export-filter-sub">可以搜索标题、学生、摘要，并按学生、年级、置信度和生成日期筛选。</p>
                   </div>
                 </div>
@@ -1500,16 +1512,11 @@ onBeforeUnmount(() => {
                   >{{ state.busy === 'profiles' ? '正在生成…' : '导出学生画像分析 ZIP' }}</button>
                 </div>
               </section>
-            </div>
-          </template>
+          </div>
         </div>
 
         <!-- ===== 题目导出 ===== -->
         <div v-else-if="activeTab === 'wrong'" class="cuoti-export-zone" data-testid="wrong-panel">
-          <div class="cuoti-export-zone-head">
-            <span class="cuoti-export-zone-kicker">导出区</span>
-            <h2>导出题目</h2>
-          </div>
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
@@ -1650,10 +1657,6 @@ onBeforeUnmount(() => {
 
         <!-- ===== 组卷 / 报告导出 ===== -->
         <div v-else class="cuoti-export-zone" data-testid="pdf-panel">
-          <div class="cuoti-export-zone-head">
-            <span class="cuoti-export-zone-kicker">导出区</span>
-            <h2>导出{{ pdfLabel }}</h2>
-          </div>
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
@@ -1795,8 +1798,10 @@ onBeforeUnmount(() => {
           <p v-else class="v2-hint transfer-hint">仅超级管理员可见。复制会给目标账号创建一份独立副本，当前账号的数据保留；当前所选字段与隐私设置一并生效。</p>
         </section>
 
+      </template>
+
         <!-- ===== 已导入的只读 PDF ===== -->
-        <section v-if="catalog.importedFiles.length" class="cuoti-imported-files-panel">
+        <section v-if="exportMode === 'import' && catalog?.importedFiles?.length" class="cuoti-imported-files-panel">
           <div class="cuoti-imported-files-head">
             <span class="cuoti-imported-files-icon" aria-hidden="true">PDF</span>
             <div>
@@ -1805,7 +1810,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="cuoti-imported-files-list">
-            <div v-for="file in catalog.importedFiles" :key="String(file.id)" class="cuoti-imported-file-row">
+            <div v-for="file in catalog?.importedFiles || []" :key="String(file.id)" class="cuoti-imported-file-row">
               <div class="cuoti-imported-file-info">
                 <strong>{{ file.title || file.name || '导入的 PDF' }}</strong>
                 <small>{{ [file.student, file.kind === 'paper_pdf' ? '组卷' : '报告', formatAccountDate(file.createdAt)].filter(Boolean).join(' · ') }}</small>
@@ -1819,7 +1824,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
-      </template>
     </template>
 
     <!-- ===== 导入预览弹窗 ===== -->
@@ -2054,6 +2058,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .export-intro-head { display: grid; gap: 4px; }
 .export-intro-head .cuoti-export-tabs { margin-top: 10px; justify-self: start; }
+.cuoti-export-mode-tabs { margin-top: 0; justify-self: start; }
+.cuoti-export-type-tabs { margin-top: 10px; justify-self: start; }
+.export-tasks-hint a { color: var(--cuoti-accent); font-weight: 600; }
 .import-zone-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .import-zone-actions .cuoti-btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
 .export-include-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }

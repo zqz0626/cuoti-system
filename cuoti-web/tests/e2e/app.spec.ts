@@ -118,7 +118,7 @@ test('Vue AI 设置：模型配置、默认项只读、自定义标准与大纲�
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
-  await page.goto('/app/#/settings')
+  await page.goto('/app/#/settings?tab=ai')
   const view = page.getByTestId('ai-settings-view')
   await expect(view).toBeVisible()
   await expect(page.getByTestId('ai-status')).toHaveText('模型未启用')

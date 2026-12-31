@@ -219,7 +219,13 @@ export function normalizeProfileResult(value: unknown): StudentProfileResult {
 }
 
 /** 画像分析接口请求体（scenario/data 与旧版 runStudentProfileAi 一致）。 */
-export function buildStudentProfilePayload(student: StudentSummary): Record<string, unknown> {
+export interface StudentProfileAiOptions {
+  configId?: string
+  standardId?: string
+  promptOverride?: string
+}
+
+export function buildStudentProfilePayload(student: StudentSummary, options?: StudentProfileAiOptions): Record<string, unknown> {
   const cards = student.cards || []
   return {
     scenario: 'student_profile',
@@ -245,9 +251,9 @@ export function buildStudentProfilePayload(student: StudentSummary): Record<stri
       })),
     },
     images: [],
-    promptOverride: '',
-    configId: '',
-    standardId: '',
+    promptOverride: options?.promptOverride || '',
+    configId: options?.configId || '',
+    standardId: options?.standardId || '',
   }
 }
 
@@ -255,14 +261,14 @@ export function buildStudentProfilePayload(student: StudentSummary): Record<stri
  * 调用 POST /api/analysis（学生画像）。该接口与旧版一致返回扁平结构 {ok, scenario, mode, model, data}，
  * 自带 model 供保存画像历史使用；401 时与 client.ts 一样跳转登录页。
  */
-export async function runStudentProfileAi(student: StudentSummary): Promise<StudentProfileAiRun> {
+export async function runStudentProfileAi(student: StudentSummary, options?: StudentProfileAiOptions): Promise<StudentProfileAiRun> {
   let response: Response
   try {
     response = await fetch('/api/analysis', {
       method: 'POST',
       headers: { accept: 'application/json', 'content-type': 'application/json' },
       credentials: 'same-origin',
-      body: JSON.stringify(buildStudentProfilePayload(student)),
+      body: JSON.stringify(buildStudentProfilePayload(student, options)),
     })
   } catch (cause) {
     throw new ApiError((cause as Error).message || 'AI 分析请求失败，请检查网络后重试', 0)

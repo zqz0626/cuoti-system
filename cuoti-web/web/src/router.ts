@@ -13,7 +13,7 @@ import AdminOverviewView from './views/AdminOverviewView.vue'
 import AdminAccountsView from './views/AdminAccountsView.vue'
 import DataAuditView from './views/DataAuditView.vue'
 import TasksView from './views/TasksView.vue'
-import AiSettingsView from './views/AiSettingsView.vue'
+import SettingsView from './views/SettingsView.vue'
 import HelpView from './views/HelpView.vue'
 import LoginView from './views/auth/LoginView.vue'
 import RegisterView from './views/auth/RegisterView.vue'
@@ -41,7 +41,7 @@ const router = createRouter({
     { path: '/admin/accounts', name: 'adminAccounts', component: AdminAccountsView, meta: { title: '账号管理' } },
     { path: '/admin/audit', name: 'adminAudit', component: DataAuditView, meta: { title: '数据审计' } },
     { path: '/tasks', name: 'tasks', component: TasksView, meta: { title: '后台任务' } },
-    { path: '/settings', name: 'settings', component: AiSettingsView, meta: { title: 'AI 设置' } },
+    { path: '/settings', name: 'settings', component: SettingsView, meta: { title: '设置' } },
     { path: '/help', name: 'help', component: HelpView, meta: { title: '帮助' } },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },
   ],

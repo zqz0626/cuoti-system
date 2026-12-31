@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { apiSend } from '../../api/client'
+import { askAiRun } from '../../lib/ai-run'
+import type { AiRunSelection } from '../../lib/ai-run'
 import { errorText } from '../../lib/intake'
 import type { SimilarAnalysisDraft, SimilarAnalyzeResponse, SimilarSource } from '../../lib/intake'
 import { renderMarkdown } from '../../lib/markdown'
@@ -25,6 +27,7 @@ const editing = ref(false)
 const saving = ref(false)
 const saveError = ref('')
 const saveMessage = ref('')
+const loadedOnce = ref(false)
 
 const sourceLabel = computed(() => {
   const parts = [source.value.student, source.value.topic, source.value.date].filter(Boolean).map(String)
@@ -51,7 +54,22 @@ function normalizeAnalysis(raw: SimilarAnalysisDraft | null | undefined): Simila
   }
 }
 
-async function load() {
+async function requestAnalysis() {
+  if (busy.value) return
+  const options = await askAiRun({
+    scenario: 'similar_analysis',
+    title: 'AI 分析同类型题',
+    description: '对当前同类型题生成解题思路与答案；结果会先显示，可编辑后再写回题卡。',
+    confirmLabel: '开始分析',
+  })
+  if (!options) {
+    if (!loadedOnce.value) emit('close')
+    return
+  }
+  await load(options)
+}
+
+async function load(options: AiRunSelection) {
   if (busy.value) return
   busy.value = true
   loading.value = true
@@ -61,9 +79,9 @@ async function load() {
   try {
     const data = await apiSend<SimilarAnalyzeResponse>('POST', '/api/similar/analyze', {
       path: props.path,
-      configId: '',
-      standardId: '',
-      promptOverride: '',
+      configId: options.configId,
+      standardId: options.standardId,
+      promptOverride: options.promptOverride,
     })
     const analysis = normalizeAnalysis(data?.analysis)
     if (!analysis.answer && !analysis.analysis) throw new Error('模型没有返回可用的题目分析')
@@ -71,6 +89,7 @@ async function load() {
     source.value = data?.source || {}
     model.value = data?.model || ''
     editing.value = false
+    loadedOnce.value = true
   } catch (cause) {
     error.value = errorText(cause, '同类型题分析失败')
   } finally {
@@ -81,7 +100,7 @@ async function load() {
 
 async function retry() {
   error.value = ''
-  await load()
+  await requestAnalysis()
 }
 
 async function writeBack() {
@@ -123,7 +142,7 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  void load()
+  void requestAnalysis()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>

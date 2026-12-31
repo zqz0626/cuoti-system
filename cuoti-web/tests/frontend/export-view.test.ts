@@ -214,6 +214,10 @@ describe('DataExportView smoke', () => {
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('学生导出包已生成并开始下载')
 
     // 导入预览
+    await wrapper.find('[data-testid="export-tab-import"]').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(router.currentRoute.value.query.tab).toBe('import')
     const fileInput = wrapper.find('input[type="file"]')
     const file = new File([new Uint8Array([1, 2, 3])], 'demo.zip', { type: 'application/zip' })
     Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([1, 2, 3]).buffer })
@@ -334,15 +338,13 @@ describe('DataExportView smoke', () => {
     exportCall = calls.filter(call => call.url === '/api/data/export').pop()
     expect(exportCall?.body).toEqual({ reportIds: ['r1'] })
 
-    // 画像导出
-    await wrapper.find('[data-testid="export-tab-students"]').trigger('click')
+    // 画像导出（独立的数据类型）
+    await wrapper.find('[data-testid="export-tab-profiles"]').trigger('click')
     await flushPromises()
     await nextTick()
-    const subtabs = wrapper.findAll('.cuoti-export-subtab')
-    await subtabs[1].trigger('click')
-    await nextTick()
+    expect(router.currentRoute.value.query.tab).toBe('profiles')
     expect(wrapper.text()).toContain('张三画像')
-    await wrapper.find('[data-testid="students-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-testid="profiles-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
     await nextTick()
     await wrapper.find('[data-testid="export-profiles-submit"]').trigger('click')
     await flushPromises()

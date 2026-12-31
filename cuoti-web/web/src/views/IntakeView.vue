@@ -6,6 +6,7 @@ import AiDraftPanel from '../components/intake/AiDraftPanel.vue'
 import NewStudentDialog from '../components/intake/NewStudentDialog.vue'
 import SimilarAnalysisPanel from '../components/intake/SimilarAnalysisPanel.vue'
 import SimilarFinder from '../components/intake/SimilarFinder.vue'
+import { askAiRun } from '../lib/ai-run'
 import StudentPicker from '../components/intake/StudentPicker.vue'
 import {
   DEFAULT_CAUSES, DEFAULT_DIFFICULTIES, DEFAULT_STATUSES, MAX_IMAGE_BYTES,
@@ -382,6 +383,14 @@ async function analyzeWrong() {
     wrongError.value = '先填原题，或上传一张题目图片'
     return
   }
+  const options = await askAiRun({
+    scenario: 'intake',
+    title: 'AI 分析错题',
+    description: '把当前题目发送给模型，分析结果先填入草稿；确认无误后再保存到题库。',
+    confirmLabel: '开始分析',
+    fallbackLabel: '用本地规则分析',
+  })
+  if (!options) return
   wrongAnalyzing.value = true
   wrongError.value = ''
   try {
@@ -393,9 +402,9 @@ async function analyzeWrong() {
       source: wrongForm.source,
       image: wrongForm.image,
       answerImage: wrongForm.answerImage,
-      promptOverride: '',
-      configId: '',
-      standardId: '',
+      promptOverride: options.promptOverride,
+      configId: options.configId,
+      standardId: options.standardId,
     })
     if (!data || typeof data !== 'object') throw new Error('模型没有返回可用的分析结果')
     const draft: IntakeDraft = { ...data }
@@ -497,6 +506,13 @@ async function analyzeSimilarDraft() {
     similarError.value = '先填原题，或上传一张题目图片'
     return
   }
+  const options = await askAiRun({
+    scenario: 'similar_analysis',
+    title: 'AI 分析同类型题',
+    description: '对当前同类型题生成解题思路与答案；分析结果会先作为草稿显示，确认后再保存。',
+    confirmLabel: '开始分析',
+  })
+  if (!options) return
   similarAnalyzing.value = true
   similarError.value = ''
   try {
@@ -511,9 +527,9 @@ async function analyzeSimilarDraft() {
       point: similarForm.point,
       source: similarForm.source || '手动录入',
       tags: similarTags.value,
-      promptOverride: '',
-      configId: '',
-      standardId: '',
+      promptOverride: options.promptOverride,
+      configId: options.configId,
+      standardId: options.standardId,
     })
     const analysis = data?.analysis || {}
     if (!analysis.answer && !analysis.analysis) throw new Error('模型没有返回可用的题目分析')

@@ -32,7 +32,7 @@ cuoti-web/
 │  ├─ src/main/resources/            application.yml、提示词/字段/分类/帮助资源
 │  └─ src/test/java/com/cuoti/web/   集成测试（临时库 + 临时 home）
 ├─ web/                 前端源码（Vue 3 + TypeScript + Vite）→ 构建到 public/app/
-│  ├─ src/views/        全部页面（总览/学生/题库/录入/组卷/报告/导入导出/个人资料/管理概览/账号管理/数据审计/后台任务/AI 设置/帮助/登录注册找回）
+│  ├─ src/views/        全部页面（总览/学生/题库/录入/组卷/报告/导入导出/个人资料/设置（含 AI 设置）/管理概览/账号管理/数据审计/后台任务/帮助/登录注册找回）
 │  ├─ src/api/          接口客户端；src/components/ 组件；src/lib/ 纯逻辑；src/styles/ 样式
 │  ├─ src/router.ts     /app/ 路由（hash）+ 登录守卫
 │  └─ vite.config.ts    base=/app/、/api 代理到 8080、outDir=../public/app
@@ -52,19 +52,20 @@ cuoti-web/
 所有页面都在 `/app/`（Vue 3 + TypeScript，hash 路由）：
 
 - 登录/注册/找回密码：`#/login`、`#/register`、`#/reset-password`（独立无侧栏布局；密码登录 + 邮箱验证码登录；旧地址 `/login`、`/register`、`/reset-password` 由 Java 302 到对应路由）。
-- 普通用户 / 本地模式：总览（`#/overview`）、学生（`#/students`）、题库（`#/bank`）、录入（`#/intake?kind=wrong|similar`）、组卷（`#/compose`、`#/compose/history`）、报告（`#/report`、`#/report/history`）、AI 设置（`#/settings`）、后台任务（`#/tasks`）；登录账号还会看到导入导出（`#/export?tab=students|wrong|papers|reports|history`）与个人资料（`#/account`）；帮助（`#/help`）。
-- 超级管理员：登录后默认进入管理概览（`#/admin`），侧栏为 账号管理（`#/admin/accounts?tab=changes|approval|status`）、数据审计（`#/admin/audit?tab=accounts|archives|events`）、个人资料与超管帮助。
-- 顶栏有主题切换（浅色/深色，localStorage 保存）、刷新、帮助、账号与退出。
-- 交互约定（与旧版一致）：侧栏二级导航（录入/组卷/报告/账号管理/数据审计/导入导出）默认收起，各组独立展开/收起（点开其他分组不会收起已展开的分组），进入对应页面或子页时自动展开所在分组并高亮；删除、注销、拒绝等危险操作统一使用页内确认弹窗（支持取消、遮罩、Esc，处理中禁用按钮），不使用浏览器原生 `confirm`/`alert`；学生列表每页 6/12/24/48、错题记录 5/10/20、题库 5/10/20/50，每页条数保存在 localStorage `cuoti-page-sizes-v5`；翻页/筛选后选中学生自动跟随当前页。顶栏标题跟随录入类型（错题录入/同类型题录入）、导入导出标签、账号管理/数据审计标签变化。
+- 普通用户 / 本地模式：总览（`#/overview`）、学生（`#/students`）、题库（`#/bank`）、录入（`#/intake?kind=wrong|similar`）、组卷（`#/compose`、`#/compose/history`）、报告（`#/report`、`#/report/history`）、导入导出（`#/export?tab=students|wrong|papers|reports|profiles|import|history`，单个一级链接，在报告下面）、后台任务（`#/tasks`，在导入导出下面）。个人资料（`#/account`）、设置（`#/settings?tab=account|page|ai`）和帮助（`#/help`）在右上角，不在左侧导航。
+- 超级管理员：登录后默认进入管理概览（`#/admin`），侧栏为 管理概览、账号管理（`#/admin/accounts?tab=changes|approval|status`）、数据审计（`#/admin/audit?tab=accounts|archives|events`）、导入导出、后台任务；右上角同样有 设置 / 帮助 / 账号。
+- 顶栏：主题图标（仅太阳/月亮 SVG，切换浅色/深色，localStorage `cuoti-theme-v2`）、设置、帮助、账号头像与显示名（进入个人资料）；不再有全局刷新与退出按钮，退出登录在「设置 → 账号设置」。
+- 交互约定（与旧版一致）：侧栏二级导航（录入/组卷/报告/账号管理/数据审计）默认收起，各组独立展开/收起（点开其他分组不会收起已展开的分组），进入对应页面或子页时自动展开所在分组并高亮；删除、注销、拒绝等危险操作统一使用页内确认弹窗（支持取消、遮罩、Esc，处理中禁用按钮），不使用浏览器原生 `confirm`/`alert`；学生列表每页 6/12/24/48、错题记录 5/10/20、题库 5/10/20/50，每页条数保存在 localStorage `cuoti-page-sizes-v5`（设置 → 页面设置里也可以修改/恢复默认）；翻页/筛选后选中学生自动跟随当前页。顶栏标题跟随录入类型（错题录入/同类型题录入）、账号管理/数据审计标签变化；导入导出固定为“导入导出”。
+- 设置页：账号设置（账户安全：修改密码、申请修改邮箱/注销、查看与撤回申请、退出登录）、页面设置（主题、默认每页条数）、AI 设置（原 AI 设置页整体内嵌）；个人资料页只负责头像与资料编辑。各 AI 操作（录入/同类型题/题卡 AI 分析、找同类型题、学生画像、生成报告）在调用前弹出统一「AI 确认」框，临时选择模型配置、提示词大纲、分析标准并预览最终提示词；页面内不再内联摆放 AI 生成设置。
 
-主要功能：学生新增/改年级、学生画像 AI 分析与历史、题卡查看/编辑/复习次数/状态、AI 错题分析草稿与同类型题查找/保存/分析、组卷（筛选/推荐/预览/保存/录结果/PDF）、学习报告（生成/编辑/保存/历史/PDF）、导入导出（学生/题目/组卷/报告/画像导出、自定义字段与匿名隐私、ZIP 导入预览确认、历史记录、超管直接复制）、个人资料（资料/头像裁剪/改密/账号申请）、管理概览、账号管理（信息变更/账号审批/账号状态）、数据审计（账号数据/注销归档/操作记录与详情分栏）、后台任务（PDF / data-export，Mongo 持久化队列）、AI 设置（模型配置/分析标准/提示词大纲/测试连接/预览）。
+主要功能：学生新增/改年级、学生画像 AI 分析与历史、题卡查看/编辑/复习次数/状态、AI 错题分析草稿与同类型题查找/保存/分析、组卷（筛选/推荐/预览/保存/录结果/PDF）、学习报告（生成/编辑/保存/历史/PDF）、导入导出（顶层 导出/导入/历史记录 三模式；导出数据类型 学生/题目/组卷/报告/画像分析 各走对应接口与字段/隐私设置、ZIP 导入预览确认、历史记录、超管直接复制；与后台任务的关系在页面内提示）、个人资料（头像裁剪/资料编辑）、管理概览、账号管理（信息变更/账号审批/账号状态）、数据审计（账号数据/注销归档/操作记录与详情分栏）、后台任务（PDF / data-export，Mongo 持久化队列）、设置（账号设置/页面设置/AI 设置）与统一 AI 确认弹窗。
 
 ## 环境变量与配置（摘要）
 
 - `CUOTI_HOME`（默认 `~/.cuoti-system`）：`config.json`（题库 root 等）、`mongo.json`（MongoDB URI/DB）、`ai-settings-accounts/<账号>.json`（每账号 AI 配置与提示词，密钥只在服务端）。
 - `MONGODB_URI` / `MONGODB_DB` 覆盖 Mongo 配置；Java 版只支持 MongoDB，没有文件模式回退。
 - `CUOTI_WEB_PORT`（默认 8080）、`CUOTI_SESSION_SECRET`（两端兼容的会话 HMAC 密钥，启用账号时必须设置稳定值）、`CUOTI_PASSWORD` / `CUOTI_USERNAME`（首次空库创建超级管理员）、`CUOTI_REGISTRATION_MODE`（approval/open/disabled）、`CUOTI_SMTP_*`（验证码邮件）、`CUOTI_CHROME` / `CUOTI_EDGE`（PDF 浏览器路径）、`CUOTI_JOB_WORKER=0`（仅关闭 Java 后台任务 worker）、`CUOTI_JOB_CONCURRENCY` / `CUOTI_PDF_CONCURRENCY`。
-- 应用内「AI 设置」可配置兼容 OpenAI 的多模态模型（TTS 等不涉及）；不配置 AI 时，录入/题库/组卷照常可用（AI 分析草稿会回退本地规则草稿）。
+- 应用内「设置 → AI 设置」可配置兼容 OpenAI 的多模态模型（TTS 等不涉及）；不配置 AI 时，录入/题库/组卷照常可用（AI 分析草稿会回退本地规则草稿）。
 
 ## 数据、备份与隐私
 

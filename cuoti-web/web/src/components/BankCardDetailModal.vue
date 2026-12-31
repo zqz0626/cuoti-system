@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiSend } from '../api/client'
+import { askAiRun } from '../lib/ai-run'
 import { askConfirm } from '../lib/confirm'
 import { normalizeTagList } from '../lib/core/tags.js'
 import { assetUrl, renderMarkdown } from '../lib/markdown'
@@ -422,13 +423,21 @@ async function saveEdit(): Promise<void> {
 async function analyzeCard(): Promise<void> {
   const d = detail.value
   if (!d || aiBusy.value) return
+  const similar = isSimilar.value
+  const options = await askAiRun({
+    scenario: similar ? 'similar_analysis' : 'single_question',
+    title: similar ? 'AI 分析同类型题' : 'AI 分析题目',
+    description: similar ? '对这张同类型题生成解题思路与答案，结果会先显示，确认后再写回题卡。' : '对当前错题做 AI 分析，结果会与本卡字段对照，确认后再应用。',
+    confirmLabel: '开始分析',
+  })
+  if (!options) return
   const path = currentPath.value
   aiBusy.value = true
   aiError.value = ''
   try {
     if (isSimilar.value) {
       const data = await apiSend<SimilarAnalyzeResult>('POST', '/api/similar/analyze', {
-        path, configId: '', standardId: '', promptOverride: '',
+        path, configId: options.configId, standardId: options.standardId, promptOverride: options.promptOverride,
       })
       if (currentPath.value !== path) return
       const analysis = data?.analysis || {}
@@ -450,7 +459,12 @@ async function analyzeCard(): Promise<void> {
         sourceLabel: [source.topic, source.date].filter(Boolean).join(' · '),
       }
     } else {
-      const result = await apiSend<Record<string, unknown>>('POST', '/api/analysis', buildCardAnalysisPayload(d))
+      const result = await apiSend<Record<string, unknown>>('POST', '/api/analysis', {
+        ...buildCardAnalysisPayload(d),
+        configId: options.configId,
+        standardId: options.standardId,
+        promptOverride: options.promptOverride,
+      })
       if (currentPath.value !== path) return
       if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('模型没有返回可用的分析结果')
       const current = {
@@ -507,12 +521,19 @@ async function applyAiCompare(): Promise<void> {
 async function findSimilar(): Promise<void> {
   const d = detail.value
   if (!d || aiBusy.value || isSimilar.value) return
+  const options = await askAiRun({
+    scenario: 'similar_question',
+    title: 'AI 找同类型题',
+    description: '基于当前错题让 AI 生成 3 道同类型题；结果先显示为候选，勾选后再写入题库。',
+    confirmLabel: '开始寻找',
+  })
+  if (!options) return
   const path = currentPath.value
   aiBusy.value = true
   aiError.value = ''
   try {
     const data = await apiSend<SimilarFindResult>('POST', '/api/similar/find', {
-      path, configId: '', standardId: '', promptOverride: '', count: 3,
+      path, configId: options.configId, standardId: options.standardId, promptOverride: options.promptOverride, count: 3,
     })
     if (currentPath.value !== path) return
     const items = Array.isArray(data?.items) ? data.items : []
@@ -691,7 +712,7 @@ async function applySimilarAnalysis(): Promise<void> {
 
           <div v-if="aiError" class="cuoti-error card-ai-error">
             AI 分析失败：{{ aiError }}
-            <RouterLink to="/settings">去 AI 设置</RouterLink>
+            <RouterLink to="/settings?tab=ai">去 AI 设置</RouterLink>
           </div>
           <div v-if="notice" class="card-notice" :data-error="noticeIsError ? 'true' : 'false'">{{ notice }}</div>
 

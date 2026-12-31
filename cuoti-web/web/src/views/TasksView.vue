@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { apiGet, apiSend } from '../api/client'
+import { RouterLink } from 'vue-router'
 import { formatFileSize, formatJobTime, isJobActive, jobTypeLabel } from '../lib/job-utils'
 import type { ExportCatalog, Job } from '../types'
 import StatusPill from '../components/StatusPill.vue'
@@ -113,13 +114,17 @@ async function retry(job: Job) {
 
 <template>
   <div class="v2-view" data-testid="tasks-view">
+    <p class="v2-hint tasks-intro">
+      后台任务用于耗时较长的导出：学生完整资料包（ZIP，含关联题卡、组卷、报告、画像分析等）与 PDF 生成，提交后可在本页查看进度、下载结果。轻量的按类型导出、导入和导入导出历史，请到 <RouterLink to="/export">导入导出</RouterLink> 完成；那边选中的学生如需整包后台生成，也可以在这里再勾选提交。
+    </p>
+
     <div class="cuoti-panel">
       <div class="cuoti-panel-head">
         <h3>后台数据导出</h3>
         <span>大文件在后台生成，关闭页面也不会中断</span>
       </div>
       <div v-if="!students.length" class="cuoti-empty-mini">
-        暂无可导出的学生（需要 MongoDB 工作区已有学生数据）。也可以先前往 <a href="/">旧版界面</a> 新增学生。
+        暂无可导出的学生（需要 MongoDB 工作区已有学生数据）。也可以先前往 <RouterLink to="/students">学生</RouterLink> 新增学生。
       </div>
       <template v-else>
         <div class="v2-toolbar">

@@ -20,8 +20,9 @@ async function makeRouter(initial = '/overview') {
       { path: '/compose/history', component: Dummy, meta: { title: '组卷历史' } },
       { path: '/report', component: Dummy, meta: { title: '生成报告' } },
       { path: '/report/history', component: Dummy, meta: { title: '报告历史' } },
+      { path: '/export', component: Dummy, meta: { title: '导入导出' } },
       { path: '/account', component: Dummy, meta: { title: '个人资料' } },
-      { path: '/settings', component: Dummy, meta: { title: 'AI 设置' } },
+      { path: '/settings', component: Dummy, meta: { title: '设置' } },
       { path: '/tasks', component: Dummy, meta: { title: '后台任务' } },
       { path: '/help', component: Dummy, meta: { title: '帮助' } },
     ],
@@ -157,6 +158,38 @@ describe('App 外壳细节（与旧版一致）', () => {
     await flushPromises()
     await expect(actionResult).resolves.toBe(true)
     expect(confirmState.open).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('侧栏顺序固定（导入导出在报告下、后台任务在导入导出下），右上角只有图标主题切换、设置、帮助与账号', async () => {
+    const router = await makeRouter('/overview')
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    const labels = wrapper.findAll('.cuoti-side-nav > a.cuoti-side-link, .cuoti-side-nav > .cuoti-nav-group > .cuoti-side-parent')
+      .map(node => node.text().replace(/\s+/g, ''))
+    expect(labels).toEqual(['总览', '学生', '题库', '录入', '组卷', '报告', '导入导出', '后台任务'])
+
+    const actions = wrapper.find('.cuoti-head-actions')
+    const themeButton = actions.find('.cuoti-theme')
+    expect(themeButton.exists()).toBe(true)
+    expect(themeButton.findAll('svg').length).toBe(1)
+    expect(themeButton.text()).toBe('')
+    expect(themeButton.attributes('aria-label')).toMatch(/切换到(深色|浅色)/)
+    expect(actions.text()).toContain('设置')
+    expect(actions.text()).toContain('帮助')
+    expect(actions.text()).not.toContain('刷新')
+    expect(actions.text()).not.toContain('退出')
+    expect(wrapper.find('a[href="/logout"]').exists()).toBe(false)
+
+    await router.push('/settings')
+    await flushPromises()
+    expect(wrapper.find('#view-title').text()).toBe('设置')
+    await router.push('/export?tab=wrong')
+    await flushPromises()
+    expect(wrapper.find('#view-title').text()).toBe('导入导出')
+    await router.push('/account')
+    await flushPromises()
+    expect(wrapper.find('#view-title').text()).toBe('个人资料')
     wrapper.unmount()
   })
 })

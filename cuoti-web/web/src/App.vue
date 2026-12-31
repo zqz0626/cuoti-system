@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
+import AiRunModal from './components/AiRunModal.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import { loadTheme, theme, toggleTheme } from './lib/theme'
 import { loadSession, session } from './lib/session'
 
 type NavLeaf = { to: string; label: string }
@@ -9,8 +11,6 @@ type NavGroup = { key: string; label: string; children: NavLeaf[] }
 type NavEntry = NavLeaf | NavGroup
 
 const route = useRoute()
-const refreshKey = ref(0)
-const theme = ref<'light' | 'dark'>('light')
 
 const isSuper = computed(() => session.user?.role === 'super_admin')
 const loggedIn = computed(() => !!session.user)
@@ -37,8 +37,8 @@ const navEntries = computed<NavEntry[]>(() => {
           { to: '/admin/audit?tab=events', label: '操作记录' },
         ],
       },
-      { to: '/account', label: '个人资料' },
-      { to: '/help', label: '超管帮助' },
+      { to: '/export', label: '导入导出' },
+      { to: '/tasks', label: '后台任务' },
     ]
   }
   const entries: NavEntry[] = [
@@ -69,24 +69,9 @@ const navEntries = computed<NavEntry[]>(() => {
         { to: '/report/history', label: '报告历史' },
       ],
     },
-    { to: '/settings', label: 'AI 设置' },
+    { to: '/export', label: '导入导出' },
     { to: '/tasks', label: '后台任务' },
   ]
-  if (loggedIn.value) {
-    entries.push({
-      key: 'export',
-      label: '导入导出',
-      children: [
-        { to: '/export?tab=students', label: '学生' },
-        { to: '/export?tab=wrong', label: '题目' },
-        { to: '/export?tab=papers', label: '组卷' },
-        { to: '/export?tab=reports', label: '报告' },
-        { to: '/export?tab=history', label: '历史记录' },
-      ],
-    })
-    entries.push({ to: '/account', label: '个人资料' })
-  }
-  entries.push({ to: '/help', label: '帮助' })
   return entries
 })
 
@@ -97,7 +82,6 @@ const openGroups = reactive<Record<string, boolean>>({
   intake: false,
   compose: false,
   report: false,
-  export: false,
   accounts: false,
   audit: false,
 })
@@ -106,7 +90,6 @@ function groupForPath(path: string): string | null {
   if (path === '/intake') return 'intake'
   if (path === '/compose' || path === '/compose/history') return 'compose'
   if (path === '/report' || path === '/report/history') return 'report'
-  if (path === '/export') return 'export'
   if (path === '/admin/accounts') return 'accounts'
   if (path === '/admin/audit') return 'audit'
   return null
@@ -125,19 +108,11 @@ const title = computed(() => {
   const path = route.path
   const tab = String(route.query.tab || '')
   if (path === '/intake') return route.query.kind === 'similar' ? '同类型题录入' : '错题录入'
-  if (path === '/account') return '账号与个人资料'
+  if (path === '/account') return '个人资料'
   if (path === '/admin/accounts') {
     return ({ changes: '信息变更', approval: '账号审批', status: '账号状态' } as Record<string, string>)[tab] || '信息变更'
   }
-  if (path === '/export') {
-    return ({
-      students: '学生导入导出',
-      wrong: '题目导入导出',
-      papers: '组卷导入导出',
-      reports: '报告导入导出',
-      history: '历史记录',
-    } as Record<string, string>)[tab] || '学生导入导出'
-  }
+  if (path === '/export') return '导入导出'
   if (path === '/admin/audit') {
     return ({ accounts: '账号数据', archives: '注销归档', events: '操作记录' } as Record<string, string>)[tab] || '账号数据'
   }
@@ -180,26 +155,8 @@ function groupActive(group: NavGroup): boolean {
   return group.children.some(child => isLeafActive(child.to))
 }
 
-function applyTheme(next: 'light' | 'dark', persist = true) {
-  theme.value = next
-  document.documentElement.dataset.theme = next
-  if (persist) {
-    try { localStorage.setItem('cuoti-theme-v2', next) } catch { /* localStorage 不可用时忽略 */ }
-  }
-}
-
-function toggleTheme() {
-  applyTheme(theme.value === 'light' ? 'dark' : 'light')
-}
-
-function refreshView() {
-  refreshKey.value += 1
-}
-
 onMounted(async () => {
-  let saved: string | null = null
-  try { saved = localStorage.getItem('cuoti-theme-v2') } catch { /* 忽略 */ }
-  applyTheme(saved === 'dark' ? 'dark' : 'light', false)
+  loadTheme()
   await loadSession()
 })
 </script>
@@ -281,29 +238,49 @@ onMounted(async () => {
           <p>初中数学错题分析</p>
         </div>
         <div class="cuoti-head-actions">
-          <button class="cuoti-btn cuoti-theme" type="button" :aria-label="theme === 'light' ? '切换到深色' : '切换到浅色'" @click="toggleTheme">
-            <span>{{ theme === 'light' ? '深色' : '浅色' }}</span>
+          <button
+            class="cuoti-btn cuoti-theme cuoti-theme-icon-only"
+            type="button"
+            :aria-label="theme === 'light' ? '切换到深色' : '切换到浅色'"
+            :title="theme === 'light' ? '切换到深色' : '切换到浅色'"
+            @click="toggleTheme"
+          >
+            <svg v-if="theme === 'light'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z" />
+            </svg>
           </button>
-          <button class="cuoti-btn" type="button" @click="refreshView">刷新</button>
-          <RouterLink class="cuoti-btn" to="/help" :data-active="route.path === '/help' ? 'true' : 'false'">{{ isSuper ? '超管帮助' : '帮助' }}</RouterLink>
+          <RouterLink class="cuoti-btn" to="/settings" :data-active="route.path === '/settings' ? 'true' : 'false'">设置</RouterLink>
+          <RouterLink class="cuoti-btn" to="/help" :data-active="route.path === '/help' ? 'true' : 'false'">帮助</RouterLink>
           <RouterLink
             v-if="loggedIn"
             class="cuoti-btn cuoti-account-button"
             to="/account"
-            :title="`账号与个人资料：${accountLabel}`"
+            :title="`个人资料：${accountLabel}`"
             :data-active="route.path === '/account' ? 'true' : 'false'"
           >
             <img v-if="accountAvatar" class="cuoti-account-button-avatar" :src="accountAvatar" alt="">
             <span>{{ accountLabel }}</span>
           </RouterLink>
-          <a class="cuoti-btn cuoti-logout-button" href="/logout">退出</a>
         </div>
       </header>
 
       <main id="content" class="v2-content">
-        <RouterView :key="`${route.fullPath}:${refreshKey}`" />
+        <RouterView :key="route.fullPath" />
       </main>
     </div>
   </div>
   <ConfirmDialog />
+  <AiRunModal />
 </template>
+
+<style scoped>
+.cuoti-theme-icon-only {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+</style>

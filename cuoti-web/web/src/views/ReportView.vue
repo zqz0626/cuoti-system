@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
 import ReportResultView from '../components/ReportResult.vue'
-import { availableStandards, composePromptWithStandard } from '../lib/ai-prompts'
+import { askAiRun } from '../lib/ai-run'
 import {
   REPORT_RANGES,
   buildReportAnalysisPayload,
@@ -26,12 +26,8 @@ import {
   type SavedReport,
 } from '../lib/report'
 import type {
-  AiSettingsData,
   BankCard,
   DashboardData,
-  PromptScenario,
-  PromptStandard,
-  PromptTemplate,
   StudentSummary,
 } from '../types'
 
@@ -92,68 +88,6 @@ function toggleAll() {
   selectedPaths.value = allSelected.value ? [] : candidates.value.map(card => String(card.relPath)).filter(Boolean)
 }
 
-// ------------------------------------------------------------------ AI 设置 / 提示词选择
-
-const aiSettings = ref<AiSettingsData | null>(null)
-const aiLoading = ref(true)
-const aiError = ref('')
-const aiConfigId = ref('')
-const aiTemplateId = ref('')
-const aiStandardId = ref('')
-const reportScenario = computed<PromptScenario | null>(() => aiSettings.value?.prompts?.scenarios?.report || null)
-const aiConfigs = computed(() => aiSettings.value?.configs || [])
-const aiTemplates = computed<PromptTemplate[]>(() => reportScenario.value?.templates || [])
-const aiStandards = computed<PromptStandard[]>(() => (
-  availableStandards(aiSettings.value?.prompts?.standards || [], 'report')
-))
-const selectedConfig = computed(() => aiConfigs.value.find(config => config.id === aiConfigId.value) || null)
-const selectedTemplate = computed(() => (
-  aiTemplates.value.find(template => template.id === aiTemplateId.value) || aiTemplates.value[0] || null
-))
-const selectedStandard = computed(() => (
-  aiStandards.value.find(standard => standard.id === aiStandardId.value) || null
-))
-// 与旧版一样，promptOverride 传大纲原文；标准由后端在拼装时套用 {{standard}}。
-const aiPromptOverride = computed(() => String(selectedTemplate.value?.prompt || ''))
-const aiPromptPreview = computed(() => composePromptWithStandard(
-  aiPromptOverride.value || String(reportScenario.value?.defaultPrompt || ''),
-  selectedStandard.value?.value || '',
-))
-const aiWarning = computed(() => {
-  if (aiLoading.value) return ''
-  if (!aiSettings.value) {
-    return aiError.value
-      ? `无法读取 AI 设置：${aiError.value}。仍可直接尝试生成，若模型未配置会返回中文错误提示。`
-      : ''
-  }
-  if (!aiSettings.value.enabled) return '还没有配置可用的 AI 模型，请先在「AI 设置」里添加模型地址、模型名和 API Key。'
-  if (!aiConfigs.value.length) return '还没有模型配置，请先在「AI 设置」里添加。'
-  return ''
-})
-
-function applyAiSettings(data: AiSettingsData) {
-  aiSettings.value = data
-  const configs = data.configs || []
-  aiConfigId.value = configs.find(config => config.id === data.activeConfigId)?.id || configs[0]?.id || ''
-  const templates = data.prompts?.scenarios?.report?.templates || []
-  aiTemplateId.value = templates[0]?.id || ''
-  const standards = availableStandards(data.prompts?.standards || [], 'report')
-  const defaultId = data.prompts?.scenarioDefaults?.report || ''
-  aiStandardId.value = standards.find(standard => standard.id === defaultId)?.id || standards[0]?.id || ''
-}
-
-async function loadAiSettings() {
-  aiLoading.value = true
-  aiError.value = ''
-  try {
-    applyAiSettings(await apiGet<AiSettingsData>('/api/settings/ai'))
-  } catch (cause) {
-    aiError.value = (cause as Error).message || '读取 AI 设置失败'
-  } finally {
-    aiLoading.value = false
-  }
-}
-
 // ------------------------------------------------------------------ 发送数据预览
 
 const previewPayload = computed(() => buildReportAnalysisPayload({
@@ -161,9 +95,9 @@ const previewPayload = computed(() => buildReportAnalysisPayload({
   grade: grade.value,
   range: range.value,
   cards: selectedCards.value,
-  promptOverride: aiPromptOverride.value,
-  standardId: aiStandardId.value,
-  configId: aiConfigId.value,
+  promptOverride: '',
+  standardId: '',
+  configId: '',
 }))
 
 const topicSummary = computed(() => {
@@ -221,10 +155,13 @@ async function generateReport() {
     error.value = '请先选择学生并勾选至少一道错题'
     return
   }
-  if (aiSettings.value && !aiSettings.value.enabled) {
-    error.value = '还没有配置可用的 AI 模型，请先在「AI 设置」里添加模型地址、模型名和 API Key。'
-    return
-  }
+  const options = await askAiRun({
+    scenario: 'report',
+    title: 'AI 生成学习报告',
+    description: `将 ${student.name} 的 ${cards.length} 道错题摘要发送给模型生成学习报告；生成后可编辑、保存或导出 PDF。`,
+    confirmLabel: '生成报告',
+  })
+  if (!options) return
   generating.value = true
   error.value = ''
   message.value = ''
@@ -234,9 +171,9 @@ async function generateReport() {
       grade: grade.value,
       range: range.value,
       cards,
-      promptOverride: aiPromptOverride.value,
-      standardId: aiStandardId.value,
-      configId: aiConfigId.value,
+      promptOverride: options.promptOverride,
+      standardId: options.standardId,
+      configId: options.configId,
     })
     const data = await apiSend<ReportResult>('POST', '/api/analysis', payload)
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -473,7 +410,6 @@ async function init() {
   loadError.value = ''
   error.value = ''
   message.value = ''
-  const aiTask = loadAiSettings()
   try {
     const data = await apiGet<DashboardData>('/api/dashboard')
     dashboard.value = data
@@ -481,7 +417,6 @@ async function init() {
   } catch (cause) {
     loadError.value = (cause as Error).message || '加载学生数据失败'
   } finally {
-    await aiTask.catch(() => undefined)
     loading.value = false
     if (pendingEdit.value && currentReport.value) {
       pendingEdit.value = false
@@ -547,45 +482,6 @@ onBeforeUnmount(() => {
               <option v-for="item in REPORT_RANGES" :key="item.value" :value="item.value">{{ item.label }}</option>
             </select>
           </label>
-        </div>
-
-        <div class="report-ai-box">
-          <div class="report-ai-box-head">
-            <b>AI 生成设置</b>
-            <span v-if="selectedConfig">{{ selectedConfig.name || selectedConfig.model }} · {{ selectedConfig.model }}</span>
-          </div>
-          <div v-if="aiWarning" class="report-ai-warning" :data-error="aiSettings && !aiSettings.enabled ? 'true' : 'false'">
-            {{ aiWarning }}
-            <RouterLink v-if="aiSettings && (!aiSettings.enabled || !aiConfigs.length)" to="/settings">前往 AI 设置</RouterLink>
-            <button v-if="!aiSettings" class="cuoti-btn v2-btn-sm" type="button" @click="loadAiSettings">重试读取</button>
-          </div>
-          <div v-if="aiSettings" class="report-ai-selects">
-            <label class="cuoti-report-field">
-              <span>模型配置</span>
-              <select v-model="aiConfigId" :disabled="generating || !aiConfigs.length">
-                <option v-if="!aiConfigs.length" value="">（无配置）</option>
-                <option v-for="config in aiConfigs" :key="config.id" :value="config.id">{{ config.name || config.model }} · {{ config.model }}</option>
-              </select>
-            </label>
-            <label class="cuoti-report-field">
-              <span>提示词大纲</span>
-              <select v-model="aiTemplateId" :disabled="generating || !aiTemplates.length">
-                <option v-if="!aiTemplates.length" value="">默认提示词</option>
-                <option v-for="template in aiTemplates" :key="template.id" :value="template.id">{{ template.name }}</option>
-              </select>
-            </label>
-            <label class="cuoti-report-field">
-              <span>分析标准</span>
-              <select v-model="aiStandardId" :disabled="generating || !aiStandards.length">
-                <option v-if="!aiStandards.length" value="">场景默认标准</option>
-                <option v-for="standard in aiStandards" :key="standard.id" :value="standard.id">{{ standard.name }}</option>
-              </select>
-            </label>
-          </div>
-          <details v-if="aiPromptPreview" class="report-ai-details">
-            <summary>查看本次提示词预览</summary>
-            <pre>{{ aiPromptPreview }}</pre>
-          </details>
         </div>
 
         <div class="cuoti-report-list-head">

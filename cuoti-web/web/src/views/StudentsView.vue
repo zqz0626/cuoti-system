@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
+import { askAiRun } from '../lib/ai-run'
 import { gradeGroup } from '../lib/core/bank.js'
 import { filterStudents } from '../lib/dashboard'
 import { readPageSize, writePageSize } from '../lib/cuoti-page-size'
@@ -668,12 +669,19 @@ function selectHistory(item: StudentProfileRecord) {
 async function runAi() {
   const student = selected.value
   if (!student || aiRunning.value) return
+  const options = await askAiRun({
+    scenario: 'student_profile',
+    title: 'AI 分析学生画像',
+    description: `根据 ${student.name} 的错题记录生成学习画像；结果会先显示，可编辑并保存到历史 AI 分析。`,
+    confirmLabel: '开始分析',
+  })
+  if (!options) return
   const name = student.name
   aiRunning.value = name
   aiError.value = ''
   aiErrorStudent.value = ''
   try {
-    const { result, model } = await runStudentProfileAi(student)
+    const { result, model } = await runStudentProfileAi(student, options)
     aiResults[name] = result
     try {
       const record = await saveStudentProfileAnalysis(student, result, model)
@@ -1004,7 +1012,7 @@ function selectTab(next: 'records' | 'profile' | 'ai') {
                 >{{ aiRunning === selected.name ? 'AI 分析中…' : 'AI 分析' }}</button>
               </div>
               <div v-if="aiError && aiErrorStudent === selected.name" class="cuoti-error cuoti-profile-history-error">
-                AI 分析失败：{{ aiError }} <RouterLink to="/settings">去 AI 设置</RouterLink>
+                AI 分析失败：{{ aiError }} <RouterLink to="/settings?tab=ai">去 AI 设置</RouterLink>
               </div>
               <div v-if="saveErrors[selected.name] && !unsavedVisible" class="cuoti-error cuoti-profile-history-error">{{ saveErrors[selected.name] }}</div>
               <div v-if="historyItems.length" class="cuoti-profile-history-tools">
