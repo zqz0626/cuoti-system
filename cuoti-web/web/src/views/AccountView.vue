@@ -80,7 +80,6 @@ const profileFacts = computed<ProfileFact[]>(() => {
     { label: '邮箱', value: email, emptyText: '未绑定' },
     { label: '生日', value: form.birthday },
     { label: '年龄', value: age === null ? '' : `${age} 岁` },
-    { label: '学校', value: form.school },
     { label: '任教学科', value: form.subject },
     { label: '联系方式', value: form.contact },
     { label: '个人简介', value: form.bio, full: true },
@@ -447,10 +446,6 @@ onBeforeUnmount(() => {
           <label class="cuoti-account-field">
             <span>年龄 <small>自动根据生日计算</small></span>
             <input :value="ageText" placeholder="填写生日后自动计算" readonly>
-          </label>
-          <label class="cuoti-account-field">
-            <span>学校</span>
-            <input v-model="form.school" data-account-field="school" data-testid="profile-school" maxlength="80" placeholder="选填，例如：某某中学">
           </label>
           <label class="cuoti-account-field">
             <span>任教学科</span>

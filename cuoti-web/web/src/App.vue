@@ -3,12 +3,13 @@ import { computed, onMounted, reactive, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AiRunModal from './components/AiRunModal.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import NavIcon from './components/NavIcon.vue'
 import { loadTheme, theme, toggleTheme } from './lib/theme'
 import { loadUiPrefs, uiPrefs } from './lib/ui-prefs'
 import { loadSession, session } from './lib/session'
 
-type NavLeaf = { to: string; label: string }
-type NavGroup = { key: string; label: string; children: NavLeaf[] }
+type NavLeaf = { to: string; label: string; icon?: string }
+type NavGroup = { key: string; label: string; icon?: string; children: NavLeaf[] }
 type NavEntry = NavLeaf | NavGroup
 
 const route = useRoute()
@@ -22,10 +23,11 @@ loadUiPrefs()
 const navEntries = computed<NavEntry[]>(() => {
   if (isSuper.value) {
     return [
-      { to: '/admin', label: '管理概览' },
+      { to: '/admin', label: '管理概览', icon: 'overview' },
       {
         key: 'accounts',
         label: '账号管理',
+        icon: 'accounts',
         children: [
           { to: '/admin/accounts?tab=changes', label: '信息变更' },
           { to: '/admin/accounts?tab=approval', label: '账号审批' },
@@ -35,22 +37,24 @@ const navEntries = computed<NavEntry[]>(() => {
       {
         key: 'audit',
         label: '数据审计',
+        icon: 'audit',
         children: [
           { to: '/admin/audit?tab=accounts', label: '账号数据' },
           { to: '/admin/audit?tab=archives', label: '注销归档' },
           { to: '/admin/audit?tab=events', label: '操作记录' },
         ],
       },
-      { to: '/export', label: '导入导出' },
-      { to: '/tasks', label: '后台任务' },
+      { to: '/export', label: '导入导出', icon: 'export' },
+      { to: '/tasks', label: '后台任务', icon: 'tasks' },
     ]
   }
   const entries: NavEntry[] = [
-    { to: '/students', label: '学生' },
-    { to: '/bank', label: '题库' },
+    { to: '/students', label: '学生', icon: 'students' },
+    { to: '/bank', label: '题库', icon: 'bank' },
     {
       key: 'intake',
       label: '录入',
+      icon: 'intake',
       children: [
         { to: '/intake?kind=wrong', label: '错题' },
         { to: '/intake?kind=similar', label: '同类型题' },
@@ -59,6 +63,7 @@ const navEntries = computed<NavEntry[]>(() => {
     {
       key: 'compose',
       label: '组卷',
+      icon: 'compose',
       children: [
         { to: '/compose', label: '开始组卷' },
         { to: '/compose/history', label: '组卷历史' },
@@ -67,13 +72,14 @@ const navEntries = computed<NavEntry[]>(() => {
     {
       key: 'report',
       label: '报告',
+      icon: 'report',
       children: [
         { to: '/report', label: '生成报告' },
         { to: '/report/history', label: '报告历史' },
       ],
     },
-    { to: '/export', label: '导入导出' },
-    { to: '/tasks', label: '后台任务' },
+    { to: '/export', label: '导入导出', icon: 'export' },
+    { to: '/tasks', label: '后台任务', icon: 'tasks' },
   ]
   return entries
 })
@@ -136,6 +142,11 @@ const accountAvatar = computed(() => {
   return typeof avatar === 'string' ? avatar : ''
 })
 
+const accountInitial = computed(() => {
+  const label = accountLabel.value.trim()
+  return label ? Array.from(label)[0] : '我'
+})
+
 const brandTarget = computed(() => (isSuper.value ? '/admin' : '/overview'))
 
 function isGroup(entry: NavEntry): entry is NavGroup {
@@ -190,6 +201,7 @@ onMounted(async () => {
             class="cuoti-side-link"
             :data-active="isLeafActive(entry.to) ? 'true' : 'false'"
           >
+            <NavIcon :name="entry.icon || 'overview'" />
             <span>{{ entry.label }}</span>
           </RouterLink>
           <div
@@ -206,6 +218,7 @@ onMounted(async () => {
               :aria-controls="`cuoti-nav-${entry.key}`"
               @click="toggleGroup(entry.key)"
             >
+              <NavIcon :name="entry.icon || 'overview'" />
               <span>{{ entry.label }}</span>
               <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
@@ -266,6 +279,7 @@ onMounted(async () => {
             :data-active="route.path === '/account' ? 'true' : 'false'"
           >
             <img v-if="accountAvatar" class="cuoti-account-button-avatar" :src="accountAvatar" alt="">
+            <span v-else class="cuoti-account-button-avatar cuoti-account-button-avatar-fallback" aria-hidden="true">{{ accountInitial }}</span>
             <span>{{ accountLabel }}</span>
           </RouterLink>
         </div>
@@ -285,5 +299,14 @@ onMounted(async () => {
   width: 34px;
   padding: 0;
   justify-content: center;
+}
+.cuoti-account-button-avatar-fallback {
+  display: inline-grid;
+  place-items: center;
+  color: var(--cuoti-accent);
+  background: color-mix(in srgb, var(--cuoti-accent) 11%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 </style>

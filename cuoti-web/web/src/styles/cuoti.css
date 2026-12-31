@@ -1,21 +1,21 @@
 /* ===== Design tokens (canonical) — keep in sync with DESIGN-SYSTEM.md ===== */
 :root,
 html[data-theme="dark"] {
-  --cuoti-bg: #121821;
-  --cuoti-surface: #1a2230;
-  --cuoti-surface-2: #1f2a3c;
-  --cuoti-border: #334155;
-  --cuoti-border-strong: #46566c;
-  --cuoti-text: #e8eef7;
-  --cuoti-muted: #9aa9bd;
-  --cuoti-accent: #7c9cc1;
-  --cuoti-green: #86a98d;
-  --cuoti-amber: #c6a76c;
-  --cuoti-red: #c78383;
-  --cuoti-primary-text: #111827;
-  --cuoti-side-bg: #1a2230;
-  --cuoti-side-text: #e8eef7;
-  --cuoti-side-muted: #9aa9bd;
+  --cuoti-bg: #0b1220;
+  --cuoti-surface: #121c2e;
+  --cuoti-surface-2: #1a2740;
+  --cuoti-border: #283a55;
+  --cuoti-border-strong: #3d5271;
+  --cuoti-text: #eaf1fb;
+  --cuoti-muted: #93a4bd;
+  --cuoti-accent: #7aa5ff;
+  --cuoti-green: #7fd3a6;
+  --cuoti-amber: #e0b46c;
+  --cuoti-red: #f08a8a;
+  --cuoti-primary-text: #0b1220;
+  --cuoti-side-bg: #0f1929;
+  --cuoti-side-text: #eaf1fb;
+  --cuoti-side-muted: #93a4bd;
 
   /* Semantic aliases: use these in new components instead of raw palette names. */
   --cuoti-success: var(--cuoti-green);
@@ -41,21 +41,21 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="light"] {
-  --cuoti-bg: #f6f6f4;
+  --cuoti-bg: #f4f6fb;
   --cuoti-surface: #ffffff;
-  --cuoti-surface-2: #f0f2f5;
-  --cuoti-border: #e3e7ed;
-  --cuoti-border-strong: #c7d0dc;
-  --cuoti-text: #182130;
-  --cuoti-muted: #6d7887;
-  --cuoti-accent: #345f88;
-  --cuoti-green: #4d7957;
-  --cuoti-amber: #9a6d27;
-  --cuoti-red: #a55151;
+  --cuoti-surface-2: #eef2f9;
+  --cuoti-border: #e4e9f2;
+  --cuoti-border-strong: #c9d3e3;
+  --cuoti-text: #142033;
+  --cuoti-muted: #64718a;
+  --cuoti-accent: #2f6bed;
+  --cuoti-green: #1e9e6a;
+  --cuoti-amber: #b97a16;
+  --cuoti-red: #d64a4a;
   --cuoti-primary-text: #ffffff;
   --cuoti-side-bg: #ffffff;
-  --cuoti-side-text: #182130;
-  --cuoti-side-muted: #6d7887;
+  --cuoti-side-text: #142033;
+  --cuoti-side-muted: #64718a;
   color-scheme: light;
 }
 
@@ -2027,24 +2027,25 @@ html[data-theme="dark"] .cuoti-intake-section-title > span { color: var(--cuoti-
    Final cohesion pass: neutral paper, one blue accent
    ============================================================ */
 /* brand becomes a clean mark instead of a beige pill */
-.cuoti-sidebar { background: var(--cuoti-surface) !important; }
+.cuoti-sidebar { background: var(--cuoti-side-bg) !important; }
 .cuoti-brand, .cuoti-brand:hover, .cuoti-brand[data-active="true"] {
   background: transparent !important; border-color: transparent !important;
 }
-.cuoti-brand:hover { background: var(--cuoti-surface-2) !important; }
+.cuoti-brand:hover { background: color-mix(in srgb, var(--cuoti-accent) 6%, transparent) !important; }
+.cuoti-brand[data-active="true"] { background: color-mix(in srgb, var(--cuoti-accent) 7%, transparent) !important; }
 .cuoti-brand-mark {
-  background: color-mix(in srgb, var(--cuoti-accent) 10%, transparent) !important;
-  border: 0 !important; color: var(--cuoti-accent) !important;
-  box-shadow: none !important;
+  background: linear-gradient(135deg, #5b82ff, #2f5be0) !important;
+  border: 0 !important; color: #fff !important;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--cuoti-accent) 32%, transparent) !important;
 }
 .cuoti-brand-text strong { color: var(--cuoti-text) !important; }
 .cuoti-brand-eyebrow { color: var(--cuoti-muted) !important; }
 
 /* blue active nav everywhere */
-.cuoti-side-link { color: var(--cuoti-muted) !important; font-weight: 550; }
+.cuoti-side-link { color: var(--cuoti-side-muted) !important; font-weight: 500; }
 .cuoti-side-link[data-active="true"] {
   color: var(--cuoti-accent) !important;
-  background: color-mix(in srgb, var(--cuoti-accent) 7%, transparent) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--cuoti-accent) 13%, transparent), color-mix(in srgb, var(--cuoti-accent) 3%, transparent)) !important;
   border-color: transparent !important;
   box-shadow: inset 3px 0 0 var(--cuoti-accent) !important;
 }

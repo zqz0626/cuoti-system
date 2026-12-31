@@ -2,7 +2,7 @@
 
 > **迁移完成状态（2026-12-30）**：Node 后端（`server.js`、`lib/`、`tests/backend`、旧启动脚本、Node Docker 配置）与旧版 `public/` 页面（`index.html`、`app.js`、登录注册页、`core/`）已删除。当前唯一后端为 Java（`backend-java/`，Spring Boot 3 + MongoDB），唯一前端为 Vue 3 + TypeScript（`web/`，构建到 `public/app/`，访问 `/app/`）；`Dockerfile`、`docker-compose.yml`、`Caddyfile` 均指向 Java 服务，`Caddyfile.hybrid`/`start-cuoti.*`/`npm run seed:dev` 等已不存在。下文如出现 Node 后端、旧版 `/` 页面、混合切流、`public/core` 等描述，均为迁移前的历史说明，不再适用；运行方式以 `README.md` / `backend-java/README.md` / `web/README.md` 为准。
 
-本文件是 `cuoti-web` 前端颜色、排版、间距、组件和状态的唯一标准。改样式前先看这里；新增或调整设计 token 时，必须同时更新本文件顶部表格和 `public/styles.css` 顶部的 **Design tokens (canonical)** 区块。
+本文件是 `cuoti-web` 前端颜色、排版、间距、组件和状态的唯一标准。改样式前先看这里；`/app/`（Vue）界面的 token 位于 `web/src/styles/cuoti.css`，导出 PDF 内联使用的 `public/styles.css` 保留 PDF 的原有配色。新增或调整界面 token 时同步更新本文件顶部表格。
 
 > 适用范围：`public/index.html`、`public/app.js` 里的模板、`public/styles.css`。
 > 目标：暖纸浅色 / 深色两套固定主题，一套蓝色主色，语义状态色统一，页面干净、可读、信息密度适中。
@@ -20,21 +20,21 @@
 
 | Token | 深色主题（默认 / `html[data-theme="dark"]`） | 浅色主题（`html[data-theme="light"]`） | 用途 |
 |---|---|---|---|
-| `--cuoti-bg` | `#121821` | `#f6f6f4` | 页面底色 |
-| `--cuoti-surface` | `#1a2230` | `#ffffff` | 卡片、侧栏、弹窗表面 |
-| `--cuoti-surface-2` | `#1f2a3c` | `#f0f2f5` | 次级表面、表头、筛选壳、静态 chip |
-| `--cuoti-border` | `#334155` | `#e3e7ed` | 默认分割线和边框 |
-| `--cuoti-border-strong` | `#46566c` | `#c7d0dc` | hover / 强调边框 |
-| `--cuoti-text` | `#e8eef7` | `#182130` | 主文字、标题 |
-| `--cuoti-muted` | `#9aa9bd` | `#6d7887` | 次要说明、元信息、图标 |
-| `--cuoti-accent` | `#7c9cc1` | `#345f88` | 品牌主色、链接、选中、主按钮 |
-| `--cuoti-green` | `#86a98d` | `#4d7957` | 成功 / 通过（语义别名 `success`） |
-| `--cuoti-amber` | `#c6a76c` | `#9a6d27` | 等待 / 提醒（语义别名 `warning`） |
-| `--cuoti-red` | `#c78383` | `#a55151` | 危险 / 错误（语义别名 `danger`） |
-| `--cuoti-primary-text` | `#111827` | `#ffffff` | 主色背景上的文字 |
-| `--cuoti-side-bg` | `#1a2230` | `#ffffff` | 侧栏背景 |
-| `--cuoti-side-text` | `#e8eef7` | `#182130` | 侧栏主文字 |
-| `--cuoti-side-muted` | `#9aa9bd` | `#6d7887` | 侧栏次要文字 |
+| `--cuoti-bg` | `#0b1220` | `#f4f6fb` | 页面底色 |
+| `--cuoti-surface` | `#121c2e` | `#ffffff` | 卡片、弹窗表面 |
+| `--cuoti-surface-2` | `#1a2740` | `#eef2f9` | 次级表面、表头、筛选壳、静态 chip |
+| `--cuoti-border` | `#283a55` | `#e4e9f2` | 默认分割线和边框 |
+| `--cuoti-border-strong` | `#3d5271` | `#c9d3e3` | hover / 强调边框 |
+| `--cuoti-text` | `#eaf1fb` | `#142033` | 主文字、标题 |
+| `--cuoti-muted` | `#93a4bd` | `#64718a` | 次要说明、元信息、图标 |
+| `--cuoti-accent` | `#7aa5ff` | `#2f6bed` | 品牌主色、链接、选中、主按钮（钴蓝） |
+| `--cuoti-green` | `#7fd3a6` | `#1e9e6a` | 成功 / 通过（语义别名 `success`） |
+| `--cuoti-amber` | `#e0b46c` | `#b97a16` | 等待 / 提醒（语义别名 `warning`） |
+| `--cuoti-red` | `#f08a8a` | `#d64a4a` | 危险 / 错误（语义别名 `danger`） |
+| `--cuoti-primary-text` | `#0b1220` | `#ffffff` | 主色背景上的文字 |
+| `--cuoti-side-bg` | `#0f1929` | `#ffffff` | 侧栏背景 |
+| `--cuoti-side-text` | `#eaf1fb` | `#142033` | 侧栏主文字 |
+| `--cuoti-side-muted` | `#93a4bd` | `#64718a` | 侧栏次要文字 |
 
 ### 1.2 语义别名与组件 token
 
