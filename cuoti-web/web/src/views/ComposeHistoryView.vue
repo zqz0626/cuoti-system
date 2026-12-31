@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
+import { askConfirm } from '../lib/confirm'
 import {
   answerModeLabel,
   errorMessage,
@@ -155,7 +156,12 @@ async function removePaper(path: string, title?: string) {
   if (!path || deleting.value) return
   const paper = papers.value.find(item => savedPaperPath(item) === path)
   const label = title || paper?.title || viewer.value?.paper?.title || '这份试卷'
-  if (!window.confirm(`确定删除试卷「${label}」吗？删除后无法恢复。`)) return
+  const confirmed = await askConfirm({
+    message: `确定删除试卷「${label}」吗？删除后无法恢复。`,
+    danger: true,
+    confirmLabel: '删除试卷',
+  })
+  if (!confirmed) return
   deleting.value = path
   notify('')
   try {
@@ -259,10 +265,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="filtered.length" class="v2-pager compose-history-pager">
-          <button type="button" class="cuoti-btn v2-btn-sm" :disabled="page <= 1" @click="page -= 1">上一页</button>
-          <span>第 {{ page }} / {{ pages }} 页</span>
-          <button type="button" class="cuoti-btn v2-btn-sm" :disabled="page >= pages" @click="page += 1">下一页</button>
+        <div v-if="filtered.length && pages > 1" class="cuoti-pager-row compose-history-pager">
+          <div class="cuoti-pagination">
+            <button type="button" class="cuoti-page-btn" :disabled="page <= 1" @click="page -= 1">← 上一页</button>
+            <span class="cuoti-page-current">第 {{ page }} / {{ pages }} 页</span>
+            <button type="button" class="cuoti-page-btn" :disabled="page >= pages" @click="page += 1">下一页 →</button>
+          </div>
         </div>
       </section>
     </template>
@@ -325,6 +333,7 @@ onBeforeUnmount(() => {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--cuoti-border);
+  justify-content: flex-end;
 }
 .compose-history-view .cuoti-history-main span { overflow-wrap: anywhere; }
 .compose-viewer-notice { margin: 0 0 10px; }

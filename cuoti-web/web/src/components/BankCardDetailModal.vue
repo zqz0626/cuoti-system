@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiSend } from '../api/client'
+import { askConfirm } from '../lib/confirm'
 import { normalizeTagList } from '../lib/core/tags.js'
 import { assetUrl, renderMarkdown } from '../lib/markdown'
 import { DEFAULT_CAUSES } from '../lib/student-profiles'
@@ -598,7 +599,11 @@ function toggleSimilarAnalysisEdit(): void {
 async function applySimilarAnalysis(): Promise<void> {
   const state = similarAnalysis.value
   if (!state || state.saving) return
-  if (!window.confirm('写回后会用上面的内容覆盖当前同类型题的题目、答案和解析，确定继续吗？')) return
+  const confirmed = await askConfirm({
+    message: '写回后会用上面的内容覆盖当前同类型题的题目、答案和解析，确定继续吗？',
+    confirmLabel: '写回题卡',
+  })
+  if (!confirmed) return
   state.saving = true
   state.error = ''
   const path = state.sourcePath

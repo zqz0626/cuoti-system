@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
 import AdminPager from '../components/AdminPager.vue'
+import { askConfirm } from '../lib/confirm'
 import {
   ADMIN_TABS,
   accountStatusText,
@@ -294,13 +295,20 @@ async function reviewRequest(item: AccountRequestItem, action: 'approve' | 'reje
   }
 }
 
-function approveRequest(item: AccountRequestItem) {
+async function approveRequest(item: AccountRequestItem) {
   if (requestBusyId.value) return
   const name = item.user?.displayName || '该账号'
-  const ok = item.type === 'account_delete'
-    ? window.confirm(`确定通过「${name}」（ID ${item.user?.accountId ?? item.accountId ?? ''}，${item.user?.email || '未绑定邮箱'}）的注销申请吗？通过后会归档其工作区数据，然后注销该账号，操作不可恢复。`)
-    : window.confirm(`确定把「${name}」的邮箱从 ${item.user?.email || '当前邮箱'} 修改为 ${item.newEmail} 吗？通过后新邮箱立即可用于登录和找回密码。`)
-  if (!ok) return
+  const confirmed = item.type === 'account_delete'
+    ? await askConfirm({
+        message: `确定通过「${name}」（ID ${item.user?.accountId ?? item.accountId ?? ''}，${item.user?.email || '未绑定邮箱'}）的注销申请吗？通过后会归档其工作区数据，然后注销该账号，操作不可恢复。`,
+        danger: true,
+        confirmLabel: '通过并注销',
+      })
+    : await askConfirm({
+        message: `确定把「${name}」的邮箱从 ${item.user?.email || '当前邮箱'} 修改为 ${item.newEmail} 吗？通过后新邮箱立即可用于登录和找回密码。`,
+        confirmLabel: '通过申请',
+      })
+  if (!confirmed) return
   void reviewRequest(item, 'approve')
 }
 
@@ -317,7 +325,11 @@ async function deleteRequest(item: AccountRequestItem) {
     return
   }
   const who = item.user?.displayName || (item.accountId ? `账号 ${item.accountId}` : '该账号')
-  if (!window.confirm(`确定删除「${who}」的${requestTypeText(item.type)}申请记录吗？只删除这条记录，不影响账号本身或其他记录。`)) return
+  if (!(await askConfirm({
+    message: `确定删除「${who}」的${requestTypeText(item.type)}申请记录吗？只删除这条记录，不影响账号本身或其他记录。`,
+    danger: true,
+    confirmLabel: '删除记录',
+  }))) return
   requestBusyId.value = item.id
   try {
     await apiSend('POST', '/api/superadmin/account-requests/delete', { id: item.id })
@@ -358,7 +370,11 @@ async function deleteSelectedRequests() {
     notify('请选择要删除的申请记录', true)
     return
   }
-  if (!window.confirm(`确定删除选中的 ${ids.length} 条已处理申请记录吗？只删除这些记录，不影响账号本身或其他记录。`)) return
+  if (!(await askConfirm({
+    message: `确定删除选中的 ${ids.length} 条已处理申请记录吗？只删除这些记录，不影响账号本身或其他记录。`,
+    danger: true,
+    confirmLabel: '删除所选',
+  }))) return
   requestBusyId.value = '__batch__'
   try {
     await apiSend('POST', '/api/superadmin/account-requests/delete-batch', { ids })
@@ -562,7 +578,11 @@ function resetApprovalRejectedFilter() {
 async function reviewRegistration(user: AdminUser, action: 'approve' | 'reject') {
   if (!allowed.value || reviewingUserId.value) return
   if (action === 'reject') {
-    const ok = window.confirm(`确定不通过「${user.displayName || '该账号'}」（ID ${user.accountId ?? ''}）的注册申请吗？拒绝后会释放邮箱，该账号不能登录。`)
+    const ok = await askConfirm({
+      message: `确定不通过「${user.displayName || '该账号'}」（ID ${user.accountId ?? ''}）的注册申请吗？拒绝后会释放邮箱，该账号不能登录。`,
+      danger: true,
+      confirmLabel: '不通过并释放邮箱',
+    })
     if (!ok) return
   }
   reviewingUserId.value = `${user.id}:${action}`
@@ -638,10 +658,12 @@ async function removeUser(user: AdminUser) {
     notify('不能注销自己的账号', true)
     return
   }
-  const ok = window.confirm(
-    `确定注销「${user.displayName || '未命名账号'}」（ID ${user.accountId ?? ''}，${user.email || '未绑定邮箱'}）吗？`
-    + '注销后该账号将无法登录，其工作区数据会先归档到“数据审计”（仅超级管理员可查看），然后从正常数据区移除；操作不可恢复。',
-  )
+  const ok = await askConfirm({
+    message: `确定注销「${user.displayName || '未命名账号'}」（ID ${user.accountId ?? ''}，${user.email || '未绑定邮箱'}）吗？`
+      + '注销后该账号将无法登录，其工作区数据会先归档到“数据审计”（仅超级管理员可查看），然后从正常数据区移除；操作不可恢复。',
+    danger: true,
+    confirmLabel: '注销账号',
+  })
   if (!ok) return
   userBusyId.value = user.id
   try {
@@ -685,7 +707,11 @@ async function deleteSelectedUsers() {
     notify('请选择要注销的账号', true)
     return
   }
-  if (!window.confirm(`确定注销选中的 ${ids.length} 个账号吗？注销前会把每个账号的工作区数据归档到“数据审计”，然后移除账号；操作不可恢复。`)) return
+  if (!(await askConfirm({
+    message: `确定注销选中的 ${ids.length} 个账号吗？注销前会把每个账号的工作区数据归档到“数据审计”，然后移除账号；操作不可恢复。`,
+    danger: true,
+    confirmLabel: '批量注销',
+  }))) return
   userBusyId.value = '__batch__'
   try {
     await apiSend('POST', '/api/superadmin/users/delete-batch', { ids })

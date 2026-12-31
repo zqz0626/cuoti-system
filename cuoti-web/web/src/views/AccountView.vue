@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ApiError, apiGet, apiRaw, apiSend } from '../api/client'
+import { askConfirm } from '../lib/confirm'
 import {
   ACCOUNT_AVATAR_MAX_BYTES,
   ACCOUNT_GIF_AVATAR_MAX_BYTES,
@@ -675,8 +676,12 @@ async function submitRequest() {
 
 async function withdrawRequest(id: string) {
   if (!id || withdrawBusyId.value) return
-  if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-    && !window.confirm('确定撤回这条申请吗？撤回后管理员将不再审核。')) return
+  const confirmed = await askConfirm({
+    message: '确定撤回这条申请吗？撤回后管理员将不再审核。',
+    danger: true,
+    confirmLabel: '撤回申请',
+  })
+  if (!confirmed) return
   withdrawBusyId.value = id
   try {
     await apiSend<AccountRequestItem>('POST', '/api/account/requests/withdraw', { id })

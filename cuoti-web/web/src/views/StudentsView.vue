@@ -5,6 +5,7 @@ import { apiGet, apiSend } from '../api/client'
 import { gradeGroup } from '../lib/core/bank.js'
 import { filterStudents } from '../lib/dashboard'
 import { readPageSize, writePageSize } from '../lib/cuoti-page-size'
+import { askConfirm } from '../lib/confirm'
 import {
   DEFAULT_CAUSES,
   DEFAULT_GRADES,
@@ -147,9 +148,35 @@ const filtered = computed(() => {
     || left.name.localeCompare(right.name, 'zh-CN')
   ))
 })
-const selected = computed<StudentSummary | null>(() => (
-  filtered.value.find(student => student.name === selectedName.value) || filtered.value[0] || null
+// ------------------------------------------------------------------ 学生列表分页（旧版 student 槽位：6/12/24/48）
+const STUDENT_PAGE_SIZES = [6, 12, 24, 48]
+const studentPage = ref(1)
+const studentPageSize = ref(readPageSize('student', STUDENT_PAGE_SIZES, 6))
+const studentPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / studentPageSize.value)))
+const studentPageSafe = computed(() => Math.min(Math.max(1, studentPage.value), studentPages.value))
+const studentPageList = computed(() => filtered.value.slice(
+  (studentPageSafe.value - 1) * studentPageSize.value,
+  studentPageSafe.value * studentPageSize.value,
 ))
+watch([query, grade, groupFilter], () => { studentPage.value = 1 })
+watch(studentPages, pages => { if (studentPage.value > pages) studentPage.value = pages })
+
+function onStudentPageSizeChange(event: Event) {
+  const value = Number((event.target as HTMLSelectElement).value)
+  if (!STUDENT_PAGE_SIZES.includes(value)) return
+  studentPageSize.value = value
+  studentPage.value = 1
+  writePageSize('student', value)
+}
+
+// 与旧版一致：选中学生不在当前页时自动选当前页第一位（翻页/筛选后详情跟着可见列表走）
+const selected = computed<StudentSummary | null>(() => {
+  const list = studentPageList.value
+  return list.find(student => student.name === selectedName.value) || list[0] || null
+})
+watch(studentPageList, list => {
+  if (!list.some(student => student.name === selectedName.value)) selectedName.value = list[0]?.name || ''
+})
 
 function select(student: StudentSummary) {
   selectedName.value = student.name
@@ -278,6 +305,8 @@ async function createStudent() {
     groupFilter.value = 'all'
     tab.value = 'records'
     await load()
+    const index = filtered.value.findIndex(student => student.name === createdName)
+    if (index >= 0) studentPage.value = Math.floor(index / studentPageSize.value) + 1
     selectedName.value = createdName
   } catch (cause) {
     newStudentError.value = (cause as Error).message || '创建失败'
@@ -426,7 +455,12 @@ function historyMeta(item: StudentProfileRecord): string {
 
 async function removeProfile(name: string, id: string, timeText: string) {
   if (!name || !id || deletePending.value) return
-  if (!window.confirm(`确定删除 ${timeText || '这份'} 的画像分析吗？删除后无法恢复。`)) return
+  const confirmed = await askConfirm({
+    message: `确定删除 ${timeText || '这份'} 的画像分析吗？删除后无法恢复。`,
+    danger: true,
+    confirmLabel: '删除画像',
+  })
+  if (!confirmed) return
   const box = historyBox(name)
   const before = box.items.slice()
   const selectedBefore = String(selectedProfiles[name] || '')
@@ -721,7 +755,7 @@ function selectTab(next: 'records' | 'profile' | 'ai') {
           <div class="cuoti-panel-head"><h3>学生列表</h3><span>点一位查看详情</span></div>
           <div v-if="!filtered.length" class="cuoti-empty-mini">没有符合条件的学生</div>
           <button
-            v-for="student in filtered"
+            v-for="student in studentPageList"
             :key="student.name"
             type="button"
             class="v2-student-card"
@@ -732,6 +766,18 @@ function selectTab(next: 'records' | 'profile' | 'ai') {
             <span class="v2-student-meta">{{ student.grade || '未设置年级' }}<template v-if="student.group"> · {{ student.group }}</template></span>
             <span class="v2-student-counts">错题 {{ student.count }} · 待分析 {{ student.unanalyzed }} · 同类型题 {{ student.similarCount || 0 }}</span>
           </button>
+          <div class="cuoti-pager-row">
+            <label class="cuoti-page-size">每页
+              <select :value="studentPageSize" aria-label="每页学生数量" @change="onStudentPageSizeChange">
+                <option v-for="size in STUDENT_PAGE_SIZES" :key="size" :value="size">{{ size }}</option>
+              </select> 人
+            </label>
+            <div v-if="studentPages > 1" class="cuoti-pagination">
+              <button class="cuoti-page-btn" type="button" :disabled="studentPageSafe <= 1" @click="studentPage = studentPageSafe - 1">← 上一页</button>
+              <span class="cuoti-page-current">第 {{ studentPageSafe }} / {{ studentPages }} 页</span>
+              <button class="cuoti-page-btn" type="button" :disabled="studentPageSafe >= studentPages" @click="studentPage = studentPageSafe + 1">下一页 →</button>
+            </div>
+          </div>
         </div>
 
         <div v-if="selected" class="cuoti-panel v2-student-detail" data-testid="student-detail">

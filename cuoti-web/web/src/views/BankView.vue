@@ -416,15 +416,17 @@ async function onRowStatusChange(card: BankCard, event: Event) {
             </tbody>
           </table>
         </div>
-        <div class="v2-pager">
+        <div class="cuoti-pager-row">
           <label class="cuoti-page-size">每页
             <select :value="pageSize" aria-label="每页数量" @change="onPageSizeChange">
               <option v-for="size in BANK_PAGE_SIZES" :key="size" :value="size">{{ size }}</option>
             </select> 题
           </label>
-          <button type="button" class="cuoti-btn v2-btn-sm" :disabled="pageSafe <= 1" @click="page = pageSafe - 1">上一页</button>
-          <span>第 {{ pageSafe }} / {{ pages }} 页</span>
-          <button type="button" class="cuoti-btn v2-btn-sm" :disabled="pageSafe >= pages" @click="page = pageSafe + 1">下一页</button>
+          <div v-if="pages > 1" class="cuoti-pagination">
+            <button type="button" class="cuoti-page-btn" :disabled="pageSafe <= 1" @click="page = pageSafe - 1">← 上一页</button>
+            <span class="cuoti-page-current">第 {{ pageSafe }} / {{ pages }} 页</span>
+            <button type="button" class="cuoti-page-btn" :disabled="pageSafe >= pages" @click="page = pageSafe + 1">下一页 →</button>
+          </div>
         </div>
       </div>
       <p class="v2-hint">

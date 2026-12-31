@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -113,8 +114,31 @@ public class PdfService {
             builder.redirectOutput(ProcessBuilder.Redirect.DISCARD);
             builder.redirectError(ProcessBuilder.Redirect.DISCARD);
             Process process = builder.start();
-            boolean finished = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (!finished) {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+            boolean exited = false;
+            boolean produced = false;
+            long lastSize = -1;
+            int stablePolls = 0;
+            while (System.nanoTime() < deadline) {
+                if (process.waitFor(120, TimeUnit.MILLISECONDS)) {
+                    exited = true;
+                    break;
+                }
+                long size = validPdfSize(target);
+                if (size > 0 && size == lastSize) {
+                    stablePolls++;
+                    // 部分 Windows 环境的 Edge/Chromium 写完 PDF 后进程不退出（插件管道占用等）；
+                    // 连续观察到大小稳定的有效 PDF 后即认为渲染完成，主动结束进程。
+                    if (stablePolls >= 2) {
+                        produced = true;
+                        break;
+                    }
+                } else {
+                    stablePolls = 0;
+                }
+                lastSize = size;
+            }
+            if (!exited && !produced) {
                 process.destroyForcibly();
                 try {
                     process.waitFor(2, TimeUnit.SECONDS);
@@ -123,8 +147,18 @@ public class PdfService {
                 }
                 throw new IllegalStateException("导出 PDF 超时");
             }
-            int code = process.exitValue();
-            if (code != 0) throw new IllegalStateException("Edge 导出失败（" + code + "）");
+            if (!exited) {
+                process.destroy();
+                if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) process.destroyForcibly();
+                try {
+                    process.waitFor(2, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            } else {
+                int code = process.exitValue();
+                if (code != 0) throw new IllegalStateException("Edge 导出失败（" + code + "）");
+            }
             if (!Files.isRegularFile(target)) throw new IllegalStateException("Edge 没有生成有效 PDF");
             byte[] data = Files.readAllBytes(target);
             if (data.length < 5 || data[0] != '%' || data[1] != 'P' || data[2] != 'D' || data[3] != 'F' || data[4] != '-') {
@@ -143,6 +177,23 @@ public class PdfService {
 
     private static boolean isLinux() {
         return System.getProperty("os.name", "").toLowerCase().contains("linux");
+    }
+
+    /** 目标 PDF 存在、以 %PDF- 开头时返回当前文件大小，否则返回 0。 */
+    private static long validPdfSize(Path target) {
+        try {
+            if (!Files.isRegularFile(target)) return 0;
+            long size = Files.size(target);
+            if (size < 5) return 0;
+            byte[] header = new byte[5];
+            try (InputStream in = Files.newInputStream(target)) {
+                if (in.readNBytes(header, 0, 5) < 5) return 0;
+            }
+            if (header[0] != '%' || header[1] != 'P' || header[2] != 'D' || header[3] != 'F' || header[4] != '-') return 0;
+            return size;
+        } catch (IOException ignored) {
+            return 0;
+        }
     }
 
     private static void deleteQuietly(Path dir) {

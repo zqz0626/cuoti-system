@@ -14,6 +14,7 @@ import {
   emptyImportSelection,
 } from '../../web/src/lib/export-options'
 import { session } from '../../web/src/lib/session'
+import { acceptConfirm, confirmState } from '../../web/src/lib/confirm'
 
 const catalog = {
   fields: [
@@ -349,9 +350,7 @@ describe('DataExportView smoke', () => {
     const profilesCall = calls.find(call => call.url === '/api/data/export/profiles')
     expect(profilesCall?.body).toEqual({ profileIds: ['pf1'] })
 
-    // 直接导入（跳过预览）
-    const confirmSpy = vi.fn(() => true)
-    vi.stubGlobal('confirm', confirmSpy)
+    // 直接导入（跳过预览）：确认使用统一页内弹窗，不再调用浏览器原生 confirm
     const directButton = wrapper.findAll('.import-zone-actions button').find(button => button.text() === '直接导入')!
     await directButton.trigger('click')
     expect(exportPageState.importMode).toBe('direct')
@@ -361,7 +360,11 @@ describe('DataExportView smoke', () => {
     Object.defineProperty(fileInput.element, 'files', { value: [file], configurable: true })
     await fileInput.trigger('change')
     await flushPromises()
-    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    expect(confirmState.open).toBe(true)
+    expect(confirmState.message).toContain('直接导入「direct.zip」')
+    expect(calls.find(call => call.url === '/api/data/import')).toBeUndefined()
+    await acceptConfirm()
+    await flushPromises()
     const directCall = calls.find(call => call.url === '/api/data/import')
     expect(directCall?.method).toBe('POST')
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('导入完成')

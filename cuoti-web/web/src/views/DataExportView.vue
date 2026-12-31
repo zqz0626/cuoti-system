@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend, apiUpload } from '../api/client'
 import ExportOptionsPanel from '../components/ExportOptionsPanel.vue'
+import { askConfirm } from '../lib/confirm'
 import {
   EXPORT_TABS,
   EXPORT_ZONES,
@@ -1072,7 +1073,10 @@ async function confirmImport(): Promise<void> {
 
 async function importDirect(file: File): Promise<void> {
   if (state.importBusy) return
-  const confirmed = window.confirm(`直接导入「${file.name}」会跳过预览，导入数据包内的全部内容；同名学生会自动添加“（导入）”后缀。确定继续吗？`)
+  const confirmed = await askConfirm({
+    message: `直接导入「${file.name}」会跳过预览，导入数据包内的全部内容；同名学生会自动添加“（导入）”后缀。确定继续吗？`,
+    confirmLabel: '直接导入',
+  })
   if (!confirmed) return
   state.importBusy = true
   setMessage('正在导入数据包…')
@@ -1261,10 +1265,12 @@ onBeforeUnmount(() => {
               <div v-if="(item.skippedCards || []).length" class="cuoti-import-history-note is-warning">有 {{ (item.skippedCards || []).length }} 道题目未导入</div>
             </div>
           </div>
-          <div v-if="historyTotalPages > 1" class="history-pager" data-testid="history-pager">
-            <button class="cuoti-btn v2-btn-sm" type="button" :disabled="historyPageSafe <= 1" @click="goHistoryPage(historyPageSafe - 1)">上一页</button>
-            <span>第 {{ historyPageSafe }} / {{ historyTotalPages }} 页</span>
-            <button class="cuoti-btn v2-btn-sm" type="button" :disabled="historyPageSafe >= historyTotalPages" @click="goHistoryPage(historyPageSafe + 1)">下一页</button>
+          <div v-if="historyTotalPages > 1" class="cuoti-pager-row history-pager" data-testid="history-pager">
+            <div class="cuoti-pagination">
+              <button class="cuoti-page-btn" type="button" :disabled="historyPageSafe <= 1" @click="goHistoryPage(historyPageSafe - 1)">← 上一页</button>
+              <span class="cuoti-page-current">第 {{ historyPageSafe }} / {{ historyTotalPages }} 页</span>
+              <button class="cuoti-page-btn" type="button" :disabled="historyPageSafe >= historyTotalPages" @click="goHistoryPage(historyPageSafe + 1)">下一页 →</button>
+            </div>
           </div>
         </template>
       </section>

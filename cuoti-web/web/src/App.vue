@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
+import ConfirmDialog from './components/ConfirmDialog.vue'
 import { loadSession, session } from './lib/session'
 
 type NavLeaf = { to: string; label: string }
-type NavGroup = { label: string; children: NavLeaf[] }
+type NavGroup = { key: string; label: string; children: NavLeaf[] }
 type NavEntry = NavLeaf | NavGroup
 
 const route = useRoute()
@@ -19,6 +20,7 @@ const navEntries = computed<NavEntry[]>(() => {
     return [
       { to: '/admin', label: '管理概览' },
       {
+        key: 'accounts',
         label: '账号管理',
         children: [
           { to: '/admin/accounts?tab=changes', label: '信息变更' },
@@ -27,6 +29,7 @@ const navEntries = computed<NavEntry[]>(() => {
         ],
       },
       {
+        key: 'audit',
         label: '数据审计',
         children: [
           { to: '/admin/audit?tab=accounts', label: '账号数据' },
@@ -43,6 +46,7 @@ const navEntries = computed<NavEntry[]>(() => {
     { to: '/students', label: '学生' },
     { to: '/bank', label: '题库' },
     {
+      key: 'intake',
       label: '录入',
       children: [
         { to: '/intake?kind=wrong', label: '错题' },
@@ -50,6 +54,7 @@ const navEntries = computed<NavEntry[]>(() => {
       ],
     },
     {
+      key: 'compose',
       label: '组卷',
       children: [
         { to: '/compose', label: '开始组卷' },
@@ -57,6 +62,7 @@ const navEntries = computed<NavEntry[]>(() => {
       ],
     },
     {
+      key: 'report',
       label: '报告',
       children: [
         { to: '/report', label: '生成报告' },
@@ -68,6 +74,7 @@ const navEntries = computed<NavEntry[]>(() => {
   ]
   if (loggedIn.value) {
     entries.push({
+      key: 'export',
       label: '导入导出',
       children: [
         { to: '/export?tab=students', label: '学生' },
@@ -84,12 +91,66 @@ const navEntries = computed<NavEntry[]>(() => {
 })
 
 const isAuthLayout = computed(() => route.meta.layout === 'auth')
-const title = computed(() => String(route.meta.title || '总览'))
+
+// 与旧版一致：二级导航每次打开/刷新页面默认收起，只展开当前所在分组（手风琴式）。
+const openGroup = ref<string | null>(null)
+
+function groupForPath(path: string): string | null {
+  if (path === '/intake') return 'intake'
+  if (path === '/compose' || path === '/compose/history') return 'compose'
+  if (path === '/report' || path === '/report/history') return 'report'
+  if (path === '/export') return 'export'
+  if (path === '/admin/accounts') return 'accounts'
+  if (path === '/admin/audit') return 'audit'
+  return null
+}
+
+watch(() => route.path, path => {
+  openGroup.value = groupForPath(path)
+}, { immediate: true })
+
+function toggleGroup(key: string): void {
+  // 点击已展开的分组 → 全部收起；点击其他分组 → 只展开这一组
+  openGroup.value = openGroup.value === key ? null : key
+}
+
+const title = computed(() => {
+  const path = route.path
+  const tab = String(route.query.tab || '')
+  if (path === '/intake') return route.query.kind === 'similar' ? '同类型题录入' : '错题录入'
+  if (path === '/account') return '账号与个人资料'
+  if (path === '/admin/accounts') {
+    return ({ changes: '信息变更', approval: '账号审批', status: '账号状态' } as Record<string, string>)[tab] || '信息变更'
+  }
+  if (path === '/export') {
+    return ({
+      students: '学生导入导出',
+      wrong: '题目导入导出',
+      papers: '组卷导入导出',
+      reports: '报告导入导出',
+      history: '历史记录',
+    } as Record<string, string>)[tab] || '学生导入导出'
+  }
+  if (path === '/admin/audit') {
+    return ({ accounts: '账号数据', archives: '注销归档', events: '操作记录' } as Record<string, string>)[tab] || '账号数据'
+  }
+  if (path === '/help') return isSuper.value ? '超级管理员帮助' : '帮助'
+  return String(route.meta.title || '总览')
+})
+
 const accountLabel = computed(() => {
   const user = session.user
   if (!user) return ''
   return user.displayName || user.name || (user.accountId ? `ID ${user.accountId}` : '账号')
 })
+
+const accountAvatar = computed(() => {
+  const profile = session.user?.profile
+  if (!profile || typeof profile !== 'object') return ''
+  const avatar = (profile as Record<string, unknown>).avatar
+  return typeof avatar === 'string' ? avatar : ''
+})
+
 const brandTarget = computed(() => (isSuper.value ? '/admin' : '/overview'))
 
 function isGroup(entry: NavEntry): entry is NavGroup {
@@ -106,6 +167,10 @@ function isLeafActive(to: string): boolean {
     if (Array.isArray(current) ? !current.includes(value) : String(current ?? '') !== value) return false
   }
   return true
+}
+
+function groupActive(group: NavGroup): boolean {
+  return group.children.some(child => isLeafActive(child.to))
 }
 
 function applyTheme(next: 'light' | 'dark', persist = true) {
@@ -160,17 +225,43 @@ onMounted(async () => {
           >
             <span>{{ entry.label }}</span>
           </RouterLink>
-          <div v-else class="v2-nav-group">
-            <span class="v2-nav-group-title">{{ entry.label }}</span>
-            <RouterLink
-              v-for="child in entry.children"
-              :key="child.to"
-              :to="child.to"
-              class="cuoti-side-link v2-sublink"
-              :data-active="isLeafActive(child.to) ? 'true' : 'false'"
+          <div
+            v-else
+            class="cuoti-nav-group"
+            :data-nav-group="entry.key"
+            :data-active="groupActive(entry) ? 'true' : 'false'"
+            :data-collapsed="openGroup === entry.key ? 'false' : 'true'"
+          >
+            <button
+              class="cuoti-side-parent"
+              type="button"
+              :aria-expanded="openGroup === entry.key ? 'true' : 'false'"
+              :aria-controls="`cuoti-nav-${entry.key}`"
+              @click="toggleGroup(entry.key)"
             >
-              <span>{{ child.label }}</span>
-            </RouterLink>
+              <span>{{ entry.label }}</span>
+              <svg class="cuoti-nav-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <div
+              v-show="openGroup === entry.key"
+              :id="`cuoti-nav-${entry.key}`"
+              class="cuoti-side-subnav"
+              :data-nav-sub="entry.key"
+              role="group"
+              :aria-label="entry.label"
+            >
+              <RouterLink
+                v-for="child in entry.children"
+                :key="child.to"
+                :to="child.to"
+                class="cuoti-side-link cuoti-side-sublink"
+                :data-active="isLeafActive(child.to) ? 'true' : 'false'"
+              >
+                <span>{{ child.label }}</span>
+              </RouterLink>
+            </div>
           </div>
         </template>
       </nav>
@@ -187,13 +278,17 @@ onMounted(async () => {
             <span>{{ theme === 'light' ? '深色' : '浅色' }}</span>
           </button>
           <button class="cuoti-btn" type="button" @click="refreshView">刷新</button>
-          <RouterLink class="cuoti-btn" to="/help">{{ isSuper ? '超管帮助' : '帮助' }}</RouterLink>
+          <RouterLink class="cuoti-btn" to="/help" :data-active="route.path === '/help' ? 'true' : 'false'">{{ isSuper ? '超管帮助' : '帮助' }}</RouterLink>
           <RouterLink
             v-if="loggedIn"
-            class="cuoti-btn v2-account"
+            class="cuoti-btn cuoti-account-button"
             to="/account"
             :title="`账号与个人资料：${accountLabel}`"
-          >{{ accountLabel }}</RouterLink>
+            :data-active="route.path === '/account' ? 'true' : 'false'"
+          >
+            <img v-if="accountAvatar" class="cuoti-account-button-avatar" :src="accountAvatar" alt="">
+            <span>{{ accountLabel }}</span>
+          </RouterLink>
           <a class="cuoti-btn cuoti-logout-button" href="/logout">退出</a>
         </div>
       </header>
@@ -203,4 +298,5 @@ onMounted(async () => {
       </main>
     </div>
   </div>
+  <ConfirmDialog />
 </template>

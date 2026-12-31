@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
 import ReportResult from '../components/ReportResult.vue'
+import { askConfirm } from '../lib/confirm'
 import {
   exportReportAsPdf,
   filterSavedReports,
@@ -149,7 +150,12 @@ async function removeOne(item: SavedReport) {
   const id = String(item._id || '')
   if (!id) return
   const title = String(item.title || item.data?.title || '这份报告')
-  if (!window.confirm(`确定删除报告「${title}」吗？删除后无法恢复。`)) return
+  const confirmed = await askConfirm({
+    message: `确定删除报告「${title}」吗？删除后无法恢复。`,
+    danger: true,
+    confirmLabel: '删除报告',
+  })
+  if (!confirmed) return
   deletingId.value = id
   actionError.value = ''
   message.value = ''
@@ -254,10 +260,12 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-          <div class="v2-pager report-history-pager">
-            <span>第 {{ page }} / {{ totalPages }} 页 · 显示第 {{ pageStart }}–{{ pageEnd }} 条</span>
-            <button class="cuoti-btn v2-btn-sm" type="button" :disabled="page <= 1" @click="page -= 1">上一页</button>
-            <button class="cuoti-btn v2-btn-sm" type="button" :disabled="page >= totalPages" @click="page += 1">下一页</button>
+          <div class="cuoti-pager-row report-history-pager">
+            <span class="cuoti-page-current">第 {{ page }} / {{ totalPages }} 页 · 显示第 {{ pageStart }}–{{ pageEnd }} 条</span>
+            <div v-if="totalPages > 1" class="cuoti-pagination">
+              <button class="cuoti-page-btn" type="button" :disabled="page <= 1" @click="page -= 1">← 上一页</button>
+              <button class="cuoti-page-btn" type="button" :disabled="page >= totalPages" @click="page += 1">下一页 →</button>
+            </div>
           </div>
         </template>
       </template>
@@ -319,7 +327,7 @@ onBeforeUnmount(() => {
 .report-history-error { margin-bottom: 12px; }
 .cuoti-history-filters .v2-select { height: 36px; }
 .cuoti-report-history-item { cursor: default; }
-.report-history-pager { margin-top: 12px; }
+.report-history-pager { margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
 .report-empty-link { margin-top: 8px; }
 .report-empty-link a { color: var(--cuoti-accent); font-weight: 600; }
 </style>
