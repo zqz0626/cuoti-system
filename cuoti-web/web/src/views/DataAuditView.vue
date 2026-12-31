@@ -345,7 +345,6 @@ watch(tab, next => {
     <template v-else>
       <div class="cuoti-audit-toolbar audit-tabs-toolbar">
         <div>
-          <h2 class="audit-page-title">数据审计</h2>
           <p class="cuoti-account-note">只读查看每个账号的业务数据、注销归档与操作记录；所有内容都不会在此页面被修改。</p>
         </div>
         <div class="v2-chips audit-top-tabs" role="tablist" aria-label="数据审计">

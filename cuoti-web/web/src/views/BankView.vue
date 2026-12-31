@@ -268,8 +268,6 @@ async function onRowStatusChange(card: BankCard, event: Event) {
     <div class="v2-toolbar">
       <input v-model="filters.query" class="v2-input v2-search" type="search" placeholder="检索学生、专题、知识点、错因、标签、同类型题…">
       <span class="v2-count">{{ summaryText }}</span>
-      <RouterLink class="cuoti-btn" to="/intake?kind=wrong">录入错题</RouterLink>
-      <RouterLink class="cuoti-btn" to="/compose">去组卷</RouterLink>
     </div>
 
     <div class="v2-toolbar v2-filter-row">
@@ -429,9 +427,7 @@ async function onRowStatusChange(card: BankCard, event: Event) {
           </div>
         </div>
       </div>
-      <p class="v2-hint">
-        默认列表只读。点「开启改动」后可直接在列表调整复习次数和状态；点任意一行查看完整题卡、编辑分类与正文，或对题目使用 AI 分析与 AI 找同类型题。
-      </p>
+      
     </template>
 
     <BankCardDetailModal

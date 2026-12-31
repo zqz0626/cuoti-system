@@ -197,7 +197,6 @@ onBeforeUnmount(() => {
         <h3>已保存报告</h3>
         <div class="report-history-head-actions">
           <span>{{ loading ? '刷新中…' : `共 ${reports.length} 份报告` }}</span>
-          <RouterLink class="cuoti-btn" to="/report">生成报告</RouterLink>
         </div>
       </div>
 

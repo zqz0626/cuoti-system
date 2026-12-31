@@ -683,14 +683,7 @@ onBeforeUnmount(() => {
         <aside class="cuoti-compose-config">
           <div class="cuoti-compose-title">筛选题目 <span>{{ filteredCandidates.length }} 道 · 换筛选不影响已选</span></div>
 
-          <input
-            v-model="filters.query"
-            class="v2-input compose-search"
-            type="search"
-            placeholder="搜索专题、知识点、错因、标签、题干…"
-            aria-label="搜索候选题目"
-          >
-
+          
           <div class="cuoti-compose-basket" data-testid="compose-basket">
             <div class="cuoti-compose-basket-head">
               <b>已选题目</b><span>{{ selectedEntries.length ? `${selectedEntries.length} 道` : '还没有选题' }}</span>

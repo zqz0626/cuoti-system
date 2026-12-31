@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend, apiUpload } from '../api/client'
 import ExportOptionsPanel from '../components/ExportOptionsPanel.vue'
-import { askConfirm } from '../lib/confirm'
 import {
   EXPORT_TABS,
   EXPORT_ZONES,
@@ -976,9 +975,8 @@ function importPdfMeta(pdf: ImportPdf): string {
   ].filter(Boolean).join(' · ')
 }
 
-function pickImportFile(mode: 'preview' | 'direct'): void {
+function pickImportFile(): void {
   if (state.importBusy) return
-  state.importMode = mode
   fileInput.value?.click()
 }
 
@@ -987,8 +985,7 @@ function onImportFileChange(event: Event): void {
   const file = input.files?.[0]
   input.value = ''
   if (!file || state.importBusy) return
-  if (state.importMode === 'direct') void importDirect(file)
-  else void loadImportPreview(file)
+  void loadImportPreview(file)
 }
 
 type ImportPreviewResponse = Omit<ImportPreviewData, 'fileName' | 'error'>
@@ -1071,27 +1068,6 @@ async function confirmImport(): Promise<void> {
   }
 }
 
-async function importDirect(file: File): Promise<void> {
-  if (state.importBusy) return
-  const confirmed = await askConfirm({
-    message: `直接导入「${file.name}」会跳过预览，导入数据包内的全部内容；同名学生会自动添加“（导入）”后缀。确定继续吗？`,
-    confirmLabel: '直接导入',
-  })
-  if (!confirmed) return
-  state.importBusy = true
-  setMessage('正在导入数据包…')
-  try {
-    const buffer = await file.arrayBuffer()
-    const result = await apiUpload<ImportResult>('/api/data/import', buffer)
-    notifyImportSuccess(result)
-    await afterImportSuccess()
-  } catch (cause) {
-    setMessage(errorText(cause, '导入失败'), true)
-  } finally {
-    state.importBusy = false
-  }
-}
-
 // ===== 生命周期 =====
 
 function onKeydown(event: KeyboardEvent): void {
@@ -1110,14 +1086,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="v2-view cuoti-export-page" data-testid="export-view">
-    <section class="cuoti-account-card cuoti-export-intro">
-      <div class="export-intro-head">
-        <div class="cuoti-export-hero-copy">
-          <span class="cuoti-profile-kicker">IMPORT / EXPORT</span>
-          <h2>导入导出</h2>
-          <p>导出当前账号下所选的学生、题目、组卷、学习报告与画像分析，或上传数据包导入当前账号。切换分类会保留已勾选内容与筛选条件。</p>
-        </div>
-        <div class="cuoti-export-tabs" role="tablist" aria-label="导入导出分类">
+<div class="cuoti-export-tabs" role="tablist" aria-label="导入导出分类">
           <button
             v-for="tab in visibleTabs"
             :key="tab.id"
@@ -1130,8 +1099,6 @@ onBeforeUnmount(() => {
             @click="switchTab(tab.id)"
           >{{ tab.label }}</button>
         </div>
-      </div>
-    </section>
 
     <section v-if="state.catalogLoading && !state.catalog" class="cuoti-account-card">
       <div class="cuoti-account-note">正在读取可导出的数据…</div>
@@ -1153,16 +1120,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="import-zone-actions">
-          <button class="cuoti-btn" type="button" :disabled="state.importBusy" @click="pickImportFile('preview')">
+          <button class="cuoti-btn" type="button" :disabled="state.importBusy" @click="pickImportFile()">
             {{ state.importBusy ? '正在读取…' : '上传数据包' }}
           </button>
-          <button
-            class="cuoti-btn"
-            type="button"
-            :disabled="state.importBusy"
-            title="跳过预览，直接导入数据包内的全部内容（会再次确认）"
-            @click="pickImportFile('direct')"
-          >直接导入</button>
         </div>
       </section>
       <input ref="fileInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden @change="onImportFileChange">

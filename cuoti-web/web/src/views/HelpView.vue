@@ -64,7 +64,7 @@ function sectionHtml(section: { heading: string; body: string }): string {
     </div>
     <template v-else>
       <div class="v2-toolbar">
-        <div class="v2-chips" role="tablist" aria-label="帮助文档">
+        <div v-if="docs.length > 1" class="v2-chips" role="tablist" aria-label="帮助文档">
           <button
             v-for="doc in docs"
             :key="doc.id"
@@ -76,10 +76,7 @@ function sectionHtml(section: { heading: string; body: string }): string {
         </div>
         <input v-model="query" class="v2-input v2-search" type="search" placeholder="在帮助文档中搜索…">
       </div>
-      <p class="v2-hint">
-        共 {{ docs.length }} 份文档<template v-if="data?.root"> · 题库目录：{{ data.root }}</template>
-        <template v-if="query.trim()"> · 匹配 {{ sections.length }} 节</template>
-      </p>
+      
       <div v-if="!activeDoc" class="cuoti-empty-mini">暂无帮助文档</div>
       <div v-else-if="!sections.length" class="cuoti-empty-mini">没有找到与「{{ query.trim() }}」相关的内容</div>
       <article v-else class="cuoti-panel v2-help-doc">

@@ -908,21 +908,6 @@ onBeforeUnmount(() => {
 
     <div v-if="notice" class="cuoti-account-message account-page-notice" :data-error="notice.error ? 'true' : 'false'" role="status" data-testid="account-notice">{{ notice.text }}</div>
 
-    <!-- 账号概览 -->
-    <section class="cuoti-account-card" data-testid="account-overview">
-      <div class="cuoti-profile-section-head">
-        <div><span class="cuoti-profile-kicker">ACCOUNT</span><h2>账号概览</h2></div>
-        <p>当前登录账号的角色、状态与注册时间；资料在别处变化时可点击“刷新”重新读取。</p>
-      </div>
-      <div class="cuoti-profile-facts">
-        <div v-for="fact in overviewFacts" :key="fact.label" class="cuoti-profile-fact" :class="{ full: fact.full }" data-testid="overview-fact">
-          <span>{{ fact.label }}</span>
-          <strong v-if="fact.value">{{ fact.value }}</strong>
-          <strong v-else class="cuoti-profile-empty">{{ fact.emptyText || '未填写' }}</strong>
-        </div>
-      </div>
-    </section>
-
     <!-- 基本信息 -->
     <section class="cuoti-account-card cuoti-profile-info-card" data-testid="profile-card">
       <div class="cuoti-profile-section-head">
@@ -1021,102 +1006,6 @@ onBeforeUnmount(() => {
             data-testid="security-delete"
             @click="openRequestModal('delete')"
           >{{ requestButtonLabel(deleteRequest, '申请注销账号') }}</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 身份绑定：旧版邮箱验证入口。当前 Java 后端固定返回 403，提示需提交申请。 -->
-    <section class="cuoti-account-card cuoti-account-identities" data-testid="identity-section">
-      <div class="cuoti-profile-section-head">
-        <div><span class="cuoti-profile-kicker">IDENTITY</span><h2>身份绑定</h2></div>
-        <p>邮箱验证入口（旧版能力）。当前版本修改邮箱需提交账号变更申请并由管理员审核。</p>
-      </div>
-      <div class="cuoti-identity-block">
-        <div class="cuoti-identity-head">
-          <h3>邮箱</h3>
-          <span class="cuoti-account-role">{{ account.email ? (account.emailVerifiedAt ? '已验证' : '未验证') : '未绑定' }}</span>
-        </div>
-        <div class="cuoti-identity-value" :class="{ 'is-empty': !account.email }">{{ account.email || '尚未绑定邮箱' }}</div>
-        <div v-if="!emailConfigured" class="cuoti-account-note" data-error="true">服务器尚未配置邮件发送服务，暂时无法发送验证码。</div>
-        <div class="cuoti-identity-row">
-          <input
-            v-model="identityEmail"
-            type="email"
-            maxlength="254"
-            placeholder="输入新的邮箱"
-            aria-label="新邮箱"
-            data-testid="identity-email"
-            :disabled="identityBusy !== ''"
-          >
-          <button class="cuoti-btn" type="button" :disabled="identityBusy !== ''" data-testid="identity-send" @click="sendIdentityCode">{{ identityBusy === 'send' ? '发送中…' : '发送验证码' }}</button>
-        </div>
-        <div class="cuoti-identity-row">
-          <input
-            v-model="identityCode"
-            inputmode="numeric"
-            maxlength="6"
-            placeholder="6 位验证码"
-            aria-label="邮箱验证码"
-            data-testid="identity-code"
-            :disabled="identityBusy !== ''"
-          >
-          <button class="cuoti-btn cuoti-primary" type="button" :disabled="identityBusy !== ''" data-testid="identity-verify" @click="verifyIdentityCode">{{ identityBusy === 'verify' ? '验证中…' : '确认绑定' }}</button>
-        </div>
-        <div class="cuoti-account-message" :data-error="identityNotice.error ? 'true' : 'false'" data-testid="identity-message">{{ identityNotice.text }}</div>
-        <div v-if="identityGuide && !isSuperAdmin" class="account-identity-guide">
-          <button class="cuoti-btn cuoti-primary" type="button" data-testid="identity-guide-request" @click="openRequestModal('email')">提交账号变更申请（修改邮箱）</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 我的账号申请 -->
-    <section class="cuoti-account-card" data-testid="requests-card">
-      <div class="cuoti-profile-section-head">
-        <div><span class="cuoti-profile-kicker">REQUESTS</span><h2>账号申请</h2></div>
-        <button class="cuoti-btn" type="button" :disabled="requestsLoading" data-testid="requests-refresh" @click="loadRequests">{{ requestsLoading ? '读取中…' : '刷新申请列表' }}</button>
-      </div>
-      <p class="cuoti-account-note">邮箱修改与账号注销需要提交申请并由管理员审核。待审核的申请可以修改或撤回；审核结果与处理说明会显示在这里。</p>
-      <div v-if="requestsError" class="cuoti-account-note account-requests-error" data-error="true">
-        <span data-testid="requests-error">{{ requestsError }}</span>
-        <button class="cuoti-btn account-inline-btn" type="button" :disabled="requestsLoading" @click="loadRequests">重试</button>
-      </div>
-      <div v-if="!requestsLoaded && requestsLoading" class="cuoti-account-note">正在读取申请信息…</div>
-      <div v-else-if="!requests.length" class="cuoti-account-note" data-testid="requests-empty">还没有提交过账号申请。可以在上方“账户安全”中申请修改邮箱或注销账号。</div>
-      <div v-else class="cuoti-account-requests" data-testid="request-list">
-        <div v-for="item in requests" :key="item.id" class="cuoti-account-request" :data-status="item.status" :data-request-type="item.type" data-testid="request-item">
-          <div class="cuoti-account-request-info">
-            <strong>
-              {{ accountRequestTypeText(item.type) }}
-              <span class="cuoti-request-status" :data-status="item.status">{{ accountRequestStatusText(item.status) }}</span>
-            </strong>
-            <small v-if="item.type === 'email_change' && item.newEmail">新邮箱：{{ item.newEmail }}</small>
-            <small>
-              提交于 {{ accountDateText(item.createdAt) || '未知时间' }}
-              <template v-if="item.updatedAt && item.updatedAt !== item.createdAt"> · 更新于 {{ accountDateText(item.updatedAt) }}</template>
-              <template v-if="item.reviewedAt"> · 处理于 {{ accountDateText(item.reviewedAt) }}</template>
-              <template v-if="item.withdrawnAt"> · 撤回于 {{ accountDateText(item.withdrawnAt) }}</template>
-            </small>
-            <small>申请原因：{{ item.reason || '（未填写）' }}</small>
-            <small v-if="item.reviewNote" data-testid="request-review-note">处理说明 / 未通过理由：{{ item.reviewNote }}</small>
-          </div>
-          <div class="cuoti-account-request-actions">
-            <button
-              v-if="item.status === 'pending' || item.status === 'rejected'"
-              class="cuoti-btn"
-              type="button"
-              :disabled="isSuperAdmin || requestsLoading"
-              data-testid="request-open"
-              @click="openRequestFromList(item)"
-            >{{ item.status === 'pending' ? '查看 / 修改' : '查看申请' }}</button>
-            <button
-              v-if="item.status === 'pending'"
-              class="cuoti-btn cuoti-danger"
-              type="button"
-              :disabled="withdrawBusyId === item.id"
-              data-testid="request-withdraw-list"
-              @click="withdrawRequest(item.id)"
-            >{{ withdrawBusyId === item.id ? '撤回中…' : '撤回' }}</button>
-          </div>
         </div>
       </div>
     </section>

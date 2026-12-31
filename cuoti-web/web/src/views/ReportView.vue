@@ -513,7 +513,6 @@ onBeforeUnmount(() => {
   <div class="v2-view" data-testid="report-view">
     <div class="report-topline">
       <div class="cuoti-history-tip">选择学生与时间范围，勾选要分析的错题后生成报告。生成结果可直接编辑、保存或导出 PDF。</div>
-      <RouterLink class="cuoti-btn v2-btn-sm" to="/report/history">报告历史</RouterLink>
     </div>
 
     <div v-if="loading" class="cuoti-loading">正在读取学生数据…</div>
@@ -522,7 +521,7 @@ onBeforeUnmount(() => {
       <button class="cuoti-btn" type="button" @click="init">重试</button>
     </div>
     <div v-else-if="!students.length" class="cuoti-empty-mini">
-      还没有学生数据。新增学生请前往 <a href="/">旧版界面</a>。
+      还没有学生，先到“学生”页点“+ 新学生”添加。
     </div>
 
     <div v-else class="cuoti-report-layout">

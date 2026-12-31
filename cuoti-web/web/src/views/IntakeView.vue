@@ -627,33 +627,6 @@ watch(kind, () => {
 
 <template>
   <div class="v2-view intake-view" data-testid="intake-view" :data-kind="kind">
-    <div class="intake-head">
-      <div class="intake-heading">
-        <div class="intake-kicker">INTAKE · 录入</div>
-        <h2>{{ isSimilar ? '同类型题录入' : '错题录入' }}</h2>
-        <p v-if="isSimilar">选一道错题让 AI 找同类型题，或手动录入；保存后写入题库并关联来源错题。</p>
-        <p v-else>先选学生，录入原题或题图；分类全部选填，需要时再点「AI 分析并填入」。</p>
-      </div>
-      <div class="intake-kind-tabs" role="tablist" aria-label="录入类型">
-        <button
-          type="button"
-          role="tab"
-          class="intake-kind-tab"
-          :aria-selected="kind === 'wrong' ? 'true' : 'false'"
-          :data-active="kind === 'wrong' ? 'true' : 'false'"
-          @click="switchKind('wrong')"
-        >错题</button>
-        <button
-          type="button"
-          role="tab"
-          class="intake-kind-tab"
-          :aria-selected="kind === 'similar' ? 'true' : 'false'"
-          :data-active="kind === 'similar' ? 'true' : 'false'"
-          @click="switchKind('similar')"
-        >同类型题</button>
-      </div>
-    </div>
-
     <div v-if="notice" class="v2-message intake-notice-line" role="status">{{ notice }}</div>
 
     <div v-if="loading" class="cuoti-loading" role="status">正在读取学生与分类数据…</div>

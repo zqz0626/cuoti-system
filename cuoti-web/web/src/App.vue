@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { loadSession, session } from './lib/session'
@@ -92,8 +92,15 @@ const navEntries = computed<NavEntry[]>(() => {
 
 const isAuthLayout = computed(() => route.meta.layout === 'auth')
 
-// 与旧版一致：二级导航每次打开/刷新页面默认收起，只展开当前所在分组（手风琴式）。
-const openGroup = ref<string | null>(null)
+// 二级导航默认收起；各组独立展开/收起，点开其他分组不会收起已展开的分组。
+const openGroups = reactive<Record<string, boolean>>({
+  intake: false,
+  compose: false,
+  report: false,
+  export: false,
+  accounts: false,
+  audit: false,
+})
 
 function groupForPath(path: string): string | null {
   if (path === '/intake') return 'intake'
@@ -106,12 +113,12 @@ function groupForPath(path: string): string | null {
 }
 
 watch(() => route.path, path => {
-  openGroup.value = groupForPath(path)
+  const key = groupForPath(path)
+  if (key) openGroups[key] = true
 }, { immediate: true })
 
 function toggleGroup(key: string): void {
-  // 点击已展开的分组 → 全部收起；点击其他分组 → 只展开这一组
-  openGroup.value = openGroup.value === key ? null : key
+  openGroups[key] = !openGroups[key]
 }
 
 const title = computed(() => {
@@ -230,12 +237,12 @@ onMounted(async () => {
             class="cuoti-nav-group"
             :data-nav-group="entry.key"
             :data-active="groupActive(entry) ? 'true' : 'false'"
-            :data-collapsed="openGroup === entry.key ? 'false' : 'true'"
+            :data-collapsed="openGroups[entry.key] ? 'false' : 'true'"
           >
             <button
               class="cuoti-side-parent"
               type="button"
-              :aria-expanded="openGroup === entry.key ? 'true' : 'false'"
+              :aria-expanded="openGroups[entry.key] ? 'true' : 'false'"
               :aria-controls="`cuoti-nav-${entry.key}`"
               @click="toggleGroup(entry.key)"
             >
@@ -245,7 +252,7 @@ onMounted(async () => {
               </svg>
             </button>
             <div
-              v-show="openGroup === entry.key"
+              v-show="openGroups[entry.key]"
               :id="`cuoti-nav-${entry.key}`"
               class="cuoti-side-subnav"
               :data-nav-sub="entry.key"

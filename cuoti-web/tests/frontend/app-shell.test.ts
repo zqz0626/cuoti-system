@@ -42,7 +42,7 @@ describe('App 外壳细节（与旧版一致）', () => {
     document.body.innerHTML = ''
   })
 
-  it('二级导航默认收起、手风琴折叠、当前分组随路由自动展开，录入标题随类型变化', async () => {
+  it('二级导航默认收起、各组独立折叠/展开、当前分组随路由自动展开，录入标题随类型变化', async () => {
     const router = await makeRouter('/overview')
     const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
@@ -64,20 +64,20 @@ describe('App 外壳细节（与旧版一致）', () => {
     expect(subnav('compose').style.display).toBe('none')
     expect(subnav('report').style.display).toBe('none')
 
-    // 点开组卷：录入收起，组卷展开（手风琴）
+    // 点开组卷：各组独立，录入仍保持展开（点开其他分组不会收起已展开的分组）
     await parent('compose').trigger('click')
-    expect(subnav('intake').style.display).toBe('none')
+    expect(subnav('intake').style.display).not.toBe('none')
     expect(subnav('compose').style.display).not.toBe('none')
 
-    // 再点已展开的组卷：全部收起
+    // 再点已展开的组卷：只收起组卷，录入保持展开
     await parent('compose').trigger('click')
-    for (const key of ['intake', 'compose', 'report']) expect(subnav(key).style.display).toBe('none')
+    expect(subnav('intake').style.display).not.toBe('none')
+    expect(subnav('compose').style.display).toBe('none')
 
-    // 跳转到录入同类型题：自动展开录入分组，标题为「同类型题录入」
+    // 跳转到录入同类型题：录入保持展开，标题为「同类型题录入」
     await router.push('/intake?kind=similar')
     await flushPromises()
     expect(subnav('intake').style.display).not.toBe('none')
-    expect(subnav('compose').style.display).toBe('none')
     expect(wrapper.find('#view-title').text()).toBe('同类型题录入')
     expect(group('intake').attributes('data-active')).toBe('true')
     expect(wrapper.find('.cuoti-nav-group[data-nav-group="intake"] .cuoti-side-sublink[data-active="true"]').text()).toBe('同类型题')
@@ -86,16 +86,18 @@ describe('App 外壳细节（与旧版一致）', () => {
     await flushPromises()
     expect(wrapper.find('#view-title').text()).toBe('错题录入')
 
-    // 跳转到顶层页面：所有分组收起
+    // 跳转到顶层页面：已展开的分组保持原样（不会自动收起）
     await router.push('/students')
     await flushPromises()
-    for (const key of ['intake', 'compose', 'report']) expect(subnav(key).style.display).toBe('none')
+    expect(subnav('intake').style.display).not.toBe('none')
+    expect(subnav('compose').style.display).toBe('none')
     expect(wrapper.find('#view-title').text()).toBe('学生')
 
-    // 跳到组卷历史：组卷分组自动展开，标题正确
+    // 跳到组卷历史：自动展开组卷分组（录入仍保持展开），标题正确
     await router.push('/compose/history')
     await flushPromises()
     expect(subnav('compose').style.display).not.toBe('none')
+    expect(subnav('intake').style.display).not.toBe('none')
     expect(wrapper.find('#view-title').text()).toBe('组卷历史')
 
     wrapper.unmount()

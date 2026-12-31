@@ -14,7 +14,6 @@ import {
   emptyImportSelection,
 } from '../../web/src/lib/export-options'
 import { session } from '../../web/src/lib/session'
-import { acceptConfirm, confirmState } from '../../web/src/lib/confirm'
 
 const catalog = {
   fields: [
@@ -269,7 +268,7 @@ describe('DataExportView smoke', () => {
     wrapper.unmount()
   })
 
-  it('题目 / 组卷 / 报告 / 画像导出与直接导入', async () => {
+  it('题目 / 组卷 / 报告 / 画像导出', async () => {
     const router = await makeRouter()
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
@@ -349,25 +348,6 @@ describe('DataExportView smoke', () => {
     await flushPromises()
     const profilesCall = calls.find(call => call.url === '/api/data/export/profiles')
     expect(profilesCall?.body).toEqual({ profileIds: ['pf1'] })
-
-    // 直接导入（跳过预览）：确认使用统一页内弹窗，不再调用浏览器原生 confirm
-    const directButton = wrapper.findAll('.import-zone-actions button').find(button => button.text() === '直接导入')!
-    await directButton.trigger('click')
-    expect(exportPageState.importMode).toBe('direct')
-    const fileInput = wrapper.find('input[type="file"]')
-    const file = new File([new Uint8Array([9, 8, 7])], 'direct.zip', { type: 'application/zip' })
-    Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([9, 8, 7]).buffer })
-    Object.defineProperty(fileInput.element, 'files', { value: [file], configurable: true })
-    await fileInput.trigger('change')
-    await flushPromises()
-    expect(confirmState.open).toBe(true)
-    expect(confirmState.message).toContain('直接导入「direct.zip」')
-    expect(calls.find(call => call.url === '/api/data/import')).toBeUndefined()
-    await acceptConfirm()
-    await flushPromises()
-    const directCall = calls.find(call => call.url === '/api/data/import')
-    expect(directCall?.method).toBe('POST')
-    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('导入完成')
 
     wrapper.unmount()
   })
