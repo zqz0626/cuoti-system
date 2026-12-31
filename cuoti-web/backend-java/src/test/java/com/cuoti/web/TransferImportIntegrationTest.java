@@ -337,11 +337,6 @@ class TransferImportIntegrationTest {
         assertEquals("wrong", previewCard.path("type").asText());
         assertEquals("导入学生", previewCard.path("student").asText());
         assertTrue(previewCard.path("preview").asText().contains("1+1=?"), previewCard.toString());
-        // 导入预览详情：题面、组卷题目与报告摘要供导入前核对
-        assertTrue(previewCard.path("questionDetail").asText().contains("1+1=?"), previewCard.toString());
-        assertEquals(1, data.at("/papers/0/items").size(), data.at("/papers/0").toString());
-        assertEquals("1+1=?", data.at("/papers/0/items/0/question").asText());
-        assertEquals("总结", data.at("/reports/0/summary").asText());
         assertEquals(1, data.path("papers").size());
         assertEquals(1, data.path("reports").size());
         assertEquals(1, data.path("importedFiles").size());

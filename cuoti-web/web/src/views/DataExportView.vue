@@ -54,6 +54,7 @@ import {
   type TransferTarget,
 } from '../lib/export-options'
 import { exportPageState } from '../lib/export-store'
+import { enrichImportPreviewFromZip } from '../lib/import-details'
 import { isSuperAdmin, session } from '../lib/session'
 
 const route = useRoute()
@@ -1040,7 +1041,9 @@ async function loadImportPreview(file: File): Promise<void> {
   try {
     const buffer = await file.arrayBuffer()
     const data = await apiUpload<ImportPreviewResponse>('/api/data/import/preview', buffer)
-    const previewData: ImportPreviewData = { ...data, fileName: file.name || '', error: '' }
+    const basePreview: ImportPreviewData = { ...data, fileName: file.name || '', error: '' }
+    // 详情由前端从刚选择的数据包里读取，不修改后端导入预览接口；解析失败时使用原预览。
+    const previewData = await enrichImportPreviewFromZip(buffer, basePreview)
     state.importPreview = previewData
     resetImportSelection(previewData)
     setMessage('')

@@ -46,10 +46,7 @@ public class TransferImportService {
     private static final Pattern CARD_QUESTION = Pattern.compile(
             "(?:^|\\n)##\\s*(?:原题|题目)[^\\n]*\\n+([\\s\\S]*?)(?=\\n\\s*\\*\\*|\\n##\\s|$)");
     private static final Pattern CARD_BODY_QUOTE = Pattern.compile("^>\\s*[^\\n]*\\n+");
-    private static final Pattern CARD_HEADING = Pattern.compile("(?m)^\\s{0,3}#{1,6}\\s*");
-    private static final Pattern CARD_EMPHASIS = Pattern.compile("\\*\\*|__|`");
-    private static final Pattern CARD_IMAGE = Pattern.compile("!\\[[^\\]]*\\]\\([^)]*\\)");
-    private static final Pattern CARD_LINK = Pattern.compile("\\[([^\\]]*)\\]\\([^)]*\\)");
+    private static final Pattern CARD_MARKUP = Pattern.compile("[#>*_`\\[\\]()!\\-]");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     private final MongoService mongo;
@@ -152,16 +149,6 @@ public class TransferImportService {
             card.put("difficulty", raw == null ? "" : str(raw.get("difficulty")));
             card.put("status", raw == null ? "" : str(raw.get("status")));
             card.put("preview", importCardPreviewText(raw));
-            // 导入预览的“查看详情”：保留题目、答案、解析等可选内容，供用户在导入前核对。
-            card.put("questionDetail", raw == null ? "" : importCardFullQuestion(raw));
-            card.put("body", raw == null ? "" : str(raw.get("body")));
-            card.put("answer", raw == null ? "" : str(raw.get("answer")));
-            card.put("analysis", raw == null ? "" : str(raw.get("analysis")));
-            card.put("source", raw == null ? "" : str(raw.get("source")));
-            card.put("notes", raw == null ? "" : str(raw.get("notes")));
-            card.put("tags", raw != null && raw.get("tags") instanceof List<?> rawTags
-                    ? rawTags.stream().map(String::valueOf).toList() : List.of());
-            card.put("imageCount", raw != null && raw.get("images") instanceof List<?> rawImages ? rawImages.size() : 0);
             baseCards.add(card);
         }
 
@@ -217,20 +204,6 @@ public class TransferImportService {
             item.put("date", raw == null ? "" : str(raw.get("date")));
             item.put("itemCount", raw != null && raw.get("items") instanceof List<?> items ? items.size() : 0);
             item.put("scope", raw != null && "all".equals(str(raw.get("scope"))) ? "all" : "student");
-            List<Map<String, Object>> previewItems = new ArrayList<>();
-            if (raw != null && raw.get("items") instanceof List<?> rawItems) {
-                for (Object rawItem : rawItems) {
-                    Map<String, Object> entry = asMap(rawItem);
-                    if (entry == null) continue;
-                    Map<String, Object> view = new LinkedHashMap<>();
-                    view.put("question", excerpt(firstText(importCardFullQuestion(entry), entry.get("preview"), entry.get("title")), 200));
-                    view.put("topic", str(entry.get("topic")));
-                    view.put("point", str(entry.get("point")));
-                    view.put("date", str(entry.get("date")));
-                    previewItems.add(view);
-                }
-            }
-            item.put("items", previewItems);
             paperRecords.add(item);
         }
 
@@ -253,9 +226,6 @@ public class TransferImportService {
             Object period = raw == null ? null : raw.get("period");
             if (!truthy(period) && data != null) period = data.get("period");
             item.put("period", truthy(period) ? period : new LinkedHashMap<>());
-            String summary = data != null ? firstText(data.get("summary"), data.get("conclusion")) : "";
-            if (summary.isEmpty() && raw != null) summary = firstText(raw.get("summary"));
-            item.put("summary", summary.length() > 400 ? summary.substring(0, 400) + "…" : summary);
             reportRecords.add(item);
         }
 
@@ -277,15 +247,6 @@ public class TransferImportService {
             item.put("studentIds", studentIdsForDoc);
             item.put("createdAt", raw == null ? "" : (truthy(raw.get("createdAt")) ? raw.get("createdAt")
                     : (truthy(raw.get("created_at")) ? raw.get("created_at") : "")));
-            String documentPreview = "";
-            if (raw != null) {
-                documentPreview = firstText(raw.get("preview"), raw.get("summary"), raw.get("content"), raw.get("body"));
-                if (documentPreview.isEmpty()) {
-                    Map<String, Object> data = asMap(raw.get("data"));
-                    if (data != null) documentPreview = firstText(data.get("summary"), data.get("content"), data.get("body"), data.get("text"));
-                }
-            }
-            item.put("preview", excerpt(documentPreview, 240));
             documentRecords.add(item);
         }
 
@@ -424,12 +385,6 @@ public class TransferImportService {
     }
 
     private static String importCardPreviewText(Map<String, Object> raw) {
-        String text = importCardFullQuestion(raw);
-        return text.length() > 140 ? text.substring(0, 140) : text;
-    }
-
-    /** 未截断的题面文字：优先 question，其次从 body 的“原题/题目”小节提取；去掉 Markdown 记号并压缩空白。 */
-    private static String importCardFullQuestion(Map<String, Object> raw) {
         if (raw == null) return "";
         String text = str(raw.get("question")).trim();
         if (text.isEmpty()) {
@@ -437,28 +392,9 @@ public class TransferImportService {
             Matcher matcher = CARD_QUESTION.matcher(body);
             text = (matcher.find() ? matcher.group(1) : CARD_BODY_QUOTE.matcher(body).replaceFirst("")).trim();
         }
-        // 只去掉 Markdown 记号，保留 “-”“+”“( )” 等数学符号（题面里的负号不能丢）。
-        text = CARD_IMAGE.matcher(text).replaceAll("");
-        text = CARD_LINK.matcher(text).replaceAll("$1");
-        text = CARD_HEADING.matcher(text).replaceAll("");
-        text = CARD_EMPHASIS.matcher(text).replaceAll("");
+        text = CARD_MARKUP.matcher(text).replaceAll(" ");
         text = WHITESPACE.matcher(text).replaceAll(" ").trim();
-        return text;
-    }
-
-    /** 取第一个非空文本（任意类型按字符串处理）。 */
-    private static String firstText(Object... values) {
-        for (Object value : values) {
-            String text = str(value).trim();
-            if (!text.isEmpty()) return text;
-        }
-        return "";
-    }
-
-    /** 预览摘要：压缩空白并截断。 */
-    private static String excerpt(String text, int max) {
-        String cleaned = WHITESPACE.matcher(str(text)).replaceAll(" ").trim();
-        return cleaned.length() > max ? cleaned.substring(0, max) + "…" : cleaned;
+        return text.length() > 140 ? text.substring(0, 140) : text;
     }
 
     // ================= 导入还原 =================

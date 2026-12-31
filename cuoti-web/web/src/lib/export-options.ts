@@ -533,7 +533,7 @@ export interface ImportCard extends ImportLinkedItem {
   cause?: string
   difficulty?: string
   preview?: string
-  /** 导入预览详情：未截断的题面与可选内容（导出时被隐藏的字段不包含）。 */
+  /** 导入预览详情：由前端从所选数据包解析补全（lib/import-details.ts，后端预览接口不返回这些字段；导出时被隐藏的字段不包含）。 */
   questionDetail?: string
   body?: string
   answer?: string
