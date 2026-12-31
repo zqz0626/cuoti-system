@@ -115,7 +115,8 @@ async function retry(job: Job) {
 <template>
   <div class="v2-view" data-testid="tasks-view">
     <p class="v2-hint tasks-intro">
-      后台任务用于耗时较长的导出：学生完整资料包（ZIP，含关联题卡、组卷、报告、画像分析等）与 PDF 生成，提交后可在本页查看进度、下载结果。轻量的按类型导出、导入和导入导出历史，请到 <RouterLink to="/export">导入导出</RouterLink> 完成；那边选中的学生如需整包后台生成，也可以在这里再勾选提交。
+      耗时较长的学生完整资料包导出（ZIP）与 PDF 生成在这里后台进行，可查看进度并下载。
+      轻量的按类型导出、导入与历史记录请用 <RouterLink to="/export">导入导出</RouterLink>。
     </p>
 
     <div class="cuoti-panel">

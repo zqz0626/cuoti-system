@@ -42,7 +42,6 @@ const navEntries = computed<NavEntry[]>(() => {
     ]
   }
   const entries: NavEntry[] = [
-    { to: '/overview', label: '总览' },
     { to: '/students', label: '学生' },
     { to: '/bank', label: '题库' },
     {

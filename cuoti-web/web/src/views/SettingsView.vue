@@ -33,15 +33,14 @@ function switchTab(id: SettingsTab): void {
 interface PageSizeSetting {
   key: PageSizeKey
   label: string
-  hint: string
   sizes: number[]
   fallback: number
 }
 
 const PAGE_SIZE_SETTINGS: PageSizeSetting[] = [
-  { key: 'student', label: '学生列表', hint: '每页显示的学生数量（默认 6）', sizes: [6, 12, 24, 48], fallback: 6 },
-  { key: 'error', label: '题库', hint: '每页显示的题目数量（默认 10）', sizes: [5, 10, 20, 50], fallback: 10 },
-  { key: 'records', label: '学生错题记录', hint: '学生页错题记录每页条数（默认 5）', sizes: [5, 10, 20], fallback: 5 },
+  { key: 'student', label: '学生列表', sizes: [6, 12, 24, 48], fallback: 6 },
+  { key: 'error', label: '题库', sizes: [5, 10, 20, 50], fallback: 10 },
+  { key: 'records', label: '学生错题记录', sizes: [5, 10, 20], fallback: 5 },
 ]
 
 const pageSizes = ref<Record<PageSizeKey, number>>({
@@ -92,8 +91,8 @@ function setThemeMode(next: 'light' | 'dark'): void {
     <template v-else-if="tab === 'page'">
       <section class="cuoti-account-card settings-card" data-testid="page-settings">
         <div class="cuoti-profile-section-head">
-          <div><span class="cuoti-profile-kicker">APPEARANCE</span><h2>主题</h2></div>
-          <p>浅色与深色模式，只保存在这台设备上；右上角的太阳 / 月亮图标可随时切换。</p>
+          <div><h2>主题</h2></div>
+          <p>只保存在这台设备上，右上角的太阳 / 月亮图标也能随时切换。</p>
         </div>
         <div class="settings-theme-options" role="group" aria-label="主题模式">
           <button
@@ -128,12 +127,12 @@ function setThemeMode(next: 'light' | 'dark'): void {
 
       <section class="cuoti-account-card settings-card" data-testid="page-size-settings">
         <div class="cuoti-profile-section-head">
-          <div><span class="cuoti-profile-kicker">LIST DENSITY</span><h2>默认每页条数</h2></div>
-          <p>列表和错题记录会使用这里保存的每页条数；在各页面底部分页处临时切换时也会同步记住。</p>
+          <div><h2>默认每页条数</h2></div>
+          <p>列表和错题记录会使用这里的设置，在各页面分页处切换也会同步记住。</p>
         </div>
         <div class="settings-grid">
           <label v-for="setting in PAGE_SIZE_SETTINGS" :key="setting.key" class="cuoti-account-field">
-            <span>{{ setting.label }} <small>{{ setting.hint }}</small></span>
+            <span>{{ setting.label }}</span>
             <select
               :value="pageSizes[setting.key]"
               :data-testid="`page-size-${setting.key}`"
@@ -144,7 +143,7 @@ function setThemeMode(next: 'light' | 'dark'): void {
           </label>
         </div>
         <div class="settings-actions">
-          <button class="cuoti-btn" type="button" data-testid="page-size-reset" @click="resetPageSizes">恢复默认每页条数</button>
+          <button class="cuoti-btn" type="button" data-testid="page-size-reset" @click="resetPageSizes">恢复默认</button>
         </div>
       </section>
     </template>

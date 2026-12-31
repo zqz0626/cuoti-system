@@ -167,7 +167,7 @@ describe('App 外壳细节（与旧版一致）', () => {
     await flushPromises()
     const labels = wrapper.findAll('.cuoti-side-nav > a.cuoti-side-link, .cuoti-side-nav > .cuoti-nav-group > .cuoti-side-parent')
       .map(node => node.text().replace(/\s+/g, ''))
-    expect(labels).toEqual(['总览', '学生', '题库', '录入', '组卷', '报告', '导入导出', '后台任务'])
+    expect(labels).toEqual(['学生', '题库', '录入', '组卷', '报告', '导入导出', '后台任务'])
 
     const actions = wrapper.find('.cuoti-head-actions')
     const themeButton = actions.find('.cuoti-theme')

@@ -1173,16 +1173,6 @@ onBeforeUnmount(() => {
 
       <!-- ===== 历史记录 ===== -->
       <section v-if="activeTab === 'history'" class="cuoti-import-history-panel cuoti-history-panel" data-testid="history-panel">
-        <div class="cuoti-import-history-head cuoti-history-head">
-          <div>
-            <span class="cuoti-profile-kicker">ACTIVITY LOG</span>
-            <h2>历史记录</h2>
-            <p>分别查看当前账号的导入记录和导出记录，按时间倒序排列。</p>
-          </div>
-          <button class="cuoti-btn" type="button" :disabled="historyLoading" data-testid="history-refresh" @click="refreshHistory">
-            {{ historyLoading ? '刷新中…' : '刷新' }}
-          </button>
-        </div>
         <div class="cuoti-history-modes" role="tablist" aria-label="历史记录类型">
           <button
             type="button"
@@ -1208,6 +1198,9 @@ onBeforeUnmount(() => {
             aria-label="搜索历史记录"
           >
           <span class="v2-count">共 {{ filteredHistoryTotal }} 条</span>
+          <button class="cuoti-btn v2-btn-sm" type="button" :disabled="historyLoading" data-testid="history-refresh" @click="refreshHistory">
+            {{ historyLoading ? '刷新中…' : '刷新' }}
+          </button>
         </div>
 
         <div v-if="historyLoading" class="cuoti-import-history-empty">
@@ -1220,7 +1213,7 @@ onBeforeUnmount(() => {
         <div v-else-if="filteredHistoryTotal === 0" class="cuoti-import-history-empty">
           <span class="cuoti-import-history-empty-icon" aria-hidden="true">{{ state.historyMode === 'export' ? '↥' : '↧' }}</span>
           <h3>{{ state.historyQuery ? '没有匹配的记录' : `还没有${state.historyMode === 'export' ? '导出' : '导入'}记录` }}</h3>
-          <p>{{ state.historyQuery ? '试试更换关键词，或清空搜索框。' : (state.historyMode === 'export' ? '在导出区完成一次导出后，记录会出现在这里。' : '在导入区上传数据包并完成导入后，记录会出现在这里。') }}</p>
+          <p>{{ state.historyQuery ? '试试更换关键词，或清空搜索框。' : (state.historyMode === 'export' ? '在“导出”里完成一次导出后，记录会出现在这里。' : '在“导入”里上传数据包并确认后，记录会出现在这里。') }}</p>
         </div>
         <template v-else>
           <div v-if="state.historyMode === 'export'" class="cuoti-import-history-list">
@@ -1279,7 +1272,7 @@ onBeforeUnmount(() => {
                     <div class="cuoti-export-section-head">
                       <div>
                         <h3>筛选学生</h3>
-                        <p class="cuoti-export-filter-sub">可以搜索姓名、年级和分组；筛选只改变左侧候选区，不会改变右侧已选区。</p>
+                        <p class="cuoti-export-filter-sub">筛选只影响左侧候选区，不影响右侧已选区。</p>
                       </div>
                     </div>
                     <div class="cuoti-export-filter-grid">
@@ -1308,7 +1301,7 @@ onBeforeUnmount(() => {
                     <div class="cuoti-export-section-head">
                       <div>
                         <h3>可选学生</h3>
-                        <p class="cuoti-export-pick-sub">筛选只改变这里显示的学生；已选学生不会随筛选变化。导出学生会一起带走该学生所选的关联资料。</p>
+                        <p class="cuoti-export-pick-sub">已选学生不随筛选变化；导出时会一并带走该学生的关联资料。</p>
                       </div>
                       <div class="cuoti-export-head-actions">
                         <button v-if="filteredStudents.length" class="cuoti-export-all" type="button" @click="toggleAllStudents">
@@ -1367,8 +1360,8 @@ onBeforeUnmount(() => {
                       :disabled="!selectedStudents.length || !!state.busy"
                       @click="exportStudents"
                     >{{ state.busy === 'students' ? '正在生成…' : '导出已选学生 ZIP' }}</button>
-                    <small>导出包包含该学生所选的关联资料（题卡与同类型题、组卷、学习报告、画像分析、其他文档、原导入 PDF），并附带对应 PDF。</small>
-                    <small class="export-tasks-hint">人数较多或资料包较大时，可到 <RouterLink to="/tasks">后台任务</RouterLink> 提交「后台导出所选学生（ZIP）」，完成后在那里下载。</small>
+
+                    <small class="export-tasks-hint">所选关联资料与对应 PDF 会一并打包；人数较多或资料包较大时，可到 <RouterLink to="/tasks">后台任务</RouterLink> 提交「后台导出所选学生（ZIP）」，完成后在那里下载。</small>
                   </div>
                 </aside>
               </div>
@@ -1524,7 +1517,7 @@ onBeforeUnmount(() => {
                   <div class="cuoti-export-section-head">
                     <div>
                       <h3>筛选题目</h3>
-                      <p class="cuoti-export-filter-sub">可按关键词、学生、年级、分组、题型、专题、知识点、错因、难度、状态、标签、来源和日期筛选。筛选只改变左侧候选区，不会改变右侧已选区。</p>
+                      <p class="cuoti-export-filter-sub">支持关键词、学生、年级、题型、专题、知识点、错因、难度、标签和日期筛选；不影响右侧已选区。</p>
                     </div>
                     <button class="cuoti-export-all" type="button" @click="resetWrongFilter">重置筛选</button>
                   </div>
@@ -1565,7 +1558,7 @@ onBeforeUnmount(() => {
                   <div class="cuoti-export-section-head">
                     <div>
                       <h3>可选题目</h3>
-                      <p class="cuoti-export-pick-sub">筛选只改变这里显示的候选题目；已选题目会保留在右侧已选区。</p>
+                      <p class="cuoti-export-pick-sub">已选题目会保留在右侧已选区，不随筛选变化。</p>
                     </div>
                     <div class="cuoti-export-head-actions">
                       <button v-if="filteredCards.length" class="cuoti-export-all" type="button" @click="toggleAllCards">
@@ -1664,7 +1657,7 @@ onBeforeUnmount(() => {
                   <div class="cuoti-export-section-head">
                     <div>
                       <h3>筛选{{ pdfLabel }}</h3>
-                      <p class="cuoti-export-filter-sub">可以按标题、学生和日期筛选；筛选只改变左侧候选区，不会改变右侧已选区。</p>
+                      <p class="cuoti-export-filter-sub">筛选只影响左侧候选区，不影响右侧已选区。</p>
                     </div>
                   </div>
                   <div class="cuoti-export-filter-grid">
@@ -1699,7 +1692,7 @@ onBeforeUnmount(() => {
                   <div class="cuoti-export-section-head">
                     <div>
                       <h3>可选{{ pdfLabel }}</h3>
-                      <p class="cuoti-export-pick-sub">筛选只改变这里显示的候选{{ pdfLabel }}；已选内容会保留在右侧已选区。</p>
+                      <p class="cuoti-export-pick-sub">已选内容会保留在右侧已选区，不随筛选变化。</p>
                     </div>
                     <div class="cuoti-export-head-actions">
                       <button v-if="filteredPdfItems.length" class="cuoti-export-all" type="button" @click="toggleAllPdfs">
@@ -2059,7 +2052,29 @@ onBeforeUnmount(() => {
 .export-intro-head { display: grid; gap: 4px; }
 .export-intro-head .cuoti-export-tabs { margin-top: 10px; justify-self: start; }
 .cuoti-export-mode-tabs { margin-top: 0; justify-self: start; }
-.cuoti-export-type-tabs { margin-top: 10px; justify-self: start; }
+.cuoti-export-type-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.cuoti-export-type-tabs .cuoti-export-tab {
+  min-height: 30px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  box-shadow: none;
+}
+.cuoti-export-type-tabs .cuoti-export-tab[data-active="true"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--cuoti-accent);
+}
 .export-tasks-hint a { color: var(--cuoti-accent); font-weight: 600; }
 .import-zone-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .import-zone-actions .cuoti-btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12px; }

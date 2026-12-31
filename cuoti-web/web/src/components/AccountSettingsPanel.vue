@@ -399,7 +399,7 @@ onBeforeUnmount(() => {
     <!-- 未启用账号 / 本地模式 -->
     <section v-if="!user" class="cuoti-account-card" data-testid="account-settings-unavailable">
       <div class="cuoti-profile-section-head">
-        <div><span class="cuoti-profile-kicker">ACCOUNT</span><h2>账号设置</h2></div>
+        <div><h2>账号设置</h2></div>
       </div>
       <div class="cuoti-account-note">当前未启用账号登录，可以继续使用本地模式；启用账号后，这里可以修改密码、申请修改邮箱与注销账号。</div>
     </section>
@@ -408,7 +408,7 @@ onBeforeUnmount(() => {
       <!-- 账户安全 -->
       <section class="cuoti-account-card cuoti-profile-security" data-testid="security-card">
         <div class="cuoti-profile-section-head">
-          <div><span class="cuoti-profile-kicker">SECURITY</span><h2>账户安全</h2></div>
+          <div><h2>账户安全</h2></div>
           <p>邮箱修改和账号注销需要提交申请并由管理员审核；密码修改需要验证当前邮箱。</p>
         </div>
         <div v-if="!account.email" class="cuoti-account-note cuoti-security-warning">当前账号还没有绑定邮箱。新注册账号必须验证邮箱；邮箱也用于找回密码，请尽快绑定。</div>

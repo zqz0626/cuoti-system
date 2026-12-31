@@ -7,7 +7,7 @@
 | 路径 | 作用 |
 |---|---|
 | `src/main.ts` | 应用入口（挂载 App、引入样式） |
-| `src/App.vue` | 布局与导航（总览/学生/题库/录入/组卷/报告/导入导出/后台任务；超级管理员为管理概览/账号管理/数据审计/导入导出/后台任务）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
+| `src/App.vue` | 布局与导航（学生/题库/录入/组卷/报告/导入导出/后台任务；超级管理员为管理概览/账号管理/数据审计/导入导出/后台任务）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
 | `src/router.ts` | `/app/` 下的路由与登录守卫（`createWebHashHistory`：`#/login`、`#/register`、`#/reset-password` 等） |
 | `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`TasksView`、`SettingsView`（账号设置/页面设置/AI 设置三个 tab）、`AiSettingsView`（内嵌在设置页）、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
 | `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |

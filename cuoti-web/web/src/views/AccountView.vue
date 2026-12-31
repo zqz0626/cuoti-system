@@ -409,7 +409,6 @@ onBeforeUnmount(() => {
         </template>
       </div>
       <div class="cuoti-profile-hero-info">
-        <span class="cuoti-profile-kicker">个人资料</span>
         <h2 data-testid="account-hero-name">{{ form.displayName || account.displayName || '未设置用户名' }}</h2>
         <div class="cuoti-account-identity">
           <span>账号 ID</span><strong data-testid="account-id">{{ account.accountId ?? '—' }}</strong>
@@ -433,7 +432,7 @@ onBeforeUnmount(() => {
     <!-- 基本信息 -->
     <section class="cuoti-account-card cuoti-profile-info-card" data-testid="profile-card">
       <div class="cuoti-profile-section-head">
-        <div><span class="cuoti-profile-kicker">PROFILE</span><h2>基本信息</h2></div>
+        <div><h2>基本信息</h2></div>
       </div>
       <form v-if="editing" id="account-profile-form" data-testid="profile-form" novalidate @submit.prevent="saveProfile">
         <div class="cuoti-profile-form-grid">

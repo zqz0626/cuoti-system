@@ -52,7 +52,7 @@ cuoti-web/
 所有页面都在 `/app/`（Vue 3 + TypeScript，hash 路由）：
 
 - 登录/注册/找回密码：`#/login`、`#/register`、`#/reset-password`（独立无侧栏布局；密码登录 + 邮箱验证码登录；旧地址 `/login`、`/register`、`/reset-password` 由 Java 302 到对应路由）。
-- 普通用户 / 本地模式：总览（`#/overview`）、学生（`#/students`）、题库（`#/bank`）、录入（`#/intake?kind=wrong|similar`）、组卷（`#/compose`、`#/compose/history`）、报告（`#/report`、`#/report/history`）、导入导出（`#/export?tab=students|wrong|papers|reports|profiles|import|history`，单个一级链接，在报告下面）、后台任务（`#/tasks`，在导入导出下面）。个人资料（`#/account`）、设置（`#/settings?tab=account|page|ai`）和帮助（`#/help`）在右上角，不在左侧导航。
+- 普通用户 / 本地模式：学生（`#/students`）、题库（`#/bank`）、录入（`#/intake?kind=wrong|similar`）、组卷（`#/compose`、`#/compose/history`）、报告（`#/report`、`#/report/history`）、导入导出（`#/export?tab=students|wrong|papers|reports|profiles|import|history`，单个一级链接，在报告下面）、后台任务（`#/tasks`，在导入导出下面）。总览（`#/overview`）不在左侧导航，点击左上角「错题系统」即可回到总览；个人资料（`#/account`）、设置（`#/settings?tab=account|page|ai`）和帮助（`#/help`）在右上角。
 - 超级管理员：登录后默认进入管理概览（`#/admin`），侧栏为 管理概览、账号管理（`#/admin/accounts?tab=changes|approval|status`）、数据审计（`#/admin/audit?tab=accounts|archives|events`）、导入导出、后台任务；右上角同样有 设置 / 帮助 / 账号。
 - 顶栏：主题图标（仅太阳/月亮 SVG，切换浅色/深色，localStorage `cuoti-theme-v2`）、设置、帮助、账号头像与显示名（进入个人资料）；不再有全局刷新与退出按钮，退出登录在「设置 → 账号设置」。
 - 交互约定（与旧版一致）：侧栏二级导航（录入/组卷/报告/账号管理/数据审计）默认收起，各组独立展开/收起（点开其他分组不会收起已展开的分组），进入对应页面或子页时自动展开所在分组并高亮；删除、注销、拒绝等危险操作统一使用页内确认弹窗（支持取消、遮罩、Esc，处理中禁用按钮），不使用浏览器原生 `confirm`/`alert`；学生列表每页 6/12/24/48、错题记录 5/10/20、题库 5/10/20/50，每页条数保存在 localStorage `cuoti-page-sizes-v5`（设置 → 页面设置里也可以修改/恢复默认）；翻页/筛选后选中学生自动跟随当前页。顶栏标题跟随录入类型（错题录入/同类型题录入）、账号管理/数据审计标签变化；导入导出固定为“导入导出”。
