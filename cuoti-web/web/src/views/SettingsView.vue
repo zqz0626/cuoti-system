@@ -250,8 +250,9 @@ function resetPageSettings(): void {
 </template>
 
 <style scoped>
-.settings-tabs { margin-bottom: 16px; }
-.settings-card { margin-bottom: 14px; }
+.cuoti-settings-page { gap: 14px; }
+.settings-tabs { margin-bottom: 0; }
+.settings-card { margin-bottom: 0; }
 .settings-group { display: grid; }
 .settings-row {
   display: flex;
@@ -324,5 +325,5 @@ function resetPageSettings(): void {
 .settings-switch:checked::after { transform: translateX(18px); }
 .settings-switch:focus-visible { outline: 2px solid var(--cuoti-accent); outline-offset: 2px; }
 .settings-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.settings-footer { display: flex; justify-content: flex-end; margin-top: 2px; }
+.settings-footer { display: flex; justify-content: flex-end; margin-top: 0; }
 </style>

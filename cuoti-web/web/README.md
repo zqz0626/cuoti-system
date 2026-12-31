@@ -14,7 +14,7 @@
 | `src/components/` | 通用与业务组件（`StatusPill`、`ConfirmDialog`（全局页内确认弹窗，替代原生 confirm）、`AiRunModal`（统一 AI 确认弹窗）、`AccountSettingsPanel`（账户安全/申请/退出登录）、`BankCardDetailModal`、`ExportOptionsPanel`、`ReportResult`、`AdminPager`、`audit/`、`intake/` 等） |
 | `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染、`confirm.ts` 页内确认弹窗状态、`ai-run.ts` AI 确认弹窗状态与选择结果、`theme.ts` 全站主题状态（含跟随系统）、`ui-prefs.ts` 页面偏好（界面密度/减少动效/顶栏副标题/自动展开当前分组），以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper）；`src/lib/core/` 为原 `public/core` 的 `bank.js`/`tags.js`/`text.js` 纯函数 |
 | `src/styles/cuoti.css` | 原 `public/styles.css` 的副本（canonical token 与既有组件类，由 `main.ts` 引入） |
-| `src/styles/app.css` | 新版界面补充样式 |
+| `src/styles/app.css` | 新版界面补充样式与全局细节（无下划线链接、焦点环、卡片阴影、页面淡入、细滚动条等） |
 | `src/styles/auth.css` | 登录/注册/找回密码页样式 |
 | `src/styles/prefs.css` | 页面偏好样式：紧凑密度（`html[data-density="compact"]`）与减少动效（`html[data-reduce-motion="true"]`） |
 | `src/types.ts` | 共享类型定义 |

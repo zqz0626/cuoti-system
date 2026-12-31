@@ -193,6 +193,48 @@
 .v2-help-doc pre { background: var(--cuoti-surface-2); padding: 10px 12px; border-radius: 8px; overflow: auto; }
 .v2-help-doc pre code { background: transparent; padding: 0; }
 .v2-help-doc blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--cuoti-border-strong); color: var(--cuoti-muted); }
+.v2-help-doc a { color: var(--cuoti-accent); }
+.v2-help-doc a:hover { color: var(--cuoti-text); }
 
 /* 侧栏分组导航：使用旧版 .cuoti-nav-group/.cuoti-side-parent/.cuoti-side-subnav 样式；RouterLink 渲染为 <a>，去掉下划线 */
 .cuoti-side-nav a.cuoti-side-link { text-decoration: none; }
+
+/* ===== 全局视觉细节：无下划线链接、统一焦点环、卡片层次、页面切换与滚动条 ===== */
+a { text-decoration: none; }
+a:hover { text-decoration: none; }
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--cuoti-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+
+.cuoti-panel, .cuoti-account-card {
+  box-shadow: 0 1px 2px var(--cuoti-shadow-soft);
+}
+.cuoti-btn {
+  transition: color .15s ease, border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.cuoti-side-link, .cuoti-brand, .cuoti-side-parent {
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.cuoti-side-link[data-active="true"] { font-weight: 600; }
+
+.v2-view { animation: cuoti-view-in .2s ease both; }
+@keyframes cuoti-view-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--cuoti-muted) 34%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cuoti-muted) 36%, transparent);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--cuoti-muted) 56%, transparent);
+  background-clip: content-box;
+}

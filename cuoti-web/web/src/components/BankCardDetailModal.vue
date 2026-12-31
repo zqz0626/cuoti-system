@@ -1122,7 +1122,7 @@ async function applySimilarAnalysis(): Promise<void> {
   background: color-mix(in srgb, var(--cuoti-red) 7%, var(--cuoti-surface));
   color: var(--cuoti-red);
 }
-.card-ai-error a { color: inherit; text-decoration: underline; margin-left: 4px; }
+  .card-ai-error a { color: inherit; margin-left: 4px; font-weight: 600; }
 .card-controls {
   display: flex;
   flex-wrap: wrap;

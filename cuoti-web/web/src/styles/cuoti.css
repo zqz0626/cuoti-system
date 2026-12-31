@@ -1,4 +1,4 @@
-﻿/* ===== Design tokens (canonical) — keep in sync with DESIGN-SYSTEM.md ===== */
+/* ===== Design tokens (canonical) — keep in sync with DESIGN-SYSTEM.md ===== */
 :root,
 html[data-theme="dark"] {
   --cuoti-bg: #121821;
@@ -676,7 +676,8 @@ html[data-theme="light"] .cuoti-avatar[data-tone="4"] { background: #f8e6e6; col
 .cuoti-md pre { margin: 8px 0 12px; padding: 10px 12px; border-radius: 8px; background: var(--cuoti-surface-2); overflow: auto; font-size: 13px; }
 .cuoti-md code { padding: 1px 4px; border-radius: 4px; background: var(--cuoti-surface-2); font-family: Consolas, monospace; font-size: .94em; }
 .cuoti-md pre code { padding: 0; background: none; }
-.cuoti-md a, .cuoti-link { color: var(--cuoti-text); text-decoration: underline; text-underline-offset: 2px; }
+.cuoti-md a, .cuoti-link { color: var(--cuoti-accent); text-decoration: none; }
+.cuoti-md a:hover, .cuoti-link:hover { color: var(--cuoti-text); }
 .cuoti-card-meta-table {
   width: 100%; margin: 14px 0; border: 1px solid var(--cuoti-border);
   border-collapse: separate; border-spacing: 0; border-radius: 10px;
@@ -4246,7 +4247,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 /* AI provider links and missing-config guidance */
 .cuoti-provider-link-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .cuoti-provider-link { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 10px; border: 1px solid var(--cuoti-border); border-radius: 999px; background: var(--cuoti-surface); color: var(--cuoti-accent); font-size: 11px; line-height: 1.3; text-decoration: none; }
-.cuoti-provider-link:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 45%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)); text-decoration: underline; }
+.cuoti-provider-link:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 45%, var(--cuoti-border)); background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface)); }
 .cuoti-ai-provider-panel { display: grid; gap: 8px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); }
 .cuoti-ai-provider-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .cuoti-ai-provider-panel-head b { font-size: 12px; font-weight: 600; }
@@ -4367,7 +4368,7 @@ button.cuoti-side-parent:focus-visible { outline: 2px solid var(--cuoti-accent);
 .cuoti-export-scope-note b { flex: none; color: var(--cuoti-text); font-weight: 600; }
 
 /* Import/export four-tab page */
-.cuoti-export-tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; margin-top: 14px; padding: 4px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); overflow-x: auto; }
+.cuoti-export-tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; margin-top: 14px; padding: 4px; border: 1px solid var(--cuoti-border); border-radius: 12px; background: var(--cuoti-surface-2); overflow-x: auto; align-self: flex-start; }
 .cuoti-export-tab { flex: none; min-height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--cuoti-muted); font: inherit; font-size: 12px; cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
 .cuoti-export-tab:hover { color: var(--cuoti-text); }
 .cuoti-export-tab[data-active="true"] { background: var(--cuoti-surface); color: var(--cuoti-text); font-weight: 600; box-shadow: 0 1px 3px var(--cuoti-shadow-soft); }

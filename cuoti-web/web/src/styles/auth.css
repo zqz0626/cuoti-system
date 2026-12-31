@@ -78,7 +78,7 @@
 .auth-error { min-height: 18px; margin-top: 10px; color: var(--auth-danger); font-size: 11px; line-height: 1.6; }
 .auth-foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--auth-line); color: var(--auth-muted); font-size: 10px; line-height: 1.7; }
 .auth-foot a, .auth-link { color: var(--auth-accent); font-weight: 600; text-decoration: none; }
-.auth-foot a:hover, .auth-link:hover { text-decoration: underline; }
+.auth-foot a:hover, .auth-link:hover { opacity: .82; }
 .auth-success { display: grid; gap: 12px; }
 .auth-success strong { font-size: 16px; }
 .auth-success p { margin: 0; }

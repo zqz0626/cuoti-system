@@ -600,13 +600,31 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.account-settings-notice { display: block; margin: -4px 2px 12px; }
+.account-settings-panel { display: grid; gap: 14px; }
+.account-settings-panel .cuoti-security-actions { gap: 16px; }
+.account-settings-notice {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: 10px;
+  background: var(--cuoti-surface);
+  box-shadow: 0 1px 2px var(--cuoti-shadow-soft);
+}
+.account-settings-notice[data-error="true"] {
+  border-color: color-mix(in srgb, var(--cuoti-danger) 35%, var(--cuoti-border));
+  background: var(--cuoti-danger-soft);
+  color: var(--cuoti-danger);
+}
 .account-logout-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 18px 22px;
 }
 .account-logout-card b { display: block; font-size: 14px; }
 .account-logout-card small { display: block; margin-top: 4px; color: var(--cuoti-muted); font-size: 12px; }
