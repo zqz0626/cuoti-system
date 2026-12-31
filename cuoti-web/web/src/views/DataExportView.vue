@@ -104,6 +104,13 @@ if (legacyScope && visibleScopes.value.some(scope => scope.id === legacyScope) &
   state.exportScopes = [...state.exportScopes, legacyScope]
 }
 
+/** 已勾选的内容类型；挑选面板一次只显示当前分类，避免整页被撑长。 */
+const enabledScopes = computed(() => visibleScopes.value.filter(scope => state.exportScopes.includes(scope.id)))
+const activePickerScope = ref<ExportType>(enabledScopes.value[0]?.id || 'students')
+watch(enabledScopes, list => {
+  if (!list.some(scope => scope.id === activePickerScope.value)) activePickerScope.value = list[0]?.id || 'students'
+})
+
 watch([activeTab, requestedTab], () => {
   if (requestedTab.value === activeTab.value) return
   void router.replace({ query: { ...route.query, tab: activeTab.value } }).catch(() => { /* 导航被取消时忽略 */ })
@@ -113,6 +120,8 @@ function switchTab(tab: ExportTabValue): void {
   if (activeTab.value === tab) return
   setMessage('')
   state.historyPage = 1
+  optionsOpen.value = false
+  transferOpen.value = false
   void router.replace({ query: { ...route.query, tab } }).catch(() => { /* 导航被取消时忽略 */ })
 }
 
@@ -130,6 +139,7 @@ function toggleScope(id: ExportType, checked: boolean): void {
   const next = new Set(state.exportScopes)
   if (checked) {
     next.add(id)
+    activePickerScope.value = id
   } else {
     next.delete(id)
     // 取消勾选时清掉该内容已选的条目，避免隐藏的选择被一起导出。
@@ -686,6 +696,30 @@ async function exportSelected(): Promise<void> {
   }
 }
 
+// ===== 导出弹窗（字段与隐私 / 直接复制给账号） =====
+
+const optionsOpen = ref(false)
+const transferOpen = ref(false)
+
+function openOptions(): void {
+  transferOpen.value = false
+  optionsOpen.value = true
+}
+
+function closeOptions(): void {
+  optionsOpen.value = false
+}
+
+function openTransfer(): void {
+  optionsOpen.value = false
+  transferOpen.value = true
+}
+
+function closeTransfer(): void {
+  if (state.busy === 'transfer') return
+  transferOpen.value = false
+}
+
 // ===== 直接复制给账号（仅超级管理员） =====
 
 const showTransferCard = computed(() => superAdmin.value && exportMode.value === 'export')
@@ -1155,7 +1189,16 @@ async function confirmImport(): Promise<void> {
 // ===== 生命周期 =====
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && state.importPreview && !state.importBusy) closeImportPreview()
+  if (event.key !== 'Escape') return
+  if (optionsOpen.value) {
+    closeOptions()
+    return
+  }
+  if (transferOpen.value) {
+    closeTransfer()
+    return
+  }
+  if (state.importPreview && !state.importBusy) closeImportPreview()
 }
 
 onMounted(() => {
@@ -1169,7 +1212,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="v2-view cuoti-export-page" data-testid="export-view">
+  <div class="v2-view cuoti-export-page" :class="{ 'is-export-fixed': exportMode === 'export' }" data-testid="export-view">
     <div class="cuoti-export-tabs cuoti-export-mode-tabs" role="tablist" aria-label="导入导出">
       <button
         v-for="mode in MODE_TABS"
@@ -1320,7 +1363,7 @@ onBeforeUnmount(() => {
           <div class="cuoti-export-section-head">
             <div>
               <h3>要导出什么</h3>
-              <p class="cuoti-export-pick-sub">可以同时勾选多种内容；选好后在页面底部一次导出。学生、题目、组卷、学习报告会打进同一个 ZIP，画像分析单独成包。</p>
+              <p class="cuoti-export-pick-sub">可以同时勾选多种内容；勾选后在下方切换分类挑选条目，最后在页面底部一次导出。学生、题目、组卷、学习报告会打进同一个 ZIP，画像分析单独成包。</p>
             </div>
             <span class="cuoti-export-selected-overview" data-testid="export-overview">
               {{ exportSelectionCount ? `已选 ${exportSelectionCount} 项` : '还未选择内容' }}
@@ -1353,12 +1396,30 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <p v-if="!visibleScopes.some(scope => scopeEnabled(scope.id))" class="cuoti-export-scope-empty" data-testid="export-empty-hint">
+        <p v-if="!enabledScopes.length" class="cuoti-export-scope-empty" data-testid="export-empty-hint">
           还没有选择要导出的内容。勾选上面的学生、题目、组卷、学习报告或画像分析后，在下面挑选具体条目。
         </p>
+        <template v-else>
+          <div class="cuoti-export-picker-tabs" role="tablist" aria-label="挑选要导出的条目">
+            <button
+              v-for="scope in enabledScopes"
+              :key="scope.id"
+              class="cuoti-export-picker-tab"
+              type="button"
+              role="tab"
+              :aria-selected="activePickerScope === scope.id"
+              :data-active="activePickerScope === scope.id ? 'true' : 'false'"
+              :data-testid="`export-picker-${scope.id}`"
+              @click="activePickerScope = scope.id"
+            >
+              <span>{{ scope.label }}</span>
+              <em v-if="scopeSelectedCount(scope.id)">已选 {{ scopeSelectedCount(scope.id) }}</em>
+            </button>
+          </div>
+          <div class="cuoti-export-picker-area" data-testid="export-picker-area">
 
         <!-- ===== 学生 ===== -->
-        <div v-if="scopeEnabled('students')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="students-panel">
+        <div v-if="activePickerScope === 'students'" class="cuoti-export-zone cuoti-export-scope-section" data-testid="students-panel">
             <div class="cuoti-export-tab-body">
               <div class="cuoti-export-workbench">
                 <div class="cuoti-export-pool">
@@ -1447,60 +1508,16 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <div class="cuoti-export-basket-foot">
-                    <small>所选学生与其关联资料会随统一导出一起打包；选好后到页面底部点「导出所选」。</small>
+                    <small>所选学生与其关联资料会随统一导出一起打包；关联资料可在底部「导出设置」里调整。</small>
                   </div>
                 </aside>
               </div>
-
-              <section class="cuoti-account-card">
-                <div class="cuoti-export-section-head">
-                  <div>
-                    <h3>学生关联资料</h3>
-                    <p class="cuoti-export-pick-sub">选择导出学生时要一起带走的资料；“展开关联同类型题”决定是否连同与错题关联的同类型题一并导出。</p>
-                  </div>
-                  <button class="cuoti-export-all" type="button" @click="toggleAllStudentIncludes">
-                    {{ allStudentIncludesOn ? '全部取消' : '全部包含' }}
-                  </button>
-                </div>
-                <div class="export-include-grid">
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentCards" type="checkbox">
-                    <span><b>题卡与同类型题</b><small>错题、同类型题及其正文与图片</small></span>
-                  </label>
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentProfiles" type="checkbox">
-                    <span><b>画像分析</b><small>该学生的学生画像分析文档</small></span>
-                  </label>
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentPapers" type="checkbox">
-                    <span><b>组卷</b><small>该学生相关的组卷及 PDF</small></span>
-                  </label>
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentReports" type="checkbox">
-                    <span><b>学习报告</b><small>该学生的学习报告及 PDF</small></span>
-                  </label>
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentDocuments" type="checkbox">
-                    <span><b>其他文档</b><small>其他归属于该学生的文档</small></span>
-                  </label>
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.includeStudentImportedFiles" type="checkbox">
-                    <span><b>原导入 PDF</b><small>该学生导入的只读 PDF 文件</small></span>
-                  </label>
-                </div>
-                <div class="export-include-note">
-                  <label class="cuoti-export-anon-check">
-                    <input v-model="state.switches.expandLinkedSimilar" type="checkbox">
-                    <span><b>展开关联同类型题</b><small>导出错题时一并带上通过关联关系指向它的同类型题</small></span>
-                  </label>
-                </div>
-              </section>
 
             </div>
         </div>
 
         <!-- ===== 题目 ===== -->
-        <div v-if="scopeEnabled('wrong')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="wrong-panel">
+        <div v-if="activePickerScope === 'wrong'" class="cuoti-export-zone cuoti-export-scope-section" data-testid="wrong-panel">
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
@@ -1608,7 +1625,7 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <div class="cuoti-export-basket-foot">
-                  <small>导出字段与隐私设置统一在页面底部调整；选好后到页面底部点「导出所选」。</small>
+                  <small>导出字段与隐私设置在底部「导出设置」里调整；选好后到页面底部点「导出所选」。</small>
                 </div>
               </aside>
             </div>
@@ -1617,7 +1634,7 @@ onBeforeUnmount(() => {
 
         <!-- ===== 组卷 / 学习报告 ===== -->
         <template v-for="kind in activePdfKinds" :key="kind">
-        <div class="cuoti-export-zone cuoti-export-scope-section" :data-testid="`${kind}-panel`">
+        <div v-if="activePickerScope === kind" class="cuoti-export-zone cuoti-export-scope-section" :data-testid="`${kind}-panel`">
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
@@ -1723,7 +1740,7 @@ onBeforeUnmount(() => {
         </template>
 
         <!-- ===== 画像分析 ===== -->
-        <div v-if="scopeEnabled('profiles')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="profiles-panel">
+        <div v-if="activePickerScope === 'profiles'" class="cuoti-export-zone cuoti-export-scope-section" data-testid="profiles-panel">
           <div class="cuoti-export-tab-body">
             <section class="cuoti-account-card cuoti-export-filter-card">
               <div class="cuoti-export-section-head">
@@ -1802,16 +1819,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- ===== 导出设置 + 统一导出操作条 ===== -->
-        <ExportOptionsPanel
-          :groups="fieldGroups"
-          :selected-optional="state.selectedOptionalFields"
-          :privacy="state.privacy"
-          @toggle-optional="toggleOptionalField"
-          @toggle-all="toggleAllOptionalFields"
-          @toggle-privacy="togglePrivacy"
-        />
+          </div>
+        </template>
 
+        <!-- ===== 统一导出操作条 ===== -->
         <div class="cuoti-export-actionbar" data-testid="export-actionbar">
           <div class="cuoti-export-action-summary">
             <span class="cuoti-export-action-kicker">即将导出</span>
@@ -1821,6 +1832,19 @@ onBeforeUnmount(() => {
             <p v-else class="cuoti-export-action-empty">还没有选择要导出的条目。先勾选上方内容，再在对应列表里挑选。</p>
           </div>
           <div class="cuoti-export-action-buttons">
+            <button
+              v-if="showTransferCard"
+              class="cuoti-btn"
+              type="button"
+              data-testid="transfer-open"
+              @click="openTransfer"
+            >复制给账号</button>
+            <button
+              class="cuoti-btn"
+              type="button"
+              data-testid="export-options-open"
+              @click="openOptions"
+            >导出设置</button>
             <button
               class="cuoti-btn"
               type="button"
@@ -1837,37 +1861,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
         </div>
-
-        <!-- ===== 直接复制给账号（超级管理员） ===== -->
-        <section v-if="showTransferCard" class="cuoti-account-card cuoti-export-share-card" data-testid="transfer-card">
-          <div class="cuoti-export-section-head">
-            <div>
-              <h3>直接复制给账号</h3>
-              <p class="cuoti-export-pick-sub">{{ transferHint }}</p>
-            </div>
-          </div>
-          <div class="cuoti-export-share-row cuoti-export-transfer-row">
-            <span class="cuoti-export-inline-label">接收账号</span>
-            <select v-model="state.transferTargetId" :disabled="state.transferTargetsLoading || state.busy === 'transfer'">
-              <option value="">{{ state.transferTargets.length ? '选择接收账号…' : '暂无其他已启用账号' }}</option>
-              <option v-for="target in state.transferTargets" :key="target.id" :value="target.id">
-                ID {{ target.accountId ?? '' }} · {{ target.displayName || target.email || '' }}
-              </option>
-            </select>
-            <button
-              class="cuoti-btn"
-              type="button"
-              data-testid="transfer-submit"
-              :disabled="!!state.busy || !canTransfer"
-              @click="transferCurrent"
-            >{{ state.busy === 'transfer' ? '正在复制…' : '复制当前所选' }}</button>
-            <button v-if="state.transferTargetsError" class="cuoti-btn" type="button" @click="loadTransferTargets(true)">重试加载账号</button>
-          </div>
-          <p v-if="state.transferTargetsError" class="v2-error transfer-error">加载接收账号失败：{{ state.transferTargetsError }}</p>
-          <p v-else-if="state.transferTargetsLoading" class="v2-hint transfer-hint">正在加载接收账号…</p>
-          <p v-else-if="!state.transferTargets.length" class="v2-hint transfer-hint">暂无其他已启用账号，无法直接复制。</p>
-          <p v-else class="v2-hint transfer-hint">仅超级管理员可见。复制会给目标账号创建一份独立副本，当前账号的数据保留；当前所选字段与隐私设置一并生效。</p>
-        </section>
 
       </template>
 
@@ -1896,6 +1889,130 @@ onBeforeUnmount(() => {
           </div>
         </section>
     </template>
+
+    <!-- ===== 导出设置弹窗 ===== -->
+    <Teleport to="body">
+      <div
+        v-if="optionsOpen"
+        class="cuoti-backdrop cuoti-export-modal-backdrop"
+        data-testid="export-options-modal"
+        @click.self="closeOptions"
+      >
+        <div class="cuoti-modal cuoti-export-options-modal" role="dialog" aria-modal="true" aria-label="导出设置">
+          <div class="cuoti-modal-head">
+            <div>
+              <h2 class="cuoti-modal-title">导出设置</h2>
+              <p class="cuoti-modal-sub">学生关联资料、导出字段与隐私处理对本次导出统一生效。</p>
+            </div>
+            <button class="cuoti-close" type="button" aria-label="关闭" @click="closeOptions">×</button>
+          </div>
+          <div v-if="scopeEnabled('students')" class="cuoti-export-options-relations">
+            <div class="cuoti-export-section-head">
+              <div>
+                <h3>学生关联资料</h3>
+                <p class="cuoti-export-pick-sub">选择导出学生时要一起带走的资料；“展开关联同类型题”决定是否连同与错题关联的同类型题一并导出。</p>
+              </div>
+              <button class="cuoti-export-all" type="button" @click="toggleAllStudentIncludes">
+                {{ allStudentIncludesOn ? '全部取消' : '全部包含' }}
+              </button>
+            </div>
+            <div class="export-include-grid">
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentCards" type="checkbox">
+                <span><b>题卡与同类型题</b><small>错题、同类型题及其正文与图片</small></span>
+              </label>
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentProfiles" type="checkbox">
+                <span><b>画像分析</b><small>该学生的学生画像分析文档</small></span>
+              </label>
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentPapers" type="checkbox">
+                <span><b>组卷</b><small>该学生相关的组卷及 PDF</small></span>
+              </label>
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentReports" type="checkbox">
+                <span><b>学习报告</b><small>该学生的学习报告及 PDF</small></span>
+              </label>
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentDocuments" type="checkbox">
+                <span><b>其他文档</b><small>其他归属于该学生的文档</small></span>
+              </label>
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.includeStudentImportedFiles" type="checkbox">
+                <span><b>原导入 PDF</b><small>该学生导入的只读 PDF 文件</small></span>
+              </label>
+            </div>
+            <div class="export-include-note">
+              <label class="cuoti-export-anon-check">
+                <input v-model="state.switches.expandLinkedSimilar" type="checkbox">
+                <span><b>展开关联同类型题</b><small>导出错题时一并带上通过关联关系指向它的同类型题</small></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="cuoti-export-options-modal-body">
+            <ExportOptionsPanel
+              :groups="fieldGroups"
+              :selected-optional="state.selectedOptionalFields"
+              :privacy="state.privacy"
+              @toggle-optional="toggleOptionalField"
+              @toggle-all="toggleAllOptionalFields"
+              @toggle-privacy="togglePrivacy"
+            />
+          </div>
+          <div class="cuoti-export-modal-foot">
+            <button class="cuoti-btn cuoti-primary" type="button" @click="closeOptions">完成</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ===== 直接复制给账号（超级管理员） ===== -->
+    <Teleport to="body">
+      <div
+        v-if="transferOpen && showTransferCard"
+        class="cuoti-backdrop cuoti-export-modal-backdrop"
+        data-testid="transfer-modal"
+        @click.self="closeTransfer"
+      >
+        <div class="cuoti-modal cuoti-export-transfer-modal" role="dialog" aria-modal="true" aria-label="直接复制给账号">
+          <div class="cuoti-modal-head">
+            <div>
+              <div class="cuoti-modal-kicker">超级管理员</div>
+              <h2 class="cuoti-modal-title">直接复制给账号</h2>
+              <p class="cuoti-modal-sub">{{ transferHint }}</p>
+            </div>
+            <button class="cuoti-close" type="button" aria-label="关闭" :disabled="state.busy === 'transfer'" @click="closeTransfer">×</button>
+          </div>
+          <section class="cuoti-export-share-card" data-testid="transfer-card">
+            <div class="cuoti-export-share-row cuoti-export-transfer-row">
+              <span class="cuoti-export-inline-label">接收账号</span>
+              <select v-model="state.transferTargetId" :disabled="state.transferTargetsLoading || state.busy === 'transfer'">
+                <option value="">{{ state.transferTargets.length ? '选择接收账号…' : '暂无其他已启用账号' }}</option>
+                <option v-for="target in state.transferTargets" :key="target.id" :value="target.id">
+                  ID {{ target.accountId ?? '' }} · {{ target.displayName || target.email || '' }}
+                </option>
+              </select>
+              <button
+                class="cuoti-btn cuoti-primary"
+                type="button"
+                data-testid="transfer-submit"
+                :disabled="!!state.busy || !canTransfer"
+                @click="transferCurrent"
+              >{{ state.busy === 'transfer' ? '正在复制…' : '复制当前所选' }}</button>
+              <button v-if="state.transferTargetsError" class="cuoti-btn" type="button" @click="loadTransferTargets(true)">重试加载账号</button>
+            </div>
+            <p v-if="state.transferTargetsError" class="v2-error transfer-error">加载接收账号失败：{{ state.transferTargetsError }}</p>
+            <p v-else-if="state.transferTargetsLoading" class="v2-hint transfer-hint">正在加载接收账号…</p>
+            <p v-else-if="!state.transferTargets.length" class="v2-hint transfer-hint">暂无其他已启用账号，无法直接复制。</p>
+            <p v-else class="v2-hint transfer-hint">复制会给目标账号创建一份独立副本，当前账号的数据保留；当前所选字段与隐私设置一并生效。</p>
+          </section>
+          <div class="cuoti-export-modal-foot">
+            <button class="cuoti-btn" type="button" :disabled="state.busy === 'transfer'" @click="closeTransfer">关闭</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- ===== 导入预览弹窗 ===== -->
     <Teleport to="body">
@@ -2205,9 +2322,120 @@ onBeforeUnmount(() => {
 .export-intro-head { display: grid; gap: 4px; }
 .export-intro-head .cuoti-export-tabs { margin-top: 10px; justify-self: start; }
 .cuoti-export-mode-tabs { margin-top: 0; justify-self: start; }
-.cuoti-export-unified { display: grid; gap: 16px; }
-.cuoti-export-scope-card { padding: 18px 20px; }
+/* 导出模式固定在一屏内：页面自身不滚动，列表、已选区在卡片内部滚动。 */
+.cuoti-export-page.is-export-fixed {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.cuoti-export-page.is-export-fixed .cuoti-export-unified {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.cuoti-export-unified { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.cuoti-export-scope-card { flex: none; padding: 12px 16px; }
 .cuoti-export-scope-card .cuoti-export-section-head { align-items: flex-start; }
+.cuoti-export-page.is-export-fixed .cuoti-export-scope-card { padding: 12px 16px; }
+.cuoti-export-page.is-export-fixed .cuoti-export-scope-card .cuoti-export-section-head { margin-bottom: 8px; }
+.cuoti-export-picker-tabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px;
+}
+.cuoti-export-picker-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: 999px;
+  background: var(--cuoti-surface);
+  color: var(--cuoti-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.cuoti-export-picker-tab:hover { color: var(--cuoti-text); }
+.cuoti-export-picker-tab[data-active="true"] {
+  border-color: color-mix(in srgb, var(--cuoti-accent) 42%, var(--cuoti-border));
+  background: color-mix(in srgb, var(--cuoti-accent) 9%, var(--cuoti-surface));
+  color: var(--cuoti-text);
+  font-weight: 600;
+}
+.cuoti-export-picker-tab em {
+  color: var(--cuoti-accent);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.cuoti-export-picker-area {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.cuoti-export-picker-area > .cuoti-export-zone {
+  flex: 1;
+  /* 窗口较矮时由中间的挑选区内部滚动，页面外框保持固定。 */
+  min-height: 380px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cuoti-export-picker-area .cuoti-export-tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cuoti-export-picker-area .cuoti-export-workbench {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.cuoti-export-picker-area .cuoti-export-pool {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+}
+.cuoti-export-picker-area .cuoti-export-filter-card { flex: none; }
+.cuoti-export-picker-area .cuoti-export-workbench .cuoti-export-pick-card,
+.cuoti-export-picker-area .cuoti-export-tab-body > .cuoti-export-pick-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cuoti-export-picker-area .cuoti-export-tab-body > .cuoti-account-card:not(.cuoti-export-pick-card) { flex: none; }
+.cuoti-export-picker-area .cuoti-export-pick-list,
+.cuoti-export-picker-area .cuoti-export-choice-list,
+.cuoti-export-picker-area .cuoti-export-result-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+.cuoti-export-picker-area .cuoti-export-basket {
+  position: static;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
 .cuoti-export-selected-overview {
   flex: none;
   display: inline-flex;
@@ -2252,6 +2480,12 @@ onBeforeUnmount(() => {
 .cuoti-export-scope-meta small { color: var(--cuoti-muted); font-size: 10.5px; white-space: nowrap; }
 .cuoti-export-scope-empty {
   margin: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
   padding: 16px 18px;
   border: 1px dashed color-mix(in srgb, var(--cuoti-accent) 26%, var(--cuoti-border));
   border-radius: 14px;
@@ -2262,9 +2496,7 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 .cuoti-export-actionbar {
-  position: sticky;
-  bottom: 10px;
-  z-index: 8;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2295,6 +2527,57 @@ onBeforeUnmount(() => {
 .cuoti-export-action-empty { margin: 0; color: var(--cuoti-muted); font-size: 12px; }
 .cuoti-export-action-buttons { flex: none; display: flex; align-items: center; gap: 8px; }
 .cuoti-export-action-buttons .cuoti-btn { min-height: 36px; padding: 0 16px; border-radius: 10px; font-size: 12px; }
+.cuoti-export-options-modal {
+  width: min(880px, 100%);
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 22px 24px 20px;
+}
+.cuoti-export-options-relations {
+  flex: none;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cuoti-border);
+}
+.cuoti-export-options-relations .cuoti-export-section-head { align-items: flex-start; }
+.cuoti-export-options-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+.cuoti-export-options-modal-body :deep(.cuoti-account-card) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.cuoti-export-options-modal-body :deep(.cuoti-export-all) { flex: none; white-space: nowrap; }
+.cuoti-export-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cuoti-border);
+}
+.cuoti-export-modal-foot .cuoti-btn { min-height: 34px; padding: 0 16px; font-size: 12px; }
+.cuoti-export-transfer-modal { width: min(680px, 100%); padding: 22px 24px 20px; }
+.cuoti-export-transfer-modal .cuoti-export-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cuoti-export-transfer-modal .cuoti-export-share-row select {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 34px;
+}
+.cuoti-export-transfer-modal .transfer-hint,
+.cuoti-export-transfer-modal .transfer-error { margin-top: 12px; }
 @media (max-width: 1180px) {
   .cuoti-export-scopes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

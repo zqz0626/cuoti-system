@@ -98,7 +98,14 @@ test('导入导出：导出内容自己勾选，不再有后台任务', async ({
   await expect(page.getByTestId('students-panel')).toHaveCount(0)
   await page.getByTestId('export-scope-students').locator('input[type="checkbox"]').check()
   await expect(page.getByTestId('students-panel')).toBeVisible()
-  await expect(view).toContainText('学生关联资料')
+  await expect(page.getByTestId('export-picker-students')).toHaveAttribute('data-active', 'true')
+  await expect(view).toContainText('可选学生')
+  // 学生关联资料、导出字段与隐私收进出口底部的「导出设置」弹窗
+  await expect(page.getByTestId('export-options-modal')).toHaveCount(0)
+  await page.getByTestId('export-options-open').click()
+  await expect(page.getByTestId('export-options-modal')).toBeVisible()
+  await expect(page.getByTestId('export-options-modal')).toContainText('学生关联资料')
+  await expect(page.getByTestId('export-options-modal')).toContainText('导出字段')
 
   // 旧地址 /tasks 回到导入导出
   await page.goto('/app/#/tasks')

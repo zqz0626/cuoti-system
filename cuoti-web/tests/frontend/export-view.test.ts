@@ -211,6 +211,8 @@ describe('DataExportView smoke', () => {
     // 旧地址 ?tab=students 会打开「导出」并预选学生，地址栏规范为 tab=export
     expect(router.currentRoute.value.query.tab).toBe('export')
     expect(wrapper.findAll('.cuoti-export-scopes .cuoti-export-scope-copy b').map(node => node.text())).toEqual(['学生', '题目', '组卷', '学习报告', '画像分析'])
+    expect(wrapper.findAll('.cuoti-export-picker-tab').map(node => node.text())).toEqual(['学生'])
+    expect(wrapper.find('[data-testid="export-picker-students"]').attributes('data-active')).toBe('true')
     expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="export-submit"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(false)
@@ -318,7 +320,8 @@ describe('DataExportView smoke', () => {
     // 初始没有勾选任何内容：不显示挑选面板
     expect(wrapper.find('[data-testid="export-empty-hint"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="wrong-panel"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="export-options"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="export-options-modal"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="export-options-open"]').exists()).toBe(true)
 
     // 题目：勾选错题 + 同类型题
     await wrapper.find('[data-testid="export-scope-wrong"] input[type="checkbox"]').setValue(true)
@@ -338,13 +341,16 @@ describe('DataExportView smoke', () => {
 
     // 组卷 / 学习报告
     await wrapper.find('[data-testid="export-scope-papers"] input[type="checkbox"]').setValue(true)
+    await nextTick()
+    expect(wrapper.find('[data-testid="export-picker-papers"]').attributes('data-active')).toBe('true')
+    expect(wrapper.find('[data-testid="papers-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="papers-panel"]').text()).toContain('七年级期中组卷')
+    await wrapper.find('[data-testid="papers-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
     await wrapper.find('[data-testid="export-scope-reports"] input[type="checkbox"]').setValue(true)
     await nextTick()
-    expect(wrapper.find('[data-testid="papers-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="export-picker-reports"]').attributes('data-active')).toBe('true')
     expect(wrapper.find('[data-testid="reports-panel"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="papers-panel"]').text()).toContain('七年级期中组卷')
     expect(wrapper.find('[data-testid="reports-panel"]').text()).toContain('12 月学习报告')
-    await wrapper.find('[data-testid="papers-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
     await wrapper.find('[data-testid="reports-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
     await nextTick()
     expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('题目 2 道')
@@ -352,9 +358,19 @@ describe('DataExportView smoke', () => {
     expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('学习报告 1 份')
 
     // 匿名设置统一在导出字段面板里
-    const privacyLabel = wrapper.findAll('[data-testid="export-options"] .cuoti-export-privacy-option').find(label => label.text().includes('匿名学生姓名'))!
-    await privacyLabel.find('input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-testid="export-options-open"]').trigger('click')
     await nextTick()
+    expect(document.body.querySelector('[data-testid="export-options-modal"]')).not.toBeNull()
+    const privacyLabel = Array.from(document.body.querySelectorAll<HTMLElement>('[data-testid="export-options"] .cuoti-export-privacy-option'))
+      .find(label => (label.textContent || '').includes('匿名学生姓名'))!
+    const privacyInput = privacyLabel.querySelector('input[type="checkbox"]') as HTMLInputElement
+    privacyInput.checked = true
+    privacyInput.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+    const optionsDone = document.body.querySelector('[data-testid="export-options-modal"] .cuoti-export-modal-foot button') as HTMLButtonElement
+    optionsDone.click()
+    await nextTick()
+    expect(document.body.querySelector('[data-testid="export-options-modal"]')).toBeNull()
     await wrapper.find('[data-testid="export-submit"]').trigger('click')
     await flushPromises()
     let exportCall = calls.filter(call => call.url === '/api/data/export').pop()
@@ -387,6 +403,9 @@ describe('DataExportView smoke', () => {
     expect(calls.filter(call => call.url === '/api/data/export')).toHaveLength(1)
 
     // 画像分析与题目一起导出：一次点击，两个导出包
+    // 切回题目分类，再与画像分析一起导出
+    await wrapper.find('[data-testid="export-picker-wrong"]').trigger('click')
+    await nextTick()
     await wrapper.find('[data-testid="wrong-panel"] .cuoti-export-result-pick input[type="checkbox"]').setValue(true)
     await nextTick()
     await wrapper.find('[data-testid="export-submit"]').trigger('click')
@@ -413,18 +432,24 @@ describe('DataExportView smoke', () => {
     expect(wrapper.find('[data-testid="export-scope-reports"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="export-scope-profiles"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(false)
-    const transferCard = wrapper.find('[data-testid="transfer-card"]')
-    expect(transferCard.exists()).toBe(true)
-    const options = transferCard.findAll('option')
-    expect(options.map(option => option.text())).toContain('ID 2 · 接收老师')
-    expect(options.map(option => option.text()).some(text => text.includes('停用老师'))).toBe(false)
+    expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="transfer-open"]').trigger('click')
+    await nextTick()
+    const transferCard = document.body.querySelector('[data-testid="transfer-card"]') as HTMLElement
+    expect(transferCard).not.toBeNull()
+    const options = Array.from(transferCard.querySelectorAll('option'))
+    const optionTexts = options.map(option => (option.textContent || '').trim())
+    expect(optionTexts).toContain('ID 2 · 接收老师')
+    expect(optionTexts.some(text => text.includes('停用老师'))).toBe(false)
 
     await wrapper.find('[data-testid="export-scope-students"] input[type="checkbox"]').setValue(true)
     await nextTick()
     await wrapper.findAll('[data-testid="students-panel"] .cuoti-export-choice input[type="checkbox"]')[0].setValue(true)
-    await transferCard.find('select').setValue('u2')
+    const targetSelect = transferCard.querySelector('select') as HTMLSelectElement
+    targetSelect.value = 'u2'
+    targetSelect.dispatchEvent(new Event('change', { bubbles: true }))
     await nextTick()
-    await wrapper.find('[data-testid="transfer-submit"]').trigger('click')
+    ;(transferCard.querySelector('[data-testid="transfer-submit"]') as HTMLButtonElement).click()
     await flushPromises()
     const transferCall = calls.find(call => call.url === '/api/data/transfer')
     const body = transferCall?.body as Record<string, unknown>
@@ -447,6 +472,7 @@ describe('DataExportView smoke', () => {
     expect(wrapper.findAll('.cuoti-export-mode-tabs .cuoti-export-tab').map(node => node.text())).toEqual(['导出', '导入', '历史记录'])
     expect(wrapper.find('[data-testid="export-scope-card"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="export-empty-hint"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="export-picker-area"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="export-tab-tasks"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="tasks-view"]').exists()).toBe(false)
     wrapper.unmount()

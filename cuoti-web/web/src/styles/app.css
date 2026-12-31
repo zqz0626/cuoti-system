@@ -288,3 +288,9 @@ textarea:focus-visible {
   background: color-mix(in srgb, var(--cuoti-muted) 56%, transparent);
   background-clip: content-box;
 }
+
+/* 导出页固定一屏：外层滚动容器让位给页面内部的列表滚动 */
+#content:has(.cuoti-export-page.is-export-fixed) {
+  overflow: hidden;
+  padding-bottom: 0;
+}
