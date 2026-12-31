@@ -4,10 +4,10 @@ import { ref } from 'vue'
  * 全站主题状态：App.vue 顶栏图标与 设置 → 页面设置 共用，localStorage 键保持旧版的 cuoti-theme-v2。
  * themeMode 是用户选择（浅色 / 深色 / 跟随系统），theme 是实际生效的浅色或深色。
  */
-export type ThemeMode = 'light' | 'dark' | 'system'
-export type ResolvedTheme = 'light' | 'dark'
+type ThemeMode = 'light' | 'dark' | 'system'
+type ResolvedTheme = 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'cuoti-theme-v2'
+const THEME_STORAGE_KEY = 'cuoti-theme-v2'
 export const themeMode = ref<ThemeMode>('light')
 export const theme = ref<ResolvedTheme>('light')
 

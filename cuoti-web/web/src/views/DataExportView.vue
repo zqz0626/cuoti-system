@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiSend, apiUpload } from '../api/client'
 import ExportOptionsPanel from '../components/ExportOptionsPanel.vue'
 import {
@@ -2387,22 +2387,6 @@ onBeforeUnmount(() => {
   .cuoti-export-action-buttons { width: 100%; }
   .cuoti-export-action-buttons .cuoti-btn { flex: 1; }
 }
-.cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
-.cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }
-.cuoti-import-preview-check > input { flex: none; margin: 2px 0 0; }
-.cuoti-import-preview-check > span { display: grid; gap: 2px; min-width: 0; }
-.cuoti-import-detail { margin-left: 22px; }
-.cuoti-import-detail > summary { width: fit-content; color: var(--cuoti-accent); font-size: 11.5px; line-height: 1.5; cursor: pointer; user-select: none; }
-.cuoti-import-detail-body { display: grid; gap: 8px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); }
-.cuoti-import-detail-block { display: grid; gap: 3px; }
-.cuoti-import-detail-block > span { color: var(--cuoti-muted); font-size: 10.5px; }
-.cuoti-import-detail-text { margin: 0; color: var(--cuoti-text); font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cuoti-import-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.6; }
-.cuoti-import-detail-meta b { color: var(--cuoti-text); font-weight: 600; }
-.cuoti-import-detail-list { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: var(--cuoti-text); font-size: 12px; line-height: 1.6; }
-.cuoti-import-detail-list li { padding-left: 2px; }
-.cuoti-import-detail-sub { display: block; color: var(--cuoti-muted); font-size: 10.5px; line-height: 1.5; }
-.cuoti-import-detail-empty { margin: 0; color: var(--cuoti-muted); font-size: 11.5px; line-height: 1.6; }
 .cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
 .cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }
 .cuoti-import-preview-check > input { flex: none; margin: 2px 0 0; }

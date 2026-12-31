@@ -8,7 +8,7 @@ import type { AiConfigItem, AiSettingsData, PromptScenario, PromptStandard, Prom
  * App.vue 挂载的 AiRunModal 负责渲染并回传选择结果）。
  * 页面内不再内联摆放 AI 生成设置；模型/大纲/标准在这里临时选择，默认值来自「设置 → AI 设置」。
  */
-export interface AiRunRequest {
+interface AiRunRequest {
   /** 提示词场景 id（与 GET /api/settings/ai 返回的 scenarios 一致）。 */
   scenario: string
   title?: string
@@ -26,7 +26,7 @@ export interface AiRunSelection {
   fallback: boolean
 }
 
-export interface AiRunState {
+interface AiRunState {
   open: boolean
   loading: boolean
   error: string
@@ -76,16 +76,16 @@ export function aiRunConfigs(state: AiRunState = aiRunState): AiConfigItem[] {
   return state.settings?.configs || []
 }
 
-export function aiRunSelectedConfig(state: AiRunState = aiRunState): AiConfigItem | null {
+function aiRunSelectedConfig(state: AiRunState = aiRunState): AiConfigItem | null {
   return aiRunConfigs(state).find(config => config.id === state.configId) || null
 }
 
-export function aiRunSelectedTemplate(state: AiRunState = aiRunState): PromptTemplate | null {
+function aiRunSelectedTemplate(state: AiRunState = aiRunState): PromptTemplate | null {
   const templates = aiRunTemplates(state)
   return templates.find(template => template.id === state.templateId) || templates[0] || null
 }
 
-export function aiRunSelectedStandard(state: AiRunState = aiRunState): PromptStandard | null {
+function aiRunSelectedStandard(state: AiRunState = aiRunState): PromptStandard | null {
   const standards = aiRunStandards(state)
   return standards.find(standard => standard.id === state.standardId) || null
 }

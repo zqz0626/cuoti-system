@@ -49,7 +49,7 @@ jobs:
           fi
 
   backend:
-    name: Backend tests (MongoDB + Chromium)
+    name: Java backend tests
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -79,10 +79,18 @@ jobs:
           CHROME=$(node --input-type=module -e "import { chromium } from '@playwright/test'; console.log(chromium.executablePath())")
           echo "CUOTI_CHROME=$CHROME" >> "$GITHUB_ENV"
           test -x "$CHROME"
-      - run: npm run test:backend
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: cuoti-web/backend-java/pom.xml
+      - name: Run Maven tests
+        working-directory: cuoti-web/backend-java
+        run: mvn -B test
 
   e2e:
-    name: Playwright E2E (Vue + background jobs)
+    name: Playwright E2E (Vue + Java)
     runs-on: ubuntu-latest
     needs: [static, backend]
     services:
@@ -105,7 +113,16 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: cuoti-web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: cuoti-web/backend-java/pom.xml
       - run: npm ci
+      - name: Build Java backend jar
+        working-directory: cuoti-web/backend-java
+        run: mvn -B -DskipTests package
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - if: failure()

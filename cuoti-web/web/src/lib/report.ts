@@ -25,7 +25,7 @@ export function reportRangeLabel(range: unknown): string {
   return value === 'all' ? '全部时间' : `最近 ${value} 天`
 }
 
-export interface ReportPeriod {
+interface ReportPeriod {
   start?: string
   end?: string
 }
@@ -71,19 +71,19 @@ export interface ReportCurrent {
   dirty: boolean
 }
 
-export interface NormalizedMetric {
+interface NormalizedMetric {
   label: string
   value: string
   dense: boolean
 }
 
-export interface NormalizedFinding {
+interface NormalizedFinding {
   title: string
   detail: string
   evidence: string[]
 }
 
-export interface ReportCardPayload {
+interface ReportCardPayload {
   date?: string
   grade?: string
   topic?: string
@@ -95,7 +95,7 @@ export interface ReportCardPayload {
   tags: string[]
 }
 
-export interface ReportAnalysisPayload {
+interface ReportAnalysisPayload {
   scenario: 'report'
   student: string
   grade: string
@@ -196,7 +196,7 @@ export function reportConfidenceLabel(value: unknown): string {
 
 // ------------------------------------------------------------------ 日期与候选错题
 
-export function localDateValue(date: Date = new Date()): string {
+function localDateValue(date: Date = new Date()): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
@@ -219,7 +219,7 @@ export function reportSavedTime(value: unknown): string {
   })
 }
 
-export function reportCutoff(days: unknown): string {
+function reportCutoff(days: unknown): string {
   const range = normalizeReportRange(days)
   if (range === 'all') return ''
   const date = new Date()
@@ -327,12 +327,12 @@ export function savedReportToCurrent(report: SavedReport): ReportCurrent {
   }
 }
 
-export function reportHistoryDate(report: SavedReport): string {
+function reportHistoryDate(report: SavedReport): string {
   return localDateKey(report.createdAt) || localDateKey(report.updatedAt)
 }
 
 /** 旧版 reportHistorySearchText 的等价实现，另把 finding.evidence 纳入搜索。 */
-export function reportHistorySearchText(report: SavedReport): string {
+function reportHistorySearchText(report: SavedReport): string {
   const data = (report?.data || {}) as ReportResult
   const period = report?.period || {}
   const listText = (value: unknown) => {
@@ -350,7 +350,7 @@ export function reportHistorySearchText(report: SavedReport): string {
   ].filter(Boolean).join(' ').toLowerCase()
 }
 
-export interface ReportHistoryFilter {
+interface ReportHistoryFilter {
   query?: string
   student?: string
   dateFrom?: string
@@ -382,7 +382,7 @@ function evidenceHtml(lines: string[]): string {
 }
 
 /** 旧版 reportResultHtml 的等价 HTML（用于 PDF / 打印文档；页面内使用 ReportResult.vue）。 */
-export function reportResultHtml(result: ReportResult | null | undefined): string {
+function reportResultHtml(result: ReportResult | null | undefined): string {
   if (!result) return ''
   const period = normalizeReportPeriod(result.period)
   const metrics = normalizeReportMetrics(result.metrics)
@@ -426,7 +426,7 @@ const REPORT_PDF_EXTRA_CSS = `
 `
 
 /** 旧版 reportExportHtml：读取站点样式后拼成完整 HTML。 */
-export function buildReportPdfHtml(current: ReportCurrent, css: string): string {
+function buildReportPdfHtml(current: ReportCurrent, css: string): string {
   const result = current.result || {}
   const period = normalizeReportPeriod(result.period)
   const meta = [
@@ -451,7 +451,7 @@ export function buildReportPdfHtml(current: ReportCurrent, css: string): string 
 
 let stylesPromise: Promise<string> | null = null
 
-export function fetchReportStyles(): Promise<string> {
+function fetchReportStyles(): Promise<string> {
   if (!stylesPromise) {
     stylesPromise = fetch('/styles.css', { cache: 'no-store' })
       .then(response => {
@@ -466,7 +466,7 @@ export function fetchReportStyles(): Promise<string> {
   return stylesPromise
 }
 
-export function reportPdfName(result: ReportResult | null | undefined): string {
+function reportPdfName(result: ReportResult | null | undefined): string {
   const baseTitle = String(result?.title || '学习报告').replace(/[\\/:*?"<>|]/g, '-').slice(0, 80) || '学习报告'
   return `${baseTitle}.pdf`
 }

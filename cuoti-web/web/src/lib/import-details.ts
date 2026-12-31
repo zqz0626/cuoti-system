@@ -14,7 +14,7 @@ interface ZipEntry {
   dataOffset: number
 }
 
-export interface ImportDetailEntries {
+interface ImportDetailEntries {
   cards?: unknown[]
   papers?: unknown[]
   reports?: unknown[]

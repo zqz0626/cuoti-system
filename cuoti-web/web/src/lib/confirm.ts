@@ -5,12 +5,12 @@ import { reactive } from 'vue'
  * 约定：删除、注销、拒绝等危险操作不再使用浏览器原生 confirm/alert，而是走这里，
  * 由 App.vue 挂载的 ConfirmDialog 渲染；支持取消、遮罩、Esc、提交期间禁用按钮与错误回显。
  */
-export interface ConfirmLink {
+interface ConfirmLink {
   name: string
   url: string
 }
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   title?: string
   message: string
   kicker?: string
@@ -22,7 +22,7 @@ export interface ConfirmOptions {
   action?: () => Promise<unknown> | unknown
 }
 
-export interface ConfirmState {
+interface ConfirmState {
   open: boolean
   busy: boolean
   error: string

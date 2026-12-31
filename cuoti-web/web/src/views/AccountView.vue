@@ -9,7 +9,6 @@ import {
   accountAvatarCropCss,
   accountAvatarInitial,
   accountAvatarMimeFromFile,
-  accountDateText,
   accountFormFromUser,
   accountRoleText,
   accountStatusText,

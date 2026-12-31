@@ -234,7 +234,7 @@ Node HTTP server.js  ──────────► SMTP / OpenAI 兼容模�
 | 导入导出 | `lib/data-transfer.js`（v2 包/预览/导入）、`API.md` 导入导出、帮助三份文档；改格式要考虑 version 1 兼容、回归和 `data_audit_log` |
 | 后台任务/队列 | `lib/job-queue.js`、`server.js` 的 `/api/jobs` 路由与启动段 handler、`web/src/views/TasksView.vue`、`API.md`“后台任务”、`tests/backend/job-queue.test.mjs` / `jobs-api.test.mjs` |
 | 数据审计/归档 | `lib/data-audit.js`、`server.js` 超管 audit 路由、`HELP-ADMIN.md`、不要恢复快照分区 |
-| 新版前端（Vue 3 + TS） | `web/src/`：`App.vue`、`router.ts`、`api/client.ts`、`views/*.vue`、`lib/job-utils.ts`；共用纯函数在 `public/core/`；`npm run build:web` 输出 `public/app/`；测试在 `tests/frontend/`、`tests/e2e/` |
+| 新版前端（Vue 3 + TS） | `web/src/`：`App.vue`、`router.ts`、`api/client.ts`、`views/*.vue`、`lib/`；共用纯函数在 `lib/core/`；`npm run build:web` 输出 `public/app/`；测试在 `tests/frontend/`、`tests/e2e/` |
 | 旧版前端页面/交互 | `public/app.js` 的 `state`、`render()`、事件委托/对应 `*Html()` 函数，`public/index.html` 导航，`DESIGN-SYSTEM.md`、`public/sw.js` 版本 |
 | 样式/主题 | `public/styles.css` 顶部 token + 末尾覆盖规则；`DESIGN-SYSTEM.md`；优先现有组件类 |
 | 帮助文档 | `lib/docs/HELP.md` / `HELP-ADMIN.md`（只支持受限 Markdown）；`使用文档.md`、`README.md` 按影响同步 |

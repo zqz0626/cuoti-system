@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { apiGet, apiSend } from '../api/client'
 import AiDraftPanel from '../components/intake/AiDraftPanel.vue'
 import NewStudentDialog from '../components/intake/NewStudentDialog.vue'
@@ -19,14 +19,8 @@ import type { BankCard, DashboardData, StudentSummary } from '../types'
 
 // ===== 路由：/intake?kind=wrong|similar（&path= 预选来源错题）=====
 const route = useRoute()
-const router = useRouter()
 const kind = computed<IntakeKind>(() => (route.query.kind === 'similar' ? 'similar' : 'wrong'))
 const isSimilar = computed(() => kind.value === 'similar')
-
-function switchKind(next: IntakeKind) {
-  if (next === kind.value) return
-  void router.replace({ query: { ...route.query, kind: next } })
-}
 
 // ===== 基础数据：学生（dashboard）与分类大纲（taxonomy）=====
 const dashboard = ref<DashboardData | null>(null)

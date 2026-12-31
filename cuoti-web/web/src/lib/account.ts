@@ -10,7 +10,7 @@ export interface AccountAvatarCrop {
 }
 
 /** GET /api/account 返回的 profile 字段（与 UserService.publicUser 对齐）。 */
-export interface AccountProfileFields {
+interface AccountProfileFields {
   school?: string
   subject?: string
   contact?: string
@@ -63,7 +63,7 @@ export interface AccountRequestItem {
   withdrawnAt?: string
 }
 
-export const ACCOUNT_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
+const ACCOUNT_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 export const ACCOUNT_AVATAR_MAX_BYTES = 4 * 1024 * 1024
 export const ACCOUNT_GIF_AVATAR_MAX_BYTES = 20 * 1024 * 1024
 
@@ -72,7 +72,7 @@ export function asAccountUser(value: AccountInfo | null | undefined): AccountUse
 }
 
 /** 把服务端 avatarCrop（可能是空对象）整理为合法裁剪框，不合法时返回 null。 */
-export function normalizeAvatarCrop(value: unknown): AccountAvatarCrop | null {
+function normalizeAvatarCrop(value: unknown): AccountAvatarCrop | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Record<string, unknown>
   const left = Number(source.left)

@@ -13,7 +13,7 @@ export interface TopicCount {
   count: number
 }
 
-export interface TrendPoint {
+interface TrendPoint {
   label: string
   start?: string
   count: number
@@ -78,52 +78,6 @@ export interface DashboardData {
   students: StudentSummary[]
   similarQuestions?: BankCard[]
   recent: BankCard[]
-}
-
-export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
-
-export interface JobResult {
-  filename: string
-  contentType: string
-  size: number
-  meta?: Record<string, unknown>
-  downloadUrl: string
-}
-
-export interface Job {
-  id: string
-  type: string
-  status: JobStatus
-  progress: number
-  error?: string
-  attempts?: number
-  createdAt?: string | null
-  queuedAt?: string | null
-  startedAt?: string | null
-  finishedAt?: string | null
-  expiresAt?: string | null
-  result?: JobResult | null
-}
-
-export interface ExportCatalogStudent {
-  id: string
-  name: string
-  grade?: string
-  group?: string
-  cardCount?: number
-  wrongCardCount?: number
-  similarCardCount?: number
-  paperCount?: number
-  reportCount?: number
-  profileCount?: number
-}
-
-export interface ExportCatalog {
-  students: ExportCatalogStudent[]
-  cards?: unknown[]
-  papers?: unknown[]
-  reports?: unknown[]
-  profiles?: unknown[]
 }
 
 export interface AiConfigItem {

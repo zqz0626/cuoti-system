@@ -9,7 +9,7 @@ export const session = reactive({
   notification: null as unknown,
 })
 
-export type SessionState = typeof session
+type SessionState = typeof session
 
 /**
  * 读取 /api/account（已缓存，force=true 时强制刷新）。
@@ -42,11 +42,6 @@ export async function loadSession(force = false): Promise<SessionState> {
   }
   session.loaded = true
   return session
-}
-
-export function clearSession(): void {
-  session.loaded = false
-  session.user = null
 }
 
 /** 本地模式（未启用账号）或当前登录用户是超级管理员。 */

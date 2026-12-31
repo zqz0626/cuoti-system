@@ -27,7 +27,7 @@ export interface Taxonomy {
 }
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
-export const IMAGE_RESIZE_THRESHOLD = 1.2 * 1024 * 1024
+const IMAGE_RESIZE_THRESHOLD = 1.2 * 1024 * 1024
 export const DEFAULT_GRADES = ['七上', '七下', '八上', '八下', '九上', '九下']
 export const DEFAULT_CAUSES = ['计算失误', '审题偏差', '概念不清', '步骤不规范', '公式定理记错', '思路不会', '分类讨论遗漏', '数形结合不足', '知识迁移不足', '时间不够']
 export const DEFAULT_DIFFICULTIES = ['易', '中', '难']
@@ -114,7 +114,7 @@ export interface SimilarFindResult {
   source?: SimilarSource
 }
 
-export interface SavedSimilarItem {
+interface SavedSimilarItem {
   id?: string
   relPath?: string
   type?: string
@@ -267,7 +267,7 @@ export function errorText(cause: unknown, fallback: string): string {
   return message
 }
 
-export function fileToDataUrl(file: File): Promise<string> {
+function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result || ''))

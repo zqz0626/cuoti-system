@@ -20,14 +20,14 @@ import {
 
 export type ExportScope = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
 
-export type ExportBusy = '' | 'export'
+type ExportBusy = '' | 'export'
 
-export interface ExportMessage {
+interface ExportMessage {
   text: string
   error: boolean
 }
 
-export interface ExportPageState {
+interface ExportPageState {
   catalog: ExportCatalogData | null
   catalogLoading: boolean
   catalogError: string
@@ -46,7 +46,6 @@ export interface ExportPageState {
   selectedProfileIds: string[]
   /** 要导出的内容类型（可多选）；为空时不显示任何挑选面板。 */
   exportScopes: ExportScope[]
-  studentSubTab: 'students' | 'profiles'
   message: ExportMessage | null
   busy: ExportBusy
   exportHistory: ExportHistoryItem[] | null
@@ -61,7 +60,6 @@ export interface ExportPageState {
   importPreview: ImportPreviewData | null
   importSelection: ImportSelectionState
   importBusy: boolean
-  importMode: 'preview' | 'direct'
 }
 
 /**
@@ -86,7 +84,6 @@ export const exportPageState = reactive<ExportPageState>({
   selectedReportIds: [],
   selectedProfileIds: [],
   exportScopes: [],
-  studentSubTab: 'students',
   message: null,
   busy: '',
   exportHistory: null,
@@ -101,5 +98,4 @@ export const exportPageState = reactive<ExportPageState>({
   importPreview: null,
   importSelection: emptyImportSelection(),
   importBusy: false,
-  importMode: 'preview',
 })

@@ -1,7 +1,7 @@
 /** 管理概览 / 账号管理共用的类型、文案与查询参数辅助函数。 */
 import { ApiError } from '../api/client'
 
-export interface AdminUserProfile {
+interface AdminUserProfile {
   school?: string
   subject?: string
   contact?: string
@@ -28,7 +28,7 @@ export interface AdminUser {
   [key: string]: unknown
 }
 
-export interface AccountRequestUser {
+interface AccountRequestUser {
   id?: string
   accountId?: number | null
   displayName?: string
@@ -53,7 +53,7 @@ export interface AccountRequestItem {
   user?: AccountRequestUser | null
 }
 
-export interface PagedAccountRequests {
+interface PagedAccountRequests {
   items: AccountRequestItem[]
   total: number
   page: number

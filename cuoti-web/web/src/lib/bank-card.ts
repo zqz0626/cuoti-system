@@ -14,7 +14,7 @@ export interface CardImage {
   [key: string]: unknown
 }
 
-export interface CardMeta {
+interface CardMeta {
   student?: string
   grade?: string
   date?: string
@@ -231,29 +231,29 @@ export function similarPath(item: SimilarItem | null | undefined): string {
 
 // ------------------------------------------------------------------ AI / 正文解析（旧版 helper 移植）
 
-export function extractCardSection(body: unknown, heading: string): string {
+function extractCardSection(body: unknown, heading: string): string {
   const text = String(body ?? '')
   const pattern = new RegExp(`##\\s*${heading}\\s*\\n([\\s\\S]*?)(?=\\n##\\s|$)`)
   return (text.match(pattern)?.[1] || '').trim()
 }
 
-export function cardQuestionText(data: CardDetail | null | undefined): string {
+function cardQuestionText(data: CardDetail | null | undefined): string {
   return extractCardSection(data?.body, '原题') || String(data?.meta?.question || data?.body || '')
 }
 
-export function cardAnswerText(data: CardDetail | null | undefined): string {
+function cardAnswerText(data: CardDetail | null | undefined): string {
   const body = String(data?.body || '')
   const answer = body.match(/\*\*我的答案：\*\*\s*([^\n]+)/)?.[1]?.trim() || ''
   return answer || String(data?.meta?.my_answer || '')
 }
 
-export function cardCorrectAnswerText(data: CardDetail | null | undefined): string {
+function cardCorrectAnswerText(data: CardDetail | null | undefined): string {
   const body = String(data?.body || '')
   const answer = body.match(/\*\*正确答案：\*\*\s*([^\n]+)/)?.[1]?.trim() || ''
   return answer || String(data?.meta?.correct_answer || '')
 }
 
-export function cardImagesForAi(data: CardDetail | null | undefined): Array<{ role: string; url: string }> {
+function cardImagesForAi(data: CardDetail | null | undefined): Array<{ role: string; url: string }> {
   const out: Array<{ role: string; url: string }> = []
   for (const image of data?.images || []) {
     const url = String(image?.url || image?.path || '')

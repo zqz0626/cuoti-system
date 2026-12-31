@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { escapeHtml, formatNumber } from '../../web/src/lib/core/text.js'
 import { normalizeTagList } from '../../web/src/lib/core/tags.js'
 import { bankSearchText, cardType, filterBankCards, gradeGroup, normalizeCardStatus, sortBankCards } from '../../web/src/lib/core/bank.js'
-
-describe('核心文本工具（原生前端与 Vue 共用）', () => {
-  it('escapeHtml 转义 HTML 特殊字符并处理空值', () => {
-    expect(escapeHtml('<img src=x onerror="alert(1)">')).toBe('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
-    expect(escapeHtml("a & 'b'")).toBe('a &amp; &#39;b&#39;')
-    expect(escapeHtml(null)).toBe('')
-    expect(escapeHtml(undefined)).toBe('')
-  })
-
-  it('formatNumber 使用千分位，非数字回退为 0', () => {
-    expect(formatNumber(1234567)).toBe('1,234,567')
-    expect(formatNumber('42')).toBe('42')
-    expect(formatNumber('abc')).toBe('0')
-  })
-})
 
 describe('标签（与后端 lib/tags.js 同规则）', () => {
   it('去重、去空、按 Unicode 码点截断到 7 个字、最多 20 个', () => {

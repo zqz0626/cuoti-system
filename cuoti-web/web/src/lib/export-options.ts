@@ -87,7 +87,7 @@ export interface ExportProfile {
   [key: string]: unknown
 }
 
-export interface ExportImportedFile {
+interface ExportImportedFile {
   id: string
   kind?: string
   name?: string
@@ -160,7 +160,7 @@ export function exportSummaryText(groups: ExportFieldGroup[] | null | undefined,
 
 // ===== 筛选 =====
 
-export interface FilterOption {
+interface FilterOption {
   value: string
   label: string
 }
@@ -178,7 +178,7 @@ export const WRONG_FILTER_META = {
   source: { label: '来源', all: '全部来源', blank: '未填写来源' },
 } as const
 
-export type WrongFilterKey = keyof typeof WRONG_FILTER_META
+type WrongFilterKey = keyof typeof WRONG_FILTER_META
 
 /** 旧版筛选栏顺序：学生、年级、分组、[题型]、专题、知识点、错因、难度、状态、标签、来源。 */
 export const WRONG_FILTER_ORDER: WrongFilterKey[] = ['student', 'grade', 'group', 'topic', 'point', 'cause', 'difficulty', 'status', 'tag', 'source']
@@ -242,7 +242,7 @@ export function defaultProfileFilter(): ProfileFilter {
   return { query: '', student: 'all', grade: 'all', confidence: 'all', dateFrom: '', dateTo: '' }
 }
 
-export function exportDateKey(value: unknown): string {
+function exportDateKey(value: unknown): string {
   if (!value) return ''
   const text = String(value)
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10)
@@ -255,7 +255,7 @@ export function exportQueryTokens(value: unknown): string[] {
   return String(value || '').trim().toLowerCase().split(/\s+/).filter(Boolean)
 }
 
-export function exportQueryMatches(tokens: string[], values: unknown[]): boolean {
+function exportQueryMatches(tokens: string[], values: unknown[]): boolean {
   if (!tokens.length) return true
   const text = values.filter(Boolean).join(' ').toLowerCase()
   return tokens.every(token => text.includes(token))
@@ -370,7 +370,7 @@ export function filterWrongCards(cards: ExportCard[], filter: WrongFilter): Expo
 
 export type PdfKind = 'papers' | 'reports'
 
-export function pdfDateKey(kind: PdfKind, item: ExportPaper | ExportReport): string {
+function pdfDateKey(kind: PdfKind, item: ExportPaper | ExportReport): string {
   return kind === 'papers' ? String(item.date || '').trim().slice(0, 10) : exportDateKey((item as ExportReport).createdAt)
 }
 
@@ -469,7 +469,7 @@ export interface ImportPaper extends ImportLinkedItem {
   items?: ImportPaperItem[]
 }
 
-export interface ImportPaperItem {
+interface ImportPaperItem {
   question?: string
   topic?: string
   point?: string
@@ -518,7 +518,7 @@ export interface ImportPdf extends ImportLinkedItem {
   recordExportId?: string
 }
 
-export interface ImportSourceAccount {
+interface ImportSourceAccount {
   accountId?: number | string | null
   displayName?: string
 }
@@ -577,7 +577,7 @@ export function importItemStudentIds(item: ImportLinkedItem | null | undefined):
 
 // ===== 历史记录 / 复制 =====
 
-export interface ImportRename {
+interface ImportRename {
   from?: string
   to?: string
 }
@@ -611,27 +611,6 @@ export interface ImportResult {
   counts?: Record<string, number>
   renamedStudents?: ImportRename[]
   skippedCards?: unknown[]
-}
-
-export interface TransferTarget {
-  id: string
-  accountId?: number | string | null
-  displayName?: string
-  email?: string
-}
-
-export interface SuperUserRecord {
-  id?: string
-  accountId?: number | string
-  displayName?: string
-  email?: string
-  status?: string
-  [key: string]: unknown
-}
-
-export interface TransferResult extends ImportResult {
-  targetAccountId?: number | string | null
-  targetDisplayName?: string
 }
 
 export const HISTORY_PAGE_SIZE = 10

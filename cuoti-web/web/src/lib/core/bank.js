@@ -35,7 +35,7 @@ export function gradeGroup(grade) {
  * @param {'status' | 'topic' | 'point' | 'cause'} field
  * @returns {string}
  */
-export function bankFilterValue(card, field) {
+function bankFilterValue(card, field) {
   if (field === 'status') return normalizeCardStatus(card?.status)
   if (field === 'topic') return String(card?.topic || '未分类')
   if (field === 'point') return String(card?.point || '未填写')

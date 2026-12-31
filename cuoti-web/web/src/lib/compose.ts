@@ -6,10 +6,10 @@ import { apiGet } from '../api/client'
 import type { BankCard, DashboardData, StudentSummary } from '../types'
 import { escapeHtml, renderMarkdown } from './markdown'
 
-export type ComposeKind = 'wrong' | 'similar'
+type ComposeKind = 'wrong' | 'similar'
 export type AnswerMode = 'end' | 'hints' | 'none'
 export type ScopeMode = 'student' | 'all'
-export type RawCard = Record<string, unknown>
+type RawCard = Record<string, unknown>
 
 export function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause ?? '')
@@ -147,7 +147,7 @@ export function composeAll(data: DashboardData | null | undefined, student: Stud
 }
 
 /** 候选搜索文本：学生、类型、日期、专题、知识点、错因、状态、难度、标签、题干。 */
-export function composeSearchText(card: ComposeItem): string {
+function composeSearchText(card: ComposeItem): string {
   return [
     card.studentName,
     card.kind === 'similar' ? '同类型题' : '错题',
@@ -193,7 +193,7 @@ export function composeTagOptionValues(items: ComposeItem[]): string[] {
 /* 智能推荐（旧版 recommendCompose）                                   */
 /* ------------------------------------------------------------------ */
 
-export function questionSignature(item: ComposeItem): string {
+function questionSignature(item: ComposeItem): string {
   const student = item.studentName || item.student || ''
   if (item.kind === 'similar') {
     return `similar:${student}:${String(item.question || '').replace(/\s+/g, '').slice(0, 80)}`
@@ -247,7 +247,7 @@ export function recommendComposeIds(candidates: ComposeItem[], limit = 7): strin
 /* 试卷正文分节（旧版 paperSections / paperQuestionBody / paperAnswerBody） */
 /* ------------------------------------------------------------------ */
 
-export function paperSections(body: string): Record<string, string[]> {
+function paperSections(body: string): Record<string, string[]> {
   const map: Record<string, string[]> = {}
   let current = 'intro'
   for (const line of String(body || '').replace(/\r\n/g, '\n').split('\n')) {
@@ -262,7 +262,7 @@ export function paperSections(body: string): Record<string, string[]> {
   return map
 }
 
-export function paperSectionText(body: string, name: string): string {
+function paperSectionText(body: string, name: string): string {
   return (paperSections(body)[name] || []).join('\n').trim()
 }
 
@@ -298,7 +298,7 @@ export function answerModeLabel(mode: AnswerMode | string): string {
 /* 题卡 → 试卷题目                                                     */
 /* ------------------------------------------------------------------ */
 
-export interface PaperItemMeta {
+interface PaperItemMeta {
   student: string
   grade: string
   date: string
@@ -324,7 +324,7 @@ export interface PaperItem {
 }
 
 /** 旧版 meta 在错题卡与同类型题卡上字段位置不同，这里统一归一化。 */
-export function normalizePaperMeta(raw: RawCard, fallback: Record<string, unknown> = {}): PaperItemMeta {
+function normalizePaperMeta(raw: RawCard, fallback: Record<string, unknown> = {}): PaperItemMeta {
   const meta = isRecord(raw.meta) ? raw.meta : {}
   const tags = Array.isArray(raw.tags) ? raw.tags.map(textOf)
     : Array.isArray(meta.tags) ? meta.tags.map(textOf)
@@ -353,7 +353,7 @@ export function dirname(path: string): string {
 }
 
 /** 同类型题没有可直接读取的题卡正文时的兜底（与旧版 generatePaper 的拼法一致）。 */
-export function buildSimilarBody(question: string, answer: string, similarity: string): string {
+function buildSimilarBody(question: string, answer: string, similarity: string): string {
   let body = `## 原题\n\n${question}`
   if (answer) body += `\n\n## 解题过程\n\n${answer}`
   if (similarity) body += `\n\n## 总结\n\n- 相似点：${similarity}`
@@ -412,7 +412,7 @@ export interface PaperResultRow {
   cause?: string
 }
 
-export interface SavedPaperItem {
+interface SavedPaperItem {
   id: string
   file?: string
   kind?: string
@@ -535,7 +535,7 @@ export function paperHistoryDate(paper: SavedPaper): string {
   return localDateKey(paper.date) || localDateKey(paper.createdAt)
 }
 
-export function historyDateInRange(value: string, from: string, to: string): boolean {
+function historyDateInRange(value: string, from: string, to: string): boolean {
   if (!from && !to) return true
   if (!value) return false
   if (from && value < from) return false
@@ -544,7 +544,7 @@ export function historyDateInRange(value: string, from: string, to: string): boo
 }
 
 /** 旧版 paperHistorySearchText：标题、学生、日期、录入状态、答案模式以及题目各字段。 */
-export function paperHistorySearchText(paper: SavedPaper): string {
+function paperHistorySearchText(paper: SavedPaper): string {
   const items = Array.isArray(paper.items) ? paper.items : []
   return [
     paper.title,
@@ -614,7 +614,7 @@ export function renderPaperSheet(paper: PaperSheetView, answerMode: AnswerMode):
 }
 
 /** 旧版 paperExportHtml：把 /styles.css 内联进打印 HTML，供 /api/export/pdf 使用。 */
-export function buildPaperExportHtml(paper: PaperSheetView, answerMode: AnswerMode, css: string): string {
+function buildPaperExportHtml(paper: PaperSheetView, answerMode: AnswerMode, css: string): string {
   const article = renderPaperSheet(paper, answerMode)
   return `<!doctype html>
 <html lang="zh-CN" data-theme="light">
@@ -628,7 +628,7 @@ export function buildPaperExportHtml(paper: PaperSheetView, answerMode: AnswerMo
 </html>`
 }
 
-export function sanitizePdfTitle(title: string): string {
+function sanitizePdfTitle(title: string): string {
   return String(title || '错题重组卷').replace(/[\\/:*?"<>|]/g, '-').trim() || '错题重组卷'
 }
 

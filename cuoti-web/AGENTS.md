@@ -407,9 +407,9 @@ npm run test:e2e         # tests/e2e（Playwright + 本机 Edge + 临时库，�
 npm run build:web        # 改了 web/ 或 public/core/，产物 public/app/ 要提交
 ```
 
-CI 工作流模板在 `cuoti-web/ci/github-actions.yml`（复制到仓库根 `.github/workflows/ci.yml` 启用，需具备 `workflow` scope 的 GitHub 凭据；尚未首跑）：`static`（typecheck / test:web / build:web / 构建产物一致）、`backend`（MongoDB + Playwright Chromium 跑 test:backend）、`e2e`（MongoDB + `CUOTI_E2E_CHANNEL=chromium` 跑 test:e2e）。本机默认用 Edge；并发/稳定性相关环境变量见 `.env.example`（`CUOTI_JOB_CONCURRENCY`、`CUOTI_PDF_CONCURRENCY`、`CUOTI_AI_CONCURRENCY`）。
+CI 工作流模板在 `cuoti-web/ci/github-actions.yml`（复制到仓库根 `.github/workflows/ci.yml` 启用，需具备 `workflow` scope 的 GitHub 凭据；尚未首跑）：`static`（typecheck / test:web / build:web / 构建产物一致）、`backend`（MongoDB + Playwright Chromium 跑 `mvn test`）、`e2e`（MongoDB + 先 `mvn -DskipTests package` 构建 Java jar，再以 `CUOTI_E2E_CHANNEL=chromium` 跑 `test:e2e`）。本机默认用 Edge；并发/稳定性相关环境变量见 `.env.example`（`CUOTI_JOB_CONCURRENCY`、`CUOTI_PDF_CONCURRENCY`、`CUOTI_AI_CONCURRENCY`）。
 
-按改动范围至少运行相关测试；`test:backend` 的 `jobs-api` 与 `test:e2e` 会真实调用本机 Edge/Chrome 生成 PDF、创建并删除临时 Mongo 库/临时 `CUOTI_HOME`，不会触碰真实数据；无 MongoDB 时 `test:e2e` 会直接失败并有明确提示。如改了其他 lib 文件也做 `node --check`。
+按改动范围至少运行相关测试；`test:e2e` 会真实调用本机 Edge/Chrome 生成 PDF、创建并删除临时 Mongo 库/临时 `CUOTI_HOME`，不会触碰真实数据；无 MongoDB 时 `test:e2e` 会直接失败并有明确提示。
 
 - 后端改动 → 重启 Node → 调相应 API 看 HTTP 状态和 JSON；
 - 前端改动 → 旧版浏览器硬刷新 `/`，新版访问 `/app/`（改 `web/` 先 `npm run build:web`）→ 操作真实交互（不是只看代码）；

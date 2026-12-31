@@ -1,16 +1,3 @@
-/* Vue 3 新版界面的补充样式。颜色/圆角等只使用 cuoti.css（canonical token，副本同时位于 public/styles.css 供 PDF 内联）顶部的 token。 */
-
-.v2-side-note {
-  margin: 14px 4px 0;
-  padding: 10px 12px;
-  border: 1px dashed var(--cuoti-border);
-  border-radius: 10px;
-  color: var(--cuoti-muted);
-  font-size: 12px;
-  line-height: 1.65;
-}
-.v2-side-note a { color: var(--cuoti-accent); }
-
 .v2-content { display: block; }
 .v2-view {
   display: flex;
@@ -19,7 +6,6 @@
   padding-bottom: 28px;
   min-width: 0;
 }
-
 .v2-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .v2-search { flex: 0 1 360px; min-width: 200px; }
 .v2-input, .v2-select {
@@ -53,7 +39,6 @@
   color: var(--cuoti-accent);
   font-weight: 600;
 }
-
 .v2-error {
   display: flex;
   align-items: center;
@@ -67,25 +52,7 @@
 }
 .v2-hint { margin: 0; color: var(--cuoti-muted); font-size: 12px; line-height: 1.7; }
 .v2-hint a { color: var(--cuoti-accent); }
-
 .v2-btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
-.v2-account { cursor: default; }
-
-.v2-status {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--cuoti-radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.v2-status[data-tone="pending"] { background: var(--cuoti-warning-soft); color: var(--cuoti-warning); }
-.v2-status[data-tone="done"] { background: var(--cuoti-success-soft); color: var(--cuoti-success); }
-.v2-status[data-tone="error"] { background: var(--cuoti-danger-soft); color: var(--cuoti-danger); }
-.v2-status[data-tone="muted"] { background: var(--cuoti-surface-2); color: var(--cuoti-muted); }
-
 .v2-students-layout {
   display: grid;
   grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
@@ -112,29 +79,7 @@
 .v2-student-card[data-active="true"] { border-color: var(--cuoti-accent); background: var(--cuoti-accent-soft); }
 .v2-student-name { font-size: 14px; font-weight: 700; }
 .v2-student-meta, .v2-student-counts { color: var(--cuoti-muted); font-size: 11px; }
-
-.v2-detail-stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 14px; }
-.v2-detail-stats div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 84px;
-  padding: 8px 12px;
-  border-radius: var(--cuoti-radius-sm);
-  background: var(--cuoti-surface-2);
-}
-.v2-detail-stats strong { font-size: 17px; }
-.v2-detail-stats span { color: var(--cuoti-muted); font-size: 11px; }
-
 .v2-table-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.v2-pager {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  color: var(--cuoti-muted);
-  font-size: 12px;
-}
 .v2-sort-button {
   border: 0;
   background: transparent;
@@ -143,13 +88,6 @@
   font-weight: 700;
   cursor: pointer;
   padding: 0;
-}
-
-.v2-export-students {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 8px;
-  margin: 4px 0;
 }
 .v2-check {
   display: flex;
@@ -166,22 +104,9 @@
 .v2-check small { flex: 1 1 100%; color: var(--cuoti-muted); font-size: 11px; padding-left: 24px; }
 .v2-message { font-size: 12px; color: var(--cuoti-success); }
 .v2-message[data-error="true"] { color: var(--cuoti-danger); }
-
-.v2-progress-cell { display: flex; align-items: center; gap: 8px; min-width: 120px; font-size: 12px; color: var(--cuoti-muted); }
-.v2-progress { flex: 1 1 auto; height: 8px; border-radius: 99px; background: var(--cuoti-surface-2); overflow: hidden; }
-.v2-progress i { display: block; height: 100%; background: var(--cuoti-accent); transition: width .25s ease; }
-.v2-job-file { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v2-job-size { color: var(--cuoti-muted); font-size: 11px; }
-.v2-job-error { color: var(--cuoti-danger); font-size: 12px; }
-.v2-job-actions { white-space: nowrap; }
-.v2-job-actions > * + * { margin-left: 6px; }
-
-@media (max-width: 900px) {
-  .v2-students-layout { grid-template-columns: 1fr; }
-  .v2-count { margin-left: 0; }
+@media (max-width: 900px) {.v2-students-layout { grid-template-columns: 1fr; }
+.v2-count { margin-left: 0; }
 }
-
-/* 帮助文档 */
 .v2-help-doc { padding: 20px 24px; line-height: 1.75; font-size: 14px; min-width: 0; }
 .v2-help-section + .v2-help-section { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--cuoti-border); }
 .v2-help-doc h1 { font-size: 22px; margin: 0 0 12px; }
@@ -195,27 +120,19 @@
 .v2-help-doc blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--cuoti-border-strong); color: var(--cuoti-muted); }
 .v2-help-doc a { color: var(--cuoti-accent); }
 .v2-help-doc a:hover { color: var(--cuoti-text); }
-
-/* 侧栏分组导航：使用旧版 .cuoti-nav-group/.cuoti-side-parent/.cuoti-side-subnav 样式；RouterLink 渲染为 <a>，去掉下划线 */
 .cuoti-side-nav a.cuoti-side-link { text-decoration: none; }
-
-/* ===== 全局视觉细节：无下划线链接、统一焦点环、卡片层次、页面切换与滚动条 ===== */
 a { text-decoration: none; }
 a:hover { text-decoration: none; }
-
 :where(a, button, input, select, textarea, summary):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--cuoti-accent) 60%, transparent);
   outline-offset: 2px;
 }
-
-/* ===== 界面刷新：清爽现代（柔和背景、轻盈卡片、清晰层次） ===== */
 .cuoti-panel, .cuoti-account-card {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--cuoti-shadow) 60%, transparent),
               0 10px 28px color-mix(in srgb, var(--cuoti-shadow) 50%, transparent);
   transition: box-shadow .18s ease, border-color .18s ease;
 }
-html[data-theme="dark"] .cuoti-panel,
-html[data-theme="dark"] .cuoti-account-card {
+html[data-theme="dark"] .cuoti-panel, html[data-theme="dark"] .cuoti-account-card {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .28), 0 12px 30px rgba(0, 0, 0, .22);
 }
 .cuoti-shell .cuoti-sidebar {
@@ -240,18 +157,14 @@ html[data-theme="dark"] .cuoti-shell .cuoti-sidebar {
 .cuoti-side-parent:hover { color: var(--cuoti-text); background: color-mix(in srgb, var(--cuoti-accent) 5%, transparent); border-radius: 10px; }
 .cuoti-nav-group[data-active="true"] > .cuoti-side-parent { color: var(--cuoti-accent); }
 .cuoti-nav-group[data-active="true"] > .cuoti-side-parent svg:not(.cuoti-nav-caret) { color: var(--cuoti-accent); }
-
 .cuoti-page-heading h1 { font-size: 28px; font-weight: 720; letter-spacing: -.03em; }
 .cuoti-page-heading p { color: var(--cuoti-muted); font-size: 12.5px; letter-spacing: .02em; }
 .cuoti-head-actions .cuoti-btn { background: var(--cuoti-surface); }
-
-/* 录入 / 同类型题查找：表单与预览卡片统一圆角阴影 */
 .cuoti-intake-panel, .cuoti-intake-preview {
   border-radius: 16px;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--cuoti-shadow) 60%, transparent),
               0 10px 28px color-mix(in srgb, var(--cuoti-shadow) 45%, transparent);
 }
-
 .cuoti-btn {
   transition: color .15s ease, border-color .15s ease, background-color .15s ease, box-shadow .15s ease, transform .14s ease;
 }
@@ -259,22 +172,17 @@ html[data-theme="dark"] .cuoti-shell .cuoti-sidebar {
 .cuoti-btn.cuoti-primary { background: linear-gradient(135deg, #4f7bff, #2f5be0); border-color: transparent; }
 .cuoti-btn.cuoti-primary:hover { color: #fff; }
 .cuoti-btn[data-active="true"] { background: linear-gradient(135deg, #4f7bff, #2f5be0); color: #fff; border-color: transparent; }
-
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible, select:focus-visible, textarea:focus-visible {
   outline: none;
   border-color: var(--cuoti-accent) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cuoti-accent) 16%, transparent) !important;
 }
 ::selection { background: color-mix(in srgb, var(--cuoti-accent) 22%, transparent); }
-
 .v2-view { animation: cuoti-view-in .2s ease both; }
 @keyframes cuoti-view-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--cuoti-muted) 34%, transparent) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -288,8 +196,6 @@ textarea:focus-visible {
   background: color-mix(in srgb, var(--cuoti-muted) 56%, transparent);
   background-clip: content-box;
 }
-
-/* 导出页固定一屏：外层滚动容器让位给页面内部的列表滚动 */
 #content:has(.cuoti-export-page.is-export-fixed) {
   overflow: hidden;
   padding-bottom: 0;

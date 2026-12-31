@@ -12,7 +12,7 @@ export const DEFAULT_CAUSES = [
 ]
 export const RECORD_PAGE_SIZES = [5, 10, 20]
 
-export interface StudentProfileEvidence {
+interface StudentProfileEvidence {
   point?: string
   data?: string
   [key: string]: unknown
@@ -30,7 +30,7 @@ export interface StudentProfileResult {
   [key: string]: unknown
 }
 
-export interface StudentProfileSnapshot {
+interface StudentProfileSnapshot {
   count?: number
   unanalyzed?: number
   reviewTotal?: number
@@ -61,7 +61,7 @@ export interface StudentProfileHistoryBox {
   items: StudentProfileRecord[]
 }
 
-export interface StudentProfileSortState {
+interface StudentProfileSortState {
   time: '' | 'asc' | 'desc'
   confidence: '' | 'asc' | 'desc'
   order: Array<'time' | 'confidence'>
@@ -79,25 +79,25 @@ export interface StudentProfileEditForm {
   unclear: string
 }
 
-export interface StudentProfileAiRun {
+interface StudentProfileAiRun {
   result: StudentProfileResult
   model: string
 }
 
-export interface StudentAnalysisBar {
+interface StudentAnalysisBar {
   label: string
   count: number
   pct: number
   width: number
 }
 
-export interface StudentAnalysisWeek {
+interface StudentAnalysisWeek {
   label: string
   count: number
   height: string
 }
 
-export interface StudentAnalysisSummary {
+interface StudentAnalysisSummary {
   cardCount: number
   reviewed: number
   reviewedPct: number
@@ -152,7 +152,7 @@ export function formatSavedTime(value: unknown): string {
   })
 }
 
-export function profileHistorySearchText(record: StudentProfileRecord): string {
+function profileHistorySearchText(record: StudentProfileRecord): string {
   const result = record?.result || {}
   const parts: unknown[] = [
     record?.title, record?.summary, record?.model, record?.confidence, result.summary, result.confidence,
@@ -168,7 +168,7 @@ export function profileHistorySearchText(record: StudentProfileRecord): string {
   return parts.filter(Boolean).map(value => String(value)).join(' ').toLowerCase()
 }
 
-export function confidenceScore(value: unknown): number {
+function confidenceScore(value: unknown): number {
   const key = confidenceKey(value)
   return key === 'high' ? 3 : key === 'medium' ? 2 : 1
 }
@@ -193,7 +193,7 @@ export function filterProfileHistory(items: StudentProfileRecord[], query: strin
   })
 }
 
-export function profileSortLabel(key: 'time' | 'confidence', direction: string): string {
+function profileSortLabel(key: 'time' | 'confidence', direction: string): string {
   if (key === 'confidence') return direction === 'asc' ? '置信度（低→高）' : '置信度（高→低）'
   return direction === 'asc' ? '时间（旧→新）' : '时间（新→旧）'
 }
@@ -212,20 +212,20 @@ export function profileHistoryCountText(items: StudentProfileRecord[], visibleIt
   return `共 ${total} 份 · 点击查看完整内容`
 }
 
-export function normalizeProfileResult(value: unknown): StudentProfileResult {
+function normalizeProfileResult(value: unknown): StudentProfileResult {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as StudentProfileResult
   if (typeof value === 'string' && value.trim()) return { summary: value.trim(), confidence: 'low' }
   return { summary: '', confidence: 'low' }
 }
 
 /** 画像分析接口请求体（scenario/data 与旧版 runStudentProfileAi 一致）。 */
-export interface StudentProfileAiOptions {
+interface StudentProfileAiOptions {
   configId?: string
   standardId?: string
   promptOverride?: string
 }
 
-export function buildStudentProfilePayload(student: StudentSummary, options?: StudentProfileAiOptions): Record<string, unknown> {
+function buildStudentProfilePayload(student: StudentSummary, options?: StudentProfileAiOptions): Record<string, unknown> {
   const cards = student.cards || []
   return {
     scenario: 'student_profile',

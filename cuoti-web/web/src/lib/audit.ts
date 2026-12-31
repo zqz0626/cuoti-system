@@ -19,8 +19,8 @@ export function normalizeAuditTab(value: unknown): AuditTab {
   return value === 'archives' || value === 'events' ? value : 'accounts'
 }
 
-export type AuditAccountSection = 'overview' | 'students' | 'cards' | 'papers' | 'documents' | 'importedFiles' | 'ai' | 'logs'
-export type AuditArchiveSection = 'overview' | 'students' | 'cards' | 'papers' | 'documents' | 'logs'
+type AuditAccountSection = 'overview' | 'students' | 'cards' | 'papers' | 'documents' | 'importedFiles' | 'ai' | 'logs'
+type AuditArchiveSection = 'overview' | 'students' | 'cards' | 'papers' | 'documents' | 'logs'
 export type AuditSection = AuditAccountSection | AuditArchiveSection
 export type AuditItemSection = 'students' | 'cards' | 'papers' | 'documents' | 'importedFiles'
 
@@ -87,7 +87,7 @@ export interface AuditFacets {
   }
 }
 
-export interface AuditProfile {
+interface AuditProfile {
   school?: string
   subject?: string
   contact?: string
@@ -97,7 +97,7 @@ export interface AuditProfile {
   avatarCrop?: unknown
 }
 
-export interface AuditAiConfig {
+interface AuditAiConfig {
   id?: string
   name?: string
   baseUrl?: string
@@ -105,7 +105,7 @@ export interface AuditAiConfig {
   hasKey?: boolean
 }
 
-export interface AuditAiSummary {
+interface AuditAiSummary {
   available?: boolean
   configs?: AuditAiConfig[]
   activeConfigId?: string
@@ -116,7 +116,7 @@ export interface AuditAiSectionItem extends AuditAiSummary {
   id?: string
 }
 
-export interface AuditLogUser {
+interface AuditLogUser {
   id?: string
   accountId?: number | null
   displayName?: string
@@ -620,7 +620,7 @@ export function auditItemTitle(section: string, item?: AuditDataRow | null): str
 }
 
 /** 把卡片图片字段（字符串或 {url/dataUrl/src/path}）转成可用的 img src。 */
-export function auditImageSrc(image: unknown): string {
+function auditImageSrc(image: unknown): string {
   if (typeof image === 'string') return auditAssetUrl(image)
   if (image && typeof image === 'object') {
     const record = image as Record<string, unknown>
