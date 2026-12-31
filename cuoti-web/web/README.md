@@ -12,10 +12,11 @@
 | `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`TasksView`、`SettingsView`（账号设置/页面设置/AI 设置三个 tab）、`AiSettingsView`（内嵌在设置页）、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
 | `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |
 | `src/components/` | 通用与业务组件（`StatusPill`、`ConfirmDialog`（全局页内确认弹窗，替代原生 confirm）、`AiRunModal`（统一 AI 确认弹窗）、`AccountSettingsPanel`（账户安全/申请/退出登录）、`BankCardDetailModal`、`ExportOptionsPanel`、`ReportResult`、`AdminPager`、`audit/`、`intake/` 等） |
-| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染、`confirm.ts` 页内确认弹窗状态、`ai-run.ts` AI 确认弹窗状态与选择结果、`theme.ts` 全站主题状态，以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper）；`src/lib/core/` 为原 `public/core` 的 `bank.js`/`tags.js`/`text.js` 纯函数 |
+| `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染、`confirm.ts` 页内确认弹窗状态、`ai-run.ts` AI 确认弹窗状态与选择结果、`theme.ts` 全站主题状态（含跟随系统）、`ui-prefs.ts` 页面偏好（界面密度/减少动效/顶栏副标题/自动展开当前分组），以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper）；`src/lib/core/` 为原 `public/core` 的 `bank.js`/`tags.js`/`text.js` 纯函数 |
 | `src/styles/cuoti.css` | 原 `public/styles.css` 的副本（canonical token 与既有组件类，由 `main.ts` 引入） |
 | `src/styles/app.css` | 新版界面补充样式 |
 | `src/styles/auth.css` | 登录/注册/找回密码页样式 |
+| `src/styles/prefs.css` | 页面偏好样式：紧凑密度（`html[data-density="compact"]`）与减少动效（`html[data-reduce-motion="true"]`） |
 | `src/types.ts` | 共享类型定义 |
 | `vite.config.ts` | base `/app/`；开发端口 5174；`/api` 等代理到 `CUOTI_DEV_PROXY`（默认 `http://127.0.0.1:8080`）；构建输出 `../public/app` |
 | `tsconfig.json` | TypeScript 配置（strict） |

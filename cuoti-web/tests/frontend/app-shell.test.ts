@@ -37,9 +37,11 @@ describe('App 外壳细节（与旧版一致）', () => {
     session.loaded = true
     session.authRequired = false
     session.user = null
+    localStorage.removeItem('cuoti-ui-prefs-v1')
     document.body.innerHTML = ''
   })
   afterEach(() => {
+    localStorage.removeItem('cuoti-ui-prefs-v1')
     document.body.innerHTML = ''
   })
 
@@ -190,6 +192,17 @@ describe('App 外壳细节（与旧版一致）', () => {
     await router.push('/account')
     await flushPromises()
     expect(wrapper.find('#view-title').text()).toBe('个人资料')
+    wrapper.unmount()
+  })
+
+  it('页面设置可隐藏顶栏副标题、关闭自动展开当前分组', async () => {
+    localStorage.setItem('cuoti-ui-prefs-v1', JSON.stringify({ showSubtitle: false, autoExpandNav: false }))
+    const router = await makeRouter('/compose')
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.find('.cuoti-page-heading p').exists()).toBe(false)
+    const subnav = wrapper.find('.cuoti-nav-group[data-nav-group="compose"] .cuoti-side-subnav').element as HTMLElement
+    expect(subnav.style.display).toBe('none')
     wrapper.unmount()
   })
 })

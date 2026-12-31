@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AiRunModal from './components/AiRunModal.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { loadTheme, theme, toggleTheme } from './lib/theme'
+import { loadUiPrefs, uiPrefs } from './lib/ui-prefs'
 import { loadSession, session } from './lib/session'
 
 type NavLeaf = { to: string; label: string }
@@ -14,6 +15,9 @@ const route = useRoute()
 
 const isSuper = computed(() => session.user?.role === 'super_admin')
 const loggedIn = computed(() => !!session.user)
+
+// 页面偏好（密度/减少动效/副标题/侧栏自动展开）需在首次导航 watch 之前读取，保证立即生效。
+loadUiPrefs()
 
 const navEntries = computed<NavEntry[]>(() => {
   if (isSuper.value) {
@@ -96,7 +100,7 @@ function groupForPath(path: string): string | null {
 
 watch(() => route.path, path => {
   const key = groupForPath(path)
-  if (key) openGroups[key] = true
+  if (key && uiPrefs.autoExpandNav) openGroups[key] = true
 }, { immediate: true })
 
 function toggleGroup(key: string): void {
@@ -234,7 +238,7 @@ onMounted(async () => {
       <header class="cuoti-topbar">
         <div class="cuoti-page-heading">
           <h1 id="view-title">{{ title }}</h1>
-          <p>初中数学错题分析</p>
+          <p v-if="uiPrefs.showSubtitle">初中数学错题分析</p>
         </div>
         <div class="cuoti-head-actions">
           <button

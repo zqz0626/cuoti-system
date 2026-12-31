@@ -1,0 +1,39 @@
+/* ===== 页面偏好：紧凑密度 / 减少动效（html[data-density] / html[data-reduce-motion] 由 lib/ui-prefs.ts 设置） ===== */
+
+/* 紧凑模式：缩小间距、圆角与部分容器尺寸，保留字号可读性。 */
+html[data-density="compact"] {
+  --cuoti-gap-sm: 6px;
+  --cuoti-gap-md: 9px;
+  --cuoti-gap-lg: 14px;
+  --cuoti-radius-sm: 7px;
+  --cuoti-radius-md: 10px;
+  --cuoti-radius-lg: 14px;
+}
+html[data-density="compact"] .cuoti-main { padding-top: 16px; }
+html[data-density="compact"] .cuoti-topbar { margin-bottom: 14px; padding-bottom: 12px; }
+html[data-density="compact"] .cuoti-page-heading h1 { font-size: 22px; }
+html[data-density="compact"] .v2-view { gap: var(--cuoti-gap-md); padding-bottom: 20px; }
+html[data-density="compact"] .cuoti-panel,
+html[data-density="compact"] .cuoti-account-card { padding: 14px 16px; border-radius: 14px; }
+html[data-density="compact"] .cuoti-profile-section-head { margin-bottom: 12px; }
+html[data-density="compact"] .cuoti-side-link { height: 34px; }
+html[data-density="compact"] .cuoti-side-nav { margin-top: 16px; gap: 2px; }
+html[data-density="compact"] .cuoti-side-parent { min-height: 34px; }
+html[data-density="compact"] .cuoti-export-tabs { padding: 3px; margin-top: 10px; }
+html[data-density="compact"] .cuoti-export-tab { min-height: 28px; }
+html[data-density="compact"] .cuoti-table th,
+html[data-density="compact"] .cuoti-table td { padding-top: 6px; padding-bottom: 6px; }
+html[data-density="compact"] .cuoti-btn { height: 30px; }
+html[data-density="compact"] .v2-input,
+html[data-density="compact"] .cuoti-export-filter-field input,
+html[data-density="compact"] .cuoti-export-filter-field select { height: 32px; }
+
+/* 减少动效：关闭过渡与动画，保留功能与状态变化。 */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
