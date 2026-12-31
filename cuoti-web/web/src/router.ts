@@ -64,8 +64,13 @@ router.beforeEach(async (to) => {
   if (state.authRequired && !state.user) {
     return { path: '/login', query: to.fullPath && to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
   }
-  // 旧版行为：超级管理员的总览页就是「管理概览」；普通用户/本地模式仍是业务总览
-  if (state.user?.role === 'super_admin' && to.path === '/overview') return '/admin'
+  // 超级管理员只管理账号：没有自己的学生、题库、录入、组卷、报告、导入导出等业务页面，
+  // 访问业务地址（包括旧的 /tasks、/export 以及普通总览）都回到管理概览。
+  if (state.user?.role === 'super_admin') {
+    const adminArea = to.path === '/admin' || to.path.startsWith('/admin/')
+    const accountPages = to.path === '/account' || to.path === '/settings' || to.path === '/help'
+    if (!adminArea && !accountPages) return '/admin'
+  }
   return true
 })
 

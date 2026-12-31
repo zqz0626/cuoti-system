@@ -17,13 +17,12 @@ import {
   type PdfFilter,
   type ProfileFilter,
   type StudentFilter,
-  type TransferTarget,
   type WrongFilter,
 } from './export-options'
 
 export type ExportScope = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
 
-export type ExportBusy = '' | 'export' | 'students' | 'wrong' | 'papers' | 'reports' | 'profiles' | 'transfer'
+export type ExportBusy = '' | 'export'
 
 export interface ExportMessage {
   text: string
@@ -53,11 +52,6 @@ export interface ExportPageState {
   studentSubTab: 'students' | 'profiles'
   message: ExportMessage | null
   busy: ExportBusy
-  transferTargets: TransferTarget[]
-  transferTargetsLoaded: boolean
-  transferTargetsLoading: boolean
-  transferTargetsError: string
-  transferTargetId: string
   exportHistory: ExportHistoryItem[] | null
   exportHistoryLoading: boolean
   exportHistoryError: string
@@ -99,11 +93,6 @@ export const exportPageState = reactive<ExportPageState>({
   studentSubTab: 'students',
   message: null,
   busy: '',
-  transferTargets: [],
-  transferTargetsLoaded: false,
-  transferTargetsLoading: false,
-  transferTargetsError: '',
-  transferTargetId: '',
   exportHistory: null,
   exportHistoryLoading: false,
   exportHistoryError: '',

@@ -129,11 +129,6 @@ function resetState(): void {
     studentSubTab: 'students',
     message: null,
     busy: '',
-    transferTargets: [],
-    transferTargetsLoaded: false,
-    transferTargetsLoading: false,
-    transferTargetsError: '',
-    transferTargetId: '',
     exportHistory: null,
     exportHistoryLoading: false,
     exportHistoryError: '',
@@ -188,14 +183,8 @@ beforeEach(() => {
     if (url === '/api/data/import/history') return jsonResponse({ imports: [{ id: 'i1', exportId: 'imp-9', fileName: '导入包B.zip', importedAt: '2026-12-21T10:00:00.000Z', sourceAccount: { accountId: 7, displayName: '来源老师' }, counts: { students: 1, cards: 2 }, renamedStudents: [{ from: '张三', to: '张三（导入）' }] }] })
     if (url === '/api/data/export') return zipResponse('cuoti-students-1-2026-12-30.zip')
     if (url === '/api/data/export/profiles') return zipResponse('cuoti-profiles-1-2026-12-30.zip')
-    if (url === '/api/superadmin/users') return jsonResponse({ users: [
-      { id: 'u1', accountId: 1, displayName: '超管', status: 'active' },
-      { id: 'u2', accountId: 2, displayName: '接收老师', status: 'active' },
-      { id: 'u3', accountId: 3, displayName: '停用老师', status: 'disabled' },
-    ] })
     if (url === '/api/data/import/preview') return jsonResponse(preview)
     if (url === '/api/data/import/confirm') return jsonResponse({ exportId: 'exp-1', counts: { students: 1, cards: 1, papers: 1, reports: 1, profiles: 1, documents: 0, pdfs: 1 }, renamedStudents: [{ from: '张三', to: '张三（导入）' }] })
-    if (url === '/api/data/transfer') return jsonResponse({ exportId: 'exp-t', counts: { students: 1, cards: 1, papers: 1, reports: 0, profiles: 1 }, targetAccountId: 2, targetDisplayName: '接收老师' })
     return jsonResponse({})
   }))
 })
@@ -215,7 +204,6 @@ describe('DataExportView smoke', () => {
     expect(wrapper.find('[data-testid="export-picker-students"]').attributes('data-active')).toBe('true')
     expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="export-submit"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(false)
 
     // 勾选学生并导出
     const studentCheckboxes = wrapper.findAll('[data-testid="students-panel"] .cuoti-export-choice input[type="checkbox"]')
@@ -415,48 +403,6 @@ describe('DataExportView smoke', () => {
     expect((exportCall?.body as Record<string, unknown>).cardIds).toEqual(['c2'])
     expect(profilesCall?.body).toEqual({ profileIds: ['pf1'] })
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('画像分析单独成包')
-
-    wrapper.unmount()
-  })
-
-  it('超级管理员：隐藏学习报告与画像分析，加载账号并复制所选', async () => {
-    session.user = { id: 'u1', role: 'super_admin', displayName: '超管' }
-    // 旧地址传入 reports 也会回到导出，且不会启用超管不可见的内容
-    const router = await makeRouter()
-    await router.replace({ query: { tab: 'reports' } })
-    const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
-    await flushPromises()
-    await nextTick()
-    expect(router.currentRoute.value.query.tab).toBe('export')
-    expect(wrapper.findAll('.cuoti-export-scopes .cuoti-export-scope-copy b').map(node => node.text())).toEqual(['学生', '题目', '组卷'])
-    expect(wrapper.find('[data-testid="export-scope-reports"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="export-scope-profiles"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(false)
-    await wrapper.find('[data-testid="transfer-open"]').trigger('click')
-    await nextTick()
-    const transferCard = document.body.querySelector('[data-testid="transfer-card"]') as HTMLElement
-    expect(transferCard).not.toBeNull()
-    const options = Array.from(transferCard.querySelectorAll('option'))
-    const optionTexts = options.map(option => (option.textContent || '').trim())
-    expect(optionTexts).toContain('ID 2 · 接收老师')
-    expect(optionTexts.some(text => text.includes('停用老师'))).toBe(false)
-
-    await wrapper.find('[data-testid="export-scope-students"] input[type="checkbox"]').setValue(true)
-    await nextTick()
-    await wrapper.findAll('[data-testid="students-panel"] .cuoti-export-choice input[type="checkbox"]')[0].setValue(true)
-    const targetSelect = transferCard.querySelector('select') as HTMLSelectElement
-    targetSelect.value = 'u2'
-    targetSelect.dispatchEvent(new Event('change', { bubbles: true }))
-    await nextTick()
-    ;(transferCard.querySelector('[data-testid="transfer-submit"]') as HTMLButtonElement).click()
-    await flushPromises()
-    const transferCall = calls.find(call => call.url === '/api/data/transfer')
-    const body = transferCall?.body as Record<string, unknown>
-    expect(body.targetUserId).toBe('u2')
-    expect(body.studentIds).toEqual(['s1'])
-    expect(body.cardIds).toEqual([])
-    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('已直接复制给账号 ID 2（接收老师）')
 
     wrapper.unmount()
   })

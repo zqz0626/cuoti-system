@@ -7,7 +7,7 @@
 | 路径 | 作用 |
 |---|---|
 | `src/main.ts` | 应用入口（挂载 App、引入样式） |
-| `src/App.vue` | 布局与导航（学生/题库/录入/组卷/报告/导入导出；超级管理员为管理概览/账号管理/数据审计/导入导出）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
+| `src/App.vue` | 布局与导航（学生/题库/录入/组卷/报告/导入导出；超级管理员为管理概览/账号管理/数据审计）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
 | `src/router.ts` | `/app/` 下的路由与登录守卫（`createWebHashHistory`：`#/login`、`#/register`、`#/reset-password` 等） |
 | `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`SimilarFinderView`（AI 找同类型题独立页）、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`SettingsView`（账号设置/页面设置/AI 设置三个 tab）、`AiSettingsView`（内嵌在设置页）、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
 | `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |
@@ -31,6 +31,6 @@ npm run build:web    # 构建到 public/app/（Java/Node 后端直接托管 /app
 npm run test:web     # Vitest 单测（tests/frontend）
 ```
 
-- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/similar-find`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=export|import|history`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`（导出内容在页面上勾选、可多选后统一导出；旧的 `?tab=students|wrong|papers|reports|profiles` 会自动打开导出并预选对应内容；旧地址 `#/tasks` 重定向到 `#/export`）、`#/settings?tab=account|page|ai`、`#/help`。
+- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/similar-find`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=export|import|history`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`（导出内容在页面上勾选、可多选后统一导出；旧的 `?tab=students|wrong|papers|reports|profiles` 会自动打开导出并预选对应内容；旧地址 `#/tasks` 重定向到 `#/export`；超级管理员访问任何业务页面、`#/export`、`#/tasks` 都会回到 `#/admin`）、`#/settings?tab=account|page|ai`、`#/help`。
 - **不要手改 `public/app/`**：每次 `build:web` 会清空重建。
 - 样式基础来自 `src/styles/cuoti.css`（在 `src/main.ts` 里 import；`web/index.html` 不再依赖 `/styles.css`）；旧 `public/styles.css` 只服务于冻结的旧页面，最终随旧页面一起移除。

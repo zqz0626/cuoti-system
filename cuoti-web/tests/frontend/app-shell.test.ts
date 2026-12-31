@@ -26,6 +26,9 @@ async function makeRouter(initial = '/overview') {
       { path: '/settings', component: Dummy, meta: { title: '设置' } },
       { path: '/tasks', component: Dummy, meta: { title: '后台任务' } },
       { path: '/help', component: Dummy, meta: { title: '帮助' } },
+      { path: '/admin', component: Dummy, meta: { title: '管理概览' } },
+      { path: '/admin/accounts', component: Dummy, meta: { title: '账号管理' } },
+      { path: '/admin/audit', component: Dummy, meta: { title: '数据审计' } },
     ],
   })
   await router.push(initial)
@@ -212,6 +215,19 @@ describe('App 外壳细节（与旧版一致）', () => {
     expect(wrapper.find('.cuoti-page-heading p').exists()).toBe(false)
     const subnav = wrapper.find('.cuoti-nav-group[data-nav-group="compose"] .cuoti-side-subnav').element as HTMLElement
     expect(subnav.style.display).toBe('none')
+    wrapper.unmount()
+  })
+
+  it('超级管理员只管理账号：侧栏只有管理概览、账号管理、数据审计，没有导入导出', async () => {
+    session.user = { id: 'u_admin', accountId: 1, displayName: '超管', role: 'super_admin' }
+    const router = await makeRouter('/admin')
+    const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+    await flushPromises()
+    const labels = wrapper.findAll('.cuoti-side-nav > a.cuoti-side-link, .cuoti-side-nav > .cuoti-nav-group > .cuoti-side-parent')
+      .map(node => node.text().replace(/\s+/g, ''))
+    expect(labels).toEqual(['管理概览', '账号管理', '数据审计'])
+    expect(wrapper.find('.cuoti-side-nav').text()).not.toContain('导入导出')
+    expect(wrapper.find('#view-title').text()).toBe('管理概览')
     wrapper.unmount()
   })
 })

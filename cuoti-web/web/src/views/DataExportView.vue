@@ -49,13 +49,9 @@ import {
   type ImportStudent,
   type PdfFilter,
   type PdfKind,
-  type SuperUserRecord,
-  type TransferResult,
-  type TransferTarget,
 } from '../lib/export-options'
 import { exportPageState, type ExportScope } from '../lib/export-store'
 import { enrichImportPreviewFromZip } from '../lib/import-details'
-import { isSuperAdmin, session } from '../lib/session'
 
 const route = useRoute()
 const router = useRouter()
@@ -74,24 +70,20 @@ type ExportType = ExportScope
 type ExportTabValue = ExportMode
 
 /** 可勾选的导出内容：学生/题目/组卷/报告可混合导出到同一个 ZIP；画像分析单独成包。 */
-const EXPORT_TYPE_SCOPES: Array<{ id: ExportType; label: string; hint: string; superAdminHidden?: boolean }> = [
+const EXPORT_TYPE_SCOPES: Array<{ id: ExportType; label: string; hint: string }> = [
   { id: 'students', label: '学生', hint: '学生档案与关联资料' },
   { id: 'wrong', label: '题目', hint: '错题、同类型题' },
   { id: 'papers', label: '组卷', hint: '组卷 PDF' },
-  { id: 'reports', label: '学习报告', hint: '学习报告 PDF', superAdminHidden: true },
-  { id: 'profiles', label: '画像分析', hint: '学生画像分析文档', superAdminHidden: true },
+  { id: 'reports', label: '学习报告', hint: '学习报告 PDF' },
+  { id: 'profiles', label: '画像分析', hint: '学生画像分析文档' },
 ]
 const LEGACY_TYPE_TABS: ExportType[] = ['students', 'wrong', 'papers', 'reports', 'profiles']
-
-const superAdmin = computed(() => isSuperAdmin())
 
 const requestedTab = computed<string>(() => {
   const raw = route.query.tab
   const value = Array.isArray(raw) ? raw[0] : raw
   return typeof value === 'string' ? value : ''
 })
-/** 与旧版一致：超级管理员看不到「学习报告」「画像分析」导出。 */
-const visibleScopes = computed(() => EXPORT_TYPE_SCOPES.filter(scope => !(scope.superAdminHidden && superAdmin.value)))
 const activeTab = computed<ExportTabValue>(() => {
   const requested = requestedTab.value
   return requested === 'import' || requested === 'history' ? requested : 'export'
@@ -100,12 +92,12 @@ const exportMode = computed<ExportMode>(() => activeTab.value)
 
 // 兼容旧地址：?tab=students|wrong|papers|reports|profiles 会打开「导出」并预选对应内容。
 const legacyScope = LEGACY_TYPE_TABS.find(id => id === requestedTab.value)
-if (legacyScope && visibleScopes.value.some(scope => scope.id === legacyScope) && !state.exportScopes.includes(legacyScope)) {
+if (legacyScope && !state.exportScopes.includes(legacyScope)) {
   state.exportScopes = [...state.exportScopes, legacyScope]
 }
 
 /** 已勾选的内容类型；挑选面板一次只显示当前分类，避免整页被撑长。 */
-const enabledScopes = computed(() => visibleScopes.value.filter(scope => state.exportScopes.includes(scope.id)))
+const enabledScopes = computed(() => EXPORT_TYPE_SCOPES.filter(scope => state.exportScopes.includes(scope.id)))
 const activePickerScope = ref<ExportType>(enabledScopes.value[0]?.id || 'students')
 watch(enabledScopes, list => {
   if (!list.some(scope => scope.id === activePickerScope.value)) activePickerScope.value = list[0]?.id || 'students'
@@ -121,7 +113,6 @@ function switchTab(tab: ExportTabValue): void {
   setMessage('')
   state.historyPage = 1
   optionsOpen.value = false
-  transferOpen.value = false
   void router.replace({ query: { ...route.query, tab } }).catch(() => { /* 导航被取消时忽略 */ })
 }
 
@@ -132,7 +123,7 @@ function switchMode(mode: ExportMode): void {
 // ===== 导出内容（可多选） =====
 
 function scopeEnabled(id: ExportType): boolean {
-  return state.exportScopes.includes(id) && visibleScopes.value.some(scope => scope.id === id)
+  return state.exportScopes.includes(id)
 }
 
 function toggleScope(id: ExportType, checked: boolean): void {
@@ -205,7 +196,6 @@ async function loadCatalog(force = false): Promise<void> {
     state.selectedReportIds = pruneSelection(state.selectedReportIds, next.reports)
     state.selectedProfileIds = pruneSelection(state.selectedProfileIds, next.profiles)
     state.wrongFilter = normalizeWrongFilter(state.wrongFilter, next.cards)
-    void loadTransferTargets()
   } catch (cause) {
     state.catalogError = errorText(cause, '加载可导出数据失败')
   } finally {
@@ -216,40 +206,6 @@ async function loadCatalog(force = false): Promise<void> {
 function retryCatalog(): void {
   state.catalogError = ''
   void loadCatalog(true)
-}
-
-async function loadTransferTargets(force = false): Promise<void> {
-  if (!isSuperAdmin()) {
-    state.transferTargets = []
-    state.transferTargetId = ''
-    state.transferTargetsLoaded = true
-    return
-  }
-  if (state.transferTargetsLoading) return
-  if (state.transferTargetsLoaded && !force) return
-  state.transferTargetsLoading = true
-  state.transferTargetsError = ''
-  try {
-    // 与旧版 loadExportCatalog 一致：普通用户列表其余启用账号作为接收方（排除自己）。
-    const data = await apiGet<{ users?: SuperUserRecord[] }>('/api/superadmin/users')
-    const selfId = String(session.user?.id ?? '')
-    state.transferTargets = (data.users || [])
-      .filter(user => String(user.id ?? '') !== selfId && user.status === 'active')
-      .map<TransferTarget>(user => ({
-        id: String(user.id ?? ''),
-        accountId: user.accountId ?? null,
-        displayName: user.displayName || '',
-        email: user.email || '',
-      }))
-      .filter(target => Boolean(target.id))
-    if (state.transferTargetId && !state.transferTargets.some(target => target.id === state.transferTargetId)) state.transferTargetId = ''
-    state.transferTargetsLoaded = true
-  } catch (cause) {
-    state.transferTargets = []
-    state.transferTargetsError = errorText(cause, '加载接收账号失败')
-  } finally {
-    state.transferTargetsLoading = false
-  }
 }
 
 // ===== 字段 / 隐私 =====
@@ -696,92 +652,16 @@ async function exportSelected(): Promise<void> {
   }
 }
 
-// ===== 导出弹窗（字段与隐私 / 直接复制给账号） =====
+// ===== 导出设置弹窗 =====
 
 const optionsOpen = ref(false)
-const transferOpen = ref(false)
 
 function openOptions(): void {
-  transferOpen.value = false
   optionsOpen.value = true
 }
 
 function closeOptions(): void {
   optionsOpen.value = false
-}
-
-function openTransfer(): void {
-  optionsOpen.value = false
-  transferOpen.value = true
-}
-
-function closeTransfer(): void {
-  if (state.busy === 'transfer') return
-  transferOpen.value = false
-}
-
-// ===== 直接复制给账号（仅超级管理员） =====
-
-const showTransferCard = computed(() => superAdmin.value && exportMode.value === 'export')
-
-const canTransfer = computed(() => {
-  if (!state.transferTargetId || state.busy) return false
-  const c = activeSelectionCounts.value
-  if (c.students + c.wrong + c.papers + c.reports === 0) return false
-  if ((c.students || c.wrong) && !selectedFieldKeys.value.length) return false
-  return true
-})
-
-const transferHint = computed(() => {
-  const c = activeSelectionCounts.value
-  const parts: string[] = []
-  if (c.students) parts.push(`学生 ${c.students} 名`)
-  if (c.wrong) parts.push(`题目 ${c.wrong} 道`)
-  if (c.papers) parts.push(`组卷 ${c.papers} 份`)
-  if (c.reports) parts.push(`学习报告 ${c.reports} 份`)
-  const profileNote = c.profiles ? '画像分析不参与直接复制，请使用导出；' : ''
-  if (!parts.length) return `${profileNote}先在上面勾选学生、题目、组卷或学习报告。`
-  return `${profileNote}将当前已选的${parts.join('、')}直接复制到目标账号。`
-})
-
-function buildTransferPayload(): Record<string, unknown> | null {
-  const c = activeSelectionCounts.value
-  if (c.students + c.wrong + c.papers + c.reports === 0) return null
-  if ((c.students || c.wrong) && !selectedFieldKeys.value.length) return null
-  return combinedExportPayload()
-}
-
-async function transferCurrent(): Promise<void> {
-  if (!isSuperAdmin() || state.busy) return
-  const target = state.transferTargets.find(item => item.id === state.transferTargetId)
-  if (!target) {
-    setMessage('请先选择接收数据的目标账号', true)
-    return
-  }
-  if ((activeSelectionCounts.value.students || activeSelectionCounts.value.wrong) && !selectedFieldKeys.value.length) {
-    setMessage('请至少保留一个导出字段', true)
-    return
-  }
-  const payload = buildTransferPayload()
-  if (!payload) {
-    setMessage(activeSelectionCounts.value.profiles > 0
-      ? '画像分析不支持直接复制，请使用导出'
-      : '请至少选择一名学生、一道题目、一份组卷或一份学习报告', true)
-    return
-  }
-  state.busy = 'transfer'
-  setMessage('')
-  try {
-    const result = await apiSend<TransferResult>('POST', '/api/data/transfer', { ...payload, targetUserId: target.id })
-    const counts = result.counts || {}
-    setMessage(`已直接复制给账号 ID ${target.accountId ?? ''}（${target.displayName || result.targetDisplayName || ''}）：学生 ${counts.students || 0} 名、题卡 ${counts.cards || 0} 道、组卷 ${counts.papers || 0} 份、报告 ${counts.reports || 0} 份、画像分析 ${counts.profiles || 0} 份。原账号数据保留。`)
-    state.exportHistory = null
-    state.importHistory = null
-  } catch (cause) {
-    setMessage(errorText(cause, '复制失败'), true)
-  } finally {
-    state.busy = ''
-  }
 }
 
 // ===== 历史记录 =====
@@ -1194,10 +1074,6 @@ function onKeydown(event: KeyboardEvent): void {
     closeOptions()
     return
   }
-  if (transferOpen.value) {
-    closeTransfer()
-    return
-  }
   if (state.importPreview && !state.importBusy) closeImportPreview()
 }
 
@@ -1371,7 +1247,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="cuoti-export-scopes" role="group" aria-label="要导出的内容">
             <label
-              v-for="scope in visibleScopes"
+              v-for="scope in EXPORT_TYPE_SCOPES"
               :key="scope.id"
               class="cuoti-export-scope"
               :class="{ 'is-active': scopeEnabled(scope.id) }"
@@ -1833,13 +1709,6 @@ onBeforeUnmount(() => {
           </div>
           <div class="cuoti-export-action-buttons">
             <button
-              v-if="showTransferCard"
-              class="cuoti-btn"
-              type="button"
-              data-testid="transfer-open"
-              @click="openTransfer"
-            >复制给账号</button>
-            <button
               class="cuoti-btn"
               type="button"
               data-testid="export-options-open"
@@ -1962,53 +1831,6 @@ onBeforeUnmount(() => {
           </div>
           <div class="cuoti-export-modal-foot">
             <button class="cuoti-btn cuoti-primary" type="button" @click="closeOptions">完成</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- ===== 直接复制给账号（超级管理员） ===== -->
-    <Teleport to="body">
-      <div
-        v-if="transferOpen && showTransferCard"
-        class="cuoti-backdrop cuoti-export-modal-backdrop"
-        data-testid="transfer-modal"
-        @click.self="closeTransfer"
-      >
-        <div class="cuoti-modal cuoti-export-transfer-modal" role="dialog" aria-modal="true" aria-label="直接复制给账号">
-          <div class="cuoti-modal-head">
-            <div>
-              <div class="cuoti-modal-kicker">超级管理员</div>
-              <h2 class="cuoti-modal-title">直接复制给账号</h2>
-              <p class="cuoti-modal-sub">{{ transferHint }}</p>
-            </div>
-            <button class="cuoti-close" type="button" aria-label="关闭" :disabled="state.busy === 'transfer'" @click="closeTransfer">×</button>
-          </div>
-          <section class="cuoti-export-share-card" data-testid="transfer-card">
-            <div class="cuoti-export-share-row cuoti-export-transfer-row">
-              <span class="cuoti-export-inline-label">接收账号</span>
-              <select v-model="state.transferTargetId" :disabled="state.transferTargetsLoading || state.busy === 'transfer'">
-                <option value="">{{ state.transferTargets.length ? '选择接收账号…' : '暂无其他已启用账号' }}</option>
-                <option v-for="target in state.transferTargets" :key="target.id" :value="target.id">
-                  ID {{ target.accountId ?? '' }} · {{ target.displayName || target.email || '' }}
-                </option>
-              </select>
-              <button
-                class="cuoti-btn cuoti-primary"
-                type="button"
-                data-testid="transfer-submit"
-                :disabled="!!state.busy || !canTransfer"
-                @click="transferCurrent"
-              >{{ state.busy === 'transfer' ? '正在复制…' : '复制当前所选' }}</button>
-              <button v-if="state.transferTargetsError" class="cuoti-btn" type="button" @click="loadTransferTargets(true)">重试加载账号</button>
-            </div>
-            <p v-if="state.transferTargetsError" class="v2-error transfer-error">加载接收账号失败：{{ state.transferTargetsError }}</p>
-            <p v-else-if="state.transferTargetsLoading" class="v2-hint transfer-hint">正在加载接收账号…</p>
-            <p v-else-if="!state.transferTargets.length" class="v2-hint transfer-hint">暂无其他已启用账号，无法直接复制。</p>
-            <p v-else class="v2-hint transfer-hint">复制会给目标账号创建一份独立副本，当前账号的数据保留；当前所选字段与隐私设置一并生效。</p>
-          </section>
-          <div class="cuoti-export-modal-foot">
-            <button class="cuoti-btn" type="button" :disabled="state.busy === 'transfer'" @click="closeTransfer">关闭</button>
           </div>
         </div>
       </div>
@@ -2564,20 +2386,6 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--cuoti-border);
 }
 .cuoti-export-modal-foot .cuoti-btn { min-height: 34px; padding: 0 16px; font-size: 12px; }
-.cuoti-export-transfer-modal { width: min(680px, 100%); padding: 22px 24px 20px; }
-.cuoti-export-transfer-modal .cuoti-export-share-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.cuoti-export-transfer-modal .cuoti-export-share-row select {
-  flex: 1 1 220px;
-  min-width: 0;
-  height: 34px;
-}
-.cuoti-export-transfer-modal .transfer-hint,
-.cuoti-export-transfer-modal .transfer-error { margin-top: 12px; }
 @media (max-width: 1180px) {
   .cuoti-export-scopes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -2627,8 +2435,6 @@ onBeforeUnmount(() => {
 .history-search { flex: 1 1 260px; min-width: 180px; }
 .history-toolbar .v2-count { margin-left: auto; }
 .history-pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; color: var(--cuoti-muted); font-size: 12px; }
-.transfer-error { margin-top: 10px; }
-.transfer-hint { margin-top: 10px; }
 
 @media (max-width: 900px) {
   .export-include-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

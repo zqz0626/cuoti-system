@@ -44,7 +44,6 @@ const navEntries = computed<NavEntry[]>(() => {
           { to: '/admin/audit?tab=events', label: '操作记录' },
         ],
       },
-      { to: '/export', label: '导入导出', icon: 'export' },
     ]
   }
   const entries: NavEntry[] = [
