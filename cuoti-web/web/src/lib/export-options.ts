@@ -533,6 +533,15 @@ export interface ImportCard extends ImportLinkedItem {
   cause?: string
   difficulty?: string
   preview?: string
+  /** 导入预览详情：未截断的题面与可选内容（导出时被隐藏的字段不包含）。 */
+  questionDetail?: string
+  body?: string
+  answer?: string
+  analysis?: string
+  source?: string
+  notes?: string
+  tags?: string[]
+  imageCount?: number
 }
 
 export interface ImportPaper extends ImportLinkedItem {
@@ -543,6 +552,14 @@ export interface ImportPaper extends ImportLinkedItem {
   date?: string
   itemCount?: number
   scope?: string
+  items?: ImportPaperItem[]
+}
+
+export interface ImportPaperItem {
+  question?: string
+  topic?: string
+  point?: string
+  date?: string
 }
 
 export interface ImportReport extends ImportLinkedItem {
@@ -552,6 +569,7 @@ export interface ImportReport extends ImportLinkedItem {
   student?: string
   createdAt?: string
   period?: unknown
+  summary?: string
 }
 
 export interface ImportDocument extends ImportLinkedItem {
@@ -562,6 +580,7 @@ export interface ImportDocument extends ImportLinkedItem {
   kind?: string
   student?: string
   createdAt?: string
+  preview?: string
 }
 
 export interface ImportImportedFile extends ImportLinkedItem {

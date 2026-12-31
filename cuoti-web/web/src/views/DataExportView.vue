@@ -994,6 +994,30 @@ function importPdfMeta(pdf: ImportPdf): string {
   ].filter(Boolean).join(' · ')
 }
 
+/** 导入预览详情：题目正文（优先未截断题面，其次短预览）。 */
+function importCardQuestion(card: ImportCard): string {
+  return String(card.questionDetail || card.preview || '').trim()
+}
+function importCardDetailMeta(card: ImportCard): Array<{ label: string; value: string }> {
+  const out: Array<{ label: string; value: string }> = []
+  if (card.source) out.push({ label: '来源', value: card.source })
+  if (Array.isArray(card.tags) && card.tags.length) out.push({ label: '标签', value: card.tags.join('、') })
+  if (Number(card.imageCount) > 0) out.push({ label: '图片', value: `${Number(card.imageCount)} 张` })
+  return out
+}
+function importPaperItemMeta(item: { topic?: string; point?: string; date?: string }): string {
+  return [item.topic, item.point, item.date].filter(Boolean).join(' · ')
+}
+function importReportPeriod(report: ImportReport): string {
+  const period = report.period
+  if (!period || typeof period !== 'object' || Array.isArray(period)) return ''
+  const value = period as Record<string, unknown>
+  const parts = [value.start, value.end]
+    .filter(part => typeof part === 'string' && part.trim())
+    .map(part => String(part).trim())
+  return parts.length ? parts.join(' 至 ') : ''
+}
+
 function pickImportFile(): void {
   if (state.importBusy) return
   fileInput.value?.click()
@@ -1860,7 +1884,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="cuoti-import-guide">
-            勾选要导入的内容：学生按单个学生分组，选择学生会同时选中该学生的题卡、组卷、报告、画像分析和其他关联内容；取消学生会同时取消这些关联内容。组卷和报告可还原为结构化数据继续编辑；旧版 PDF 数据包仍只能导入为只读 PDF。同名学生会自动加“（导入）”后缀。
+            勾选要导入的内容；学生按单个学生分组，勾选学生会同时带上他的题卡、组卷、报告、画像分析等关联资料。点「查看详情」可以核对题目、答案、解析、组卷题目和报告摘要，确认后才会写入当前账号；同名学生会自动加「（导入）」后缀。
           </div>
 
           <div class="cuoti-import-preview-body">
@@ -1872,17 +1896,19 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div v-if="importStudents.length" class="cuoti-import-preview-list">
-                <label v-for="student in importStudents" :key="String(student.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.students.includes(String(student.id))"
-                    @change="toggleImportItem('student', String(student.id), $event)"
-                  >
-                  <span>
-                    <b>{{ student.name || '未命名学生' }}</b>
-                    <small>{{ importStudentMeta(student) }}</small>
-                  </span>
-                </label>
+                <div v-for="student in importStudents" :key="String(student.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.students.includes(String(student.id))"
+                      @change="toggleImportItem('student', String(student.id), $event)"
+                    >
+                    <span>
+                      <b>{{ student.name || '未命名学生' }}</b>
+                      <small>{{ importStudentMeta(student) }}</small>
+                    </span>
+                  </label>
+                </div>
               </div>
               <div v-else class="cuoti-import-preview-empty">数据包里没有学生。</div>
             </section>
@@ -1895,19 +1921,50 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div v-if="importCards.length" class="cuoti-import-preview-list">
-                <label v-for="card in importCards" :key="String(card.id)" class="cuoti-import-preview-group cuoti-import-preview-card">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.cards.includes(String(card.id))"
-                    @change="toggleImportItem('card', String(card.id), $event)"
-                  >
-                  <span>
-                    <small class="cuoti-import-preview-meta">{{ importCardMetaLine1(card) }}</small>
-                    <b>{{ card.preview || '（图片题）' }}</b>
-                    <small class="cuoti-import-preview-meta">{{ importCardMetaLine2(card) }}</small>
-                    <small v-if="!card.studentId && card.student" class="cuoti-import-preview-warning">缺少学生关联信息，可能无法导入</small>
-                  </span>
-                </label>
+                <div v-for="card in importCards" :key="String(card.id)" class="cuoti-import-preview-group cuoti-import-preview-card">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.cards.includes(String(card.id))"
+                      @change="toggleImportItem('card', String(card.id), $event)"
+                    >
+                    <span>
+                      <small class="cuoti-import-preview-meta">{{ importCardMetaLine1(card) }}</small>
+                      <b>{{ card.preview || '（图片题）' }}</b>
+                      <small class="cuoti-import-preview-meta">{{ importCardMetaLine2(card) }}</small>
+                      <small v-if="!card.studentId && card.student" class="cuoti-import-preview-warning">缺少学生关联信息，可能无法导入</small>
+                    </span>
+                  </label>
+                  <details class="cuoti-import-detail">
+                    <summary>查看题目详情</summary>
+                    <div class="cuoti-import-detail-body">
+                      <div v-if="importCardQuestion(card)" class="cuoti-import-detail-block">
+                        <span>题目</span>
+                        <p class="cuoti-import-detail-text">{{ importCardQuestion(card) }}</p>
+                      </div>
+                      <div v-if="card.body && !card.questionDetail" class="cuoti-import-detail-block">
+                        <span>正文</span>
+                        <p class="cuoti-import-detail-text">{{ card.body }}</p>
+                      </div>
+                      <div v-if="card.answer" class="cuoti-import-detail-block">
+                        <span>答案</span>
+                        <p class="cuoti-import-detail-text">{{ card.answer }}</p>
+                      </div>
+                      <div v-if="card.analysis" class="cuoti-import-detail-block">
+                        <span>解析</span>
+                        <p class="cuoti-import-detail-text">{{ card.analysis }}</p>
+                      </div>
+                      <div v-if="card.notes" class="cuoti-import-detail-block">
+                        <span>备注</span>
+                        <p class="cuoti-import-detail-text">{{ card.notes }}</p>
+                      </div>
+                      <div v-if="importCardDetailMeta(card).length" class="cuoti-import-detail-meta">
+                        <span v-for="item in importCardDetailMeta(card)" :key="item.label">{{ item.label }}：<b>{{ item.value }}</b></span>
+                      </div>
+                      <p v-if="!importCardQuestion(card) && !card.body && !card.answer && !card.analysis && !card.notes && !importCardDetailMeta(card).length" class="cuoti-import-detail-empty">数据包里没有包含这道题的更多内容（导出时可能隐藏了题目、答案等字段）。</p>
+                    </div>
+                  </details>
+                </div>
               </div>
               <div v-else class="cuoti-import-preview-empty">数据包里没有题目。</div>
             </section>
@@ -1920,17 +1977,30 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="cuoti-import-preview-list">
-                <label v-for="paper in importPapers" :key="String(paper.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.papers.includes(String(paper.id))"
-                    @change="toggleImportItem('paper', String(paper.id), $event)"
-                  >
-                  <span>
-                    <b>{{ paper.title || '未命名组卷' }}</b>
-                    <small>{{ importPaperMeta(paper) }}</small>
-                  </span>
-                </label>
+                <div v-for="paper in importPapers" :key="String(paper.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.papers.includes(String(paper.id))"
+                      @change="toggleImportItem('paper', String(paper.id), $event)"
+                    >
+                    <span>
+                      <b>{{ paper.title || '未命名组卷' }}</b>
+                      <small>{{ importPaperMeta(paper) }}</small>
+                    </span>
+                  </label>
+                  <details v-if="(paper.items || []).length" class="cuoti-import-detail">
+                    <summary>查看组卷题目（{{ (paper.items || []).length }} 道）</summary>
+                    <div class="cuoti-import-detail-body">
+                      <ol class="cuoti-import-detail-list">
+                        <li v-for="(item, index) in paper.items || []" :key="index">
+                          <span>{{ item.question || '（无题目文字）' }}</span>
+                          <small v-if="importPaperItemMeta(item)" class="cuoti-import-detail-sub">{{ importPaperItemMeta(item) }}</small>
+                        </li>
+                      </ol>
+                    </div>
+                  </details>
+                </div>
               </div>
             </section>
 
@@ -1942,17 +2012,31 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="cuoti-import-preview-list">
-                <label v-for="report in importReports" :key="String(report.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.reports.includes(String(report.id))"
-                    @change="toggleImportItem('report', String(report.id), $event)"
-                  >
-                  <span>
-                    <b>{{ report.title || '学习报告' }}</b>
-                    <small>{{ importReportMeta(report) }}</small>
-                  </span>
-                </label>
+                <div v-for="report in importReports" :key="String(report.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.reports.includes(String(report.id))"
+                      @change="toggleImportItem('report', String(report.id), $event)"
+                    >
+                    <span>
+                      <b>{{ report.title || '学习报告' }}</b>
+                      <small>{{ importReportMeta(report) }}</small>
+                    </span>
+                  </label>
+                  <details v-if="report.summary || importReportPeriod(report)" class="cuoti-import-detail">
+                    <summary>查看报告详情</summary>
+                    <div class="cuoti-import-detail-body">
+                      <div v-if="importReportPeriod(report)" class="cuoti-import-detail-meta">
+                        <span>统计周期：<b>{{ importReportPeriod(report) }}</b></span>
+                      </div>
+                      <div v-if="report.summary" class="cuoti-import-detail-block">
+                        <span>报告摘要</span>
+                        <p class="cuoti-import-detail-text">{{ report.summary }}</p>
+                      </div>
+                    </div>
+                  </details>
+                </div>
               </div>
             </section>
 
@@ -1964,17 +2048,28 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="cuoti-import-preview-list">
-                <label v-for="doc in importDocuments" :key="String(doc.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.documents.includes(String(doc.id))"
-                    @change="toggleImportItem('document', String(doc.id), $event)"
-                  >
-                  <span>
-                    <b>{{ doc.title || '未命名文档' }}</b>
-                    <small>{{ importDocumentMeta(doc) }}</small>
-                  </span>
-                </label>
+                <div v-for="doc in importDocuments" :key="String(doc.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.documents.includes(String(doc.id))"
+                      @change="toggleImportItem('document', String(doc.id), $event)"
+                    >
+                    <span>
+                      <b>{{ doc.title || '未命名文档' }}</b>
+                      <small>{{ importDocumentMeta(doc) }}</small>
+                    </span>
+                  </label>
+                  <details v-if="doc.preview" class="cuoti-import-detail">
+                    <summary>查看文档摘要</summary>
+                    <div class="cuoti-import-detail-body">
+                      <div class="cuoti-import-detail-block">
+                        <span>内容摘要</span>
+                        <p class="cuoti-import-detail-text">{{ doc.preview }}</p>
+                      </div>
+                    </div>
+                  </details>
+                </div>
               </div>
             </section>
 
@@ -1986,17 +2081,19 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div class="cuoti-import-preview-list">
-                <label v-for="file in importImportedFiles" :key="String(file.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.importedFiles.includes(String(file.id))"
-                    @change="toggleImportItem('importedFile', String(file.id), $event)"
-                  >
-                  <span>
-                    <b>{{ file.title || file.name || '导入 PDF' }}</b>
-                    <small>{{ importFileMeta(file) }}</small>
-                  </span>
-                </label>
+                <div v-for="file in importImportedFiles" :key="String(file.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.importedFiles.includes(String(file.id))"
+                      @change="toggleImportItem('importedFile', String(file.id), $event)"
+                    >
+                    <span>
+                      <b>{{ file.title || file.name || '导入 PDF' }}</b>
+                      <small>{{ importFileMeta(file) }}</small>
+                    </span>
+                  </label>
+                </div>
               </div>
             </section>
 
@@ -2008,17 +2105,19 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <div v-if="importPdfs.length" class="cuoti-import-preview-list">
-                <label v-for="pdf in importPdfs" :key="String(pdf.id)" class="cuoti-import-preview-group">
-                  <input
-                    type="checkbox"
-                    :checked="state.importSelection.pdfs.includes(String(pdf.id))"
-                    @change="toggleImportItem('pdf', String(pdf.id), $event)"
-                  >
-                  <span>
-                    <b>{{ pdf.title || '未命名 PDF' }}</b>
-                    <small>{{ importPdfMeta(pdf) }}</small>
-                  </span>
-                </label>
+                <div v-for="pdf in importPdfs" :key="String(pdf.id)" class="cuoti-import-preview-group">
+                  <label class="cuoti-import-preview-check">
+                    <input
+                      type="checkbox"
+                      :checked="state.importSelection.pdfs.includes(String(pdf.id))"
+                      @change="toggleImportItem('pdf', String(pdf.id), $event)"
+                    >
+                    <span>
+                      <b>{{ pdf.title || '未命名 PDF' }}</b>
+                      <small>{{ importPdfMeta(pdf) }}</small>
+                    </span>
+                  </label>
+                </div>
               </div>
               <div v-else class="cuoti-import-preview-empty">数据包里没有附带 PDF。</div>
             </section>
@@ -2073,9 +2172,43 @@ onBeforeUnmount(() => {
 }
 .cuoti-export-type-tabs .cuoti-export-tab[data-active="true"] {
   background: transparent;
-  box-shadow: inset 0 -2px 0 var(--cuoti-accent);
+  box-shadow: none;
+  color: var(--cuoti-accent);
+  font-weight: 650;
 }
 .export-tasks-hint a { color: var(--cuoti-accent); font-weight: 600; }
+.cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
+.cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }
+.cuoti-import-preview-check > input { flex: none; margin: 2px 0 0; }
+.cuoti-import-preview-check > span { display: grid; gap: 2px; min-width: 0; }
+.cuoti-import-detail { margin-left: 22px; }
+.cuoti-import-detail > summary { width: fit-content; color: var(--cuoti-accent); font-size: 11.5px; line-height: 1.5; cursor: pointer; user-select: none; }
+.cuoti-import-detail-body { display: grid; gap: 8px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); }
+.cuoti-import-detail-block { display: grid; gap: 3px; }
+.cuoti-import-detail-block > span { color: var(--cuoti-muted); font-size: 10.5px; }
+.cuoti-import-detail-text { margin: 0; color: var(--cuoti-text); font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cuoti-import-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.6; }
+.cuoti-import-detail-meta b { color: var(--cuoti-text); font-weight: 600; }
+.cuoti-import-detail-list { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: var(--cuoti-text); font-size: 12px; line-height: 1.6; }
+.cuoti-import-detail-list li { padding-left: 2px; }
+.cuoti-import-detail-sub { display: block; color: var(--cuoti-muted); font-size: 10.5px; line-height: 1.5; }
+.cuoti-import-detail-empty { margin: 0; color: var(--cuoti-muted); font-size: 11.5px; line-height: 1.6; }
+.cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
+.cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }
+.cuoti-import-preview-check > input { flex: none; margin: 2px 0 0; }
+.cuoti-import-preview-check > span { display: grid; gap: 2px; min-width: 0; }
+.cuoti-import-detail { margin-left: 22px; }
+.cuoti-import-detail > summary { width: fit-content; color: var(--cuoti-accent); font-size: 11.5px; line-height: 1.5; cursor: pointer; user-select: none; }
+.cuoti-import-detail-body { display: grid; gap: 8px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--cuoti-border); border-radius: 10px; background: var(--cuoti-surface); }
+.cuoti-import-detail-block { display: grid; gap: 3px; }
+.cuoti-import-detail-block > span { color: var(--cuoti-muted); font-size: 10.5px; }
+.cuoti-import-detail-text { margin: 0; color: var(--cuoti-text); font-size: 12px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cuoti-import-detail-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--cuoti-muted); font-size: 11px; line-height: 1.6; }
+.cuoti-import-detail-meta b { color: var(--cuoti-text); font-weight: 600; }
+.cuoti-import-detail-list { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: var(--cuoti-text); font-size: 12px; line-height: 1.6; }
+.cuoti-import-detail-list li { padding-left: 2px; }
+.cuoti-import-detail-sub { display: block; color: var(--cuoti-muted); font-size: 10.5px; line-height: 1.5; }
+.cuoti-import-detail-empty { margin: 0; color: var(--cuoti-muted); font-size: 11.5px; line-height: 1.6; }
 .import-zone-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .import-zone-actions .cuoti-btn { height: 36px; padding: 0 14px; border-radius: 10px; font-size: 12px; }
 .export-include-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }

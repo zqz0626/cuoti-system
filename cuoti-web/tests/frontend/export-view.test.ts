@@ -59,11 +59,26 @@ const preview = {
     { id: 'student-1', name: '张三', grade: '七年级', group: '一班', wrongCardCount: 1, similarCardCount: 0, paperCount: 0, reportCount: 0, profileCount: 1 },
   ],
   cards: [
-    { id: 'card-1', studentId: 'student-1', student: '张三', grade: '七年级', date: '2026-12-01', type: 'wrong', topic: '代数', preview: '解方程' },
+    {
+      id: 'card-1', studentId: 'student-1', student: '张三', grade: '七年级', date: '2026-12-01', type: 'wrong', topic: '代数',
+      preview: '解方程', questionDetail: '解方程 x+1=2，求 x', answer: 'x=1', analysis: '两边同时减 1', source: '期末试卷',
+      tags: ['代数'], notes: '注意移项变号', imageCount: 1,
+    },
   ],
-  papers: [{ id: 'paper-1', title: '组卷 A', student: '张三', itemCount: 2, scope: 'student', studentIds: ['student-1'] }],
-  reports: [{ id: 'report-1', title: '学习报告 A', student: '张三', createdAt: '2026-12-04T10:00:00.000Z', studentIds: ['student-1'] }],
-  documents: [],
+  papers: [{
+    id: 'paper-1', title: '组卷 A', student: '张三', itemCount: 2, scope: 'student', studentIds: ['student-1'],
+    items: [
+      { question: '第一题：1+1=?', topic: '有理数', point: '加法', date: '2026-12-01' },
+      { question: '第二题：2+2=?', topic: '有理数' },
+    ],
+  }],
+  reports: [{
+    id: 'report-1', title: '学习报告 A', student: '张三', createdAt: '2026-12-04T10:00:00.000Z', studentIds: ['student-1'],
+    period: { start: '2026-11-01', end: '2026-11-30' }, summary: '本月错题集中在方程。',
+  }],
+  documents: [
+    { id: 'doc-1', title: '学习计划', type: '文档', kind: 'plan', student: '张三', createdAt: '2026-12-05T10:00:00.000Z', preview: '每天复习 10 分钟错题。', studentIds: ['student-1'] },
+  ],
   importedFiles: [],
   pdfs: [{ id: 'pdf/paper-1.pdf', kind: 'paper_pdf', title: '组卷 A', student: '张三', companion: true, studentIds: ['student-1'] }],
   warnings: [],
@@ -229,6 +244,19 @@ describe('DataExportView smoke', () => {
     expect(modal).not.toBeNull()
     expect(modal?.textContent || '').toContain('确认导入内容')
     expect(modal?.textContent || '').toContain('来源账号 来源老师')
+    // 导入前可以展开查看每条数据的具体信息
+    expect(modal?.textContent || '').toContain('查看题目详情')
+    expect(modal?.textContent || '').toContain('解方程 x+1=2，求 x')
+    expect(modal?.textContent || '').toContain('x=1')
+    expect(modal?.textContent || '').toContain('两边同时减 1')
+    expect(modal?.textContent || '').toContain('注意移项变号')
+    expect(modal?.textContent || '').toContain('查看组卷题目（2 道）')
+    expect(modal?.textContent || '').toContain('第一题：1+1=?')
+    expect(modal?.textContent || '').toContain('查看报告详情')
+    expect(modal?.textContent || '').toContain('2026-11-01 至 2026-11-30')
+    expect(modal?.textContent || '').toContain('本月错题集中在方程。')
+    expect(modal?.textContent || '').toContain('查看文档摘要')
+    expect(modal?.textContent || '').toContain('每天复习 10 分钟错题。')
     const previewCall = calls.find(call => call.url === '/api/data/import/preview')
     expect(previewCall).toBeTruthy()
 
@@ -241,7 +269,7 @@ describe('DataExportView smoke', () => {
     cardBox.checked = false
     cardBox.dispatchEvent(new Event('change', { bubbles: true }))
     await nextTick()
-    expect((modal!.querySelector('.cuoti-import-selection-summary strong')?.textContent || '')).toContain('4 组')
+    expect((modal!.querySelector('.cuoti-import-selection-summary strong')?.textContent || '')).toContain('5 组')
     const confirmButton = modal!.querySelector('[data-testid="import-confirm"]') as HTMLButtonElement
     confirmButton.click()
     await flushPromises()
