@@ -31,6 +31,6 @@ npm run build:web    # 构建到 public/app/（Java/Node 后端直接托管 /app
 npm run test:web     # Vitest 单测（tests/frontend）
 ```
 
-- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/similar-find`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=students|wrong|papers|reports|profiles|import|history`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`（旧地址 `#/tasks` 重定向到 `#/export`）、`#/settings?tab=account|page|ai`、`#/help`。
+- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/similar-find`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=export|import|history`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`（导出内容在页面上勾选、可多选后统一导出；旧的 `?tab=students|wrong|papers|reports|profiles` 会自动打开导出并预选对应内容；旧地址 `#/tasks` 重定向到 `#/export`）、`#/settings?tab=account|page|ai`、`#/help`。
 - **不要手改 `public/app/`**：每次 `build:web` 会清空重建。
 - 样式基础来自 `src/styles/cuoti.css`（在 `src/main.ts` 里 import；`web/index.html` 不再依赖 `/styles.css`）；旧 `public/styles.css` 只服务于冻结的旧页面，最终随旧页面一起移除。

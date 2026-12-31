@@ -53,7 +53,7 @@ import {
   type TransferResult,
   type TransferTarget,
 } from '../lib/export-options'
-import { exportPageState } from '../lib/export-store'
+import { exportPageState, type ExportScope } from '../lib/export-store'
 import { enrichImportPreviewFromZip } from '../lib/import-details'
 import { isSuperAdmin, session } from '../lib/session'
 
@@ -70,36 +70,39 @@ const MODE_TABS = [
   { id: 'history', label: '历史记录' },
 ] as const
 type ExportMode = (typeof MODE_TABS)[number]['id']
-type ExportType = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
-type ExportTabValue = ExportType | 'import' | 'history'
+type ExportType = ExportScope
+type ExportTabValue = ExportMode
 
-/** 导出按数据类型区分：学生资料包、题目、组卷、报告、画像分析各走对应的导出接口。 */
-const EXPORT_TYPE_TABS: Array<{ id: ExportType; label: string; superAdminHidden?: boolean }> = [
-  { id: 'students', label: '学生' },
-  { id: 'wrong', label: '题目' },
-  { id: 'papers', label: '组卷' },
-  { id: 'reports', label: '报告', superAdminHidden: true },
-  { id: 'profiles', label: '画像分析', superAdminHidden: true },
+/** 可勾选的导出内容：学生/题目/组卷/报告可混合导出到同一个 ZIP；画像分析单独成包。 */
+const EXPORT_TYPE_SCOPES: Array<{ id: ExportType; label: string; hint: string; superAdminHidden?: boolean }> = [
+  { id: 'students', label: '学生', hint: '学生档案与关联资料' },
+  { id: 'wrong', label: '题目', hint: '错题、同类型题' },
+  { id: 'papers', label: '组卷', hint: '组卷 PDF' },
+  { id: 'reports', label: '学习报告', hint: '学习报告 PDF', superAdminHidden: true },
+  { id: 'profiles', label: '画像分析', hint: '学生画像分析文档', superAdminHidden: true },
 ]
+const LEGACY_TYPE_TABS: ExportType[] = ['students', 'wrong', 'papers', 'reports', 'profiles']
 
-const ALL_TAB_IDS: ExportTabValue[] = ['students', 'wrong', 'papers', 'reports', 'profiles', 'import', 'history']
 const superAdmin = computed(() => isSuperAdmin())
 
-const requestedTab = computed<ExportTabValue | ''>(() => {
+const requestedTab = computed<string>(() => {
   const raw = route.query.tab
   const value = Array.isArray(raw) ? raw[0] : raw
-  return typeof value === 'string' && (ALL_TAB_IDS as string[]).includes(value) ? value as ExportTabValue : ''
+  return typeof value === 'string' ? value : ''
 })
-/** 与旧版一致：超级管理员看不到「报告」「画像分析」导出。 */
-const visibleTypeTabs = computed(() => EXPORT_TYPE_TABS.filter(tab => !(tab.superAdminHidden && superAdmin.value)))
-const availableTabIds = computed<ExportTabValue[]>(() => [...visibleTypeTabs.value.map(tab => tab.id), 'import', 'history'])
+/** 与旧版一致：超级管理员看不到「学习报告」「画像分析」导出。 */
+const visibleScopes = computed(() => EXPORT_TYPE_SCOPES.filter(scope => !(scope.superAdminHidden && superAdmin.value)))
 const activeTab = computed<ExportTabValue>(() => {
   const requested = requestedTab.value
-  return requested && availableTabIds.value.includes(requested) ? requested : 'students'
+  return requested === 'import' || requested === 'history' ? requested : 'export'
 })
-const exportMode = computed<ExportMode>(() => (
-  activeTab.value === 'import' ? 'import' : activeTab.value === 'history' ? 'history' : 'export'
-))
+const exportMode = computed<ExportMode>(() => activeTab.value)
+
+// 兼容旧地址：?tab=students|wrong|papers|reports|profiles 会打开「导出」并预选对应内容。
+const legacyScope = LEGACY_TYPE_TABS.find(id => id === requestedTab.value)
+if (legacyScope && visibleScopes.value.some(scope => scope.id === legacyScope) && !state.exportScopes.includes(legacyScope)) {
+  state.exportScopes = [...state.exportScopes, legacyScope]
+}
 
 watch([activeTab, requestedTab], () => {
   if (requestedTab.value === activeTab.value) return
@@ -107,21 +110,41 @@ watch([activeTab, requestedTab], () => {
 }, { immediate: true })
 
 function switchTab(tab: ExportTabValue): void {
-  if (!availableTabIds.value.includes(tab) || activeTab.value === tab) return
+  if (activeTab.value === tab) return
   setMessage('')
   state.historyPage = 1
   void router.replace({ query: { ...route.query, tab } }).catch(() => { /* 导航被取消时忽略 */ })
 }
 
-/** 顶层模式切换：进入「导出」时回到上次数据类型（默认学生）；导入/历史走各自的 tab。 */
-const lastExportType = ref<ExportType>('students')
-watch(activeTab, tab => { if (tab !== 'import' && tab !== 'history') lastExportType.value = tab })
 function switchMode(mode: ExportMode): void {
-  if (mode === 'export') {
-    if (exportMode.value !== 'export') switchTab(lastExportType.value)
-    return
-  }
   switchTab(mode)
+}
+
+// ===== 导出内容（可多选） =====
+
+function scopeEnabled(id: ExportType): boolean {
+  return state.exportScopes.includes(id) && visibleScopes.value.some(scope => scope.id === id)
+}
+
+function toggleScope(id: ExportType, checked: boolean): void {
+  const next = new Set(state.exportScopes)
+  if (checked) {
+    next.add(id)
+  } else {
+    next.delete(id)
+    // 取消勾选时清掉该内容已选的条目，避免隐藏的选择被一起导出。
+    if (id === 'students') state.selectedStudentIds = []
+    if (id === 'wrong') state.selectedCardIds = []
+    if (id === 'papers') state.selectedPaperIds = []
+    if (id === 'reports') state.selectedReportIds = []
+    if (id === 'profiles') state.selectedProfileIds = []
+    setMessage('')
+  }
+  state.exportScopes = EXPORT_TYPE_SCOPES.map(scope => scope.id).filter(scopeId => next.has(scopeId))
+}
+
+function onScopeChange(id: ExportType, event: Event): void {
+  toggleScope(id, (event.target as HTMLInputElement).checked)
 }
 
 // ===== 消息 / 错误 =====
@@ -373,54 +396,83 @@ function cardBasketMeta(card: ExportCard): string {
 
 // ===== 组卷 / 报告 =====
 
-const pdfKind = computed<PdfKind>(() => activeTab.value === 'papers' ? 'papers' : 'reports')
-const pdfItems = computed<Array<ExportPaper | ExportReport>>(() => pdfKind.value === 'papers' ? (state.catalog?.papers || []) : (state.catalog?.reports || []))
-const pdfFilter = computed<PdfFilter>(() => pdfKind.value === 'papers' ? state.paperFilter : state.reportFilter)
-const filteredPdfItems = computed(() => filterExportPdfItems(pdfKind.value, pdfItems.value, pdfFilter.value))
-const pdfStudentOptions = computed(() => uniqueOptions(pdfItems.value, item => item.student, '未填写学生'))
-const pdfSelectedRawIds = computed(() => pdfKind.value === 'papers' ? state.selectedPaperIds : state.selectedReportIds)
-const validSelectedPdfIds = computed(() => pruneSelection(pdfSelectedRawIds.value, pdfItems.value))
-const selectedPdfItems = computed(() => {
-  const ids = new Set(validSelectedPdfIds.value)
-  return pdfItems.value.filter(item => ids.has(String(item.id)))
+const activePdfKinds = computed<PdfKind[]>(() => {
+  const kinds: PdfKind[] = []
+  if (scopeEnabled('papers')) kinds.push('papers')
+  if (scopeEnabled('reports')) kinds.push('reports')
+  return kinds
 })
-const allVisiblePdfSelected = computed(() => {
-  const ids = new Set(validSelectedPdfIds.value)
-  return filteredPdfItems.value.length > 0 && filteredPdfItems.value.every(item => ids.has(String(item.id)))
-})
-const pdfLabel = computed(() => pdfKind.value === 'papers' ? '组卷' : '报告')
 
-function setPdfFilterField(field: keyof PdfFilter, event: Event): void {
+function pdfItemsOf(kind: PdfKind): Array<ExportPaper | ExportReport> {
+  return kind === 'papers' ? (state.catalog?.papers || []) : (state.catalog?.reports || [])
+}
+
+function pdfFilterOf(kind: PdfKind): PdfFilter {
+  return kind === 'papers' ? state.paperFilter : state.reportFilter
+}
+
+function filteredPdfItemsOf(kind: PdfKind): Array<ExportPaper | ExportReport> {
+  return filterExportPdfItems(kind, pdfItemsOf(kind), pdfFilterOf(kind))
+}
+
+function pdfStudentOptionsOf(kind: PdfKind) {
+  return uniqueOptions(pdfItemsOf(kind), item => item.student, '未填写学生')
+}
+
+function pdfSelectedRawIdsOf(kind: PdfKind): string[] {
+  return kind === 'papers' ? state.selectedPaperIds : state.selectedReportIds
+}
+
+function validSelectedPdfIdsOf(kind: PdfKind): string[] {
+  return pruneSelection(pdfSelectedRawIdsOf(kind), pdfItemsOf(kind))
+}
+
+function selectedPdfItemsOf(kind: PdfKind): Array<ExportPaper | ExportReport> {
+  const ids = new Set(validSelectedPdfIdsOf(kind))
+  return pdfItemsOf(kind).filter(item => ids.has(String(item.id)))
+}
+
+function allVisiblePdfSelectedOf(kind: PdfKind): boolean {
+  const ids = new Set(validSelectedPdfIdsOf(kind))
+  const items = filteredPdfItemsOf(kind)
+  return items.length > 0 && items.every(item => ids.has(String(item.id)))
+}
+
+function pdfLabelOf(kind: PdfKind): string {
+  return kind === 'papers' ? '组卷' : '报告'
+}
+
+function setPdfFilterField(kind: PdfKind, field: keyof PdfFilter, event: Event): void {
   const value = (event.target as HTMLInputElement | HTMLSelectElement).value
-  if (pdfKind.value === 'papers') state.paperFilter[field] = value
+  if (kind === 'papers') state.paperFilter[field] = value
   else state.reportFilter[field] = value
 }
 
-function setPdfSelection(ids: string[]): void {
-  if (pdfKind.value === 'papers') state.selectedPaperIds = ids
+function setPdfSelection(kind: PdfKind, ids: string[]): void {
+  if (kind === 'papers') state.selectedPaperIds = ids
   else state.selectedReportIds = ids
 }
 
-function togglePdfItem(id: string, event: Event): void {
+function togglePdfItem(kind: PdfKind, id: string, event: Event): void {
   const checked = (event.target as HTMLInputElement).checked
-  const next = new Set(validSelectedPdfIds.value)
+  const next = new Set(validSelectedPdfIdsOf(kind))
   if (checked) next.add(String(id))
   else next.delete(String(id))
-  setPdfSelection([...next])
+  setPdfSelection(kind, [...next])
 }
 
-function toggleAllPdfs(): void {
-  const next = new Set(validSelectedPdfIds.value)
-  if (allVisiblePdfSelected.value) {
-    for (const item of filteredPdfItems.value) next.delete(String(item.id))
+function toggleAllPdfs(kind: PdfKind): void {
+  const next = new Set(validSelectedPdfIdsOf(kind))
+  if (allVisiblePdfSelectedOf(kind)) {
+    for (const item of filteredPdfItemsOf(kind)) next.delete(String(item.id))
   } else {
-    for (const item of filteredPdfItems.value) next.add(String(item.id))
+    for (const item of filteredPdfItemsOf(kind)) next.add(String(item.id))
   }
-  setPdfSelection([...next])
+  setPdfSelection(kind, [...next])
 }
 
-function removePdfItem(id: string): void {
-  setPdfSelection(validSelectedPdfIds.value.filter(item => item !== String(id)))
+function removePdfItem(kind: PdfKind, id: string): void {
+  setPdfSelection(kind, validSelectedPdfIdsOf(kind).filter(item => item !== String(id)))
 }
 
 function pdfRowMeta(kind: PdfKind, item: ExportPaper | ExportReport): string {
@@ -441,7 +493,6 @@ const profileGradeOptions = computed(() => uniqueOptions(profiles.value, profile
 const profileConfidenceOptions = computed(() => uniqueOptions(profiles.value, profile => profile.confidence, '未填写置信度'))
 const validSelectedProfileIds = computed(() => pruneSelection(state.selectedProfileIds, profiles.value))
 const selectedProfileSet = computed(() => new Set(validSelectedProfileIds.value))
-const selectedVisibleProfilesCount = computed(() => filteredProfiles.value.filter(profile => selectedProfileSet.value.has(String(profile.id))).length)
 const allVisibleProfilesSelected = computed(() => filteredProfiles.value.length > 0 && filteredProfiles.value.every(profile => selectedProfileSet.value.has(String(profile.id))))
 
 function toggleProfile(id: string, event: Event): void {
@@ -508,11 +559,56 @@ async function downloadZip(url: string, payload: Record<string, unknown>, fallba
   return filename
 }
 
-function studentExportPayload(): Record<string, unknown> {
+function scopeAvailableCount(id: ExportType): number {
+  if (id === 'students') return students.value.length
+  if (id === 'wrong') return cards.value.length
+  if (id === 'papers') return (state.catalog?.papers || []).length
+  if (id === 'reports') return (state.catalog?.reports || []).length
+  return profiles.value.length
+}
+
+function scopeSelectedCount(id: ExportType): number {
+  if (id === 'students') return validSelectedStudentIds.value.length
+  if (id === 'wrong') return validSelectedCardIds.value.length
+  if (id === 'papers') return validSelectedPdfIdsOf('papers').length
+  if (id === 'reports') return validSelectedPdfIdsOf('reports').length
+  return validSelectedProfileIds.value.length
+}
+
+/** 当前真正会导出的数量：只统计已勾选的内容类型。 */
+const activeSelectionCounts = computed(() => ({
+  students: scopeEnabled('students') ? validSelectedStudentIds.value.length : 0,
+  wrong: scopeEnabled('wrong') ? validSelectedCardIds.value.length : 0,
+  papers: scopeEnabled('papers') ? validSelectedPdfIdsOf('papers').length : 0,
+  reports: scopeEnabled('reports') ? validSelectedPdfIdsOf('reports').length : 0,
+  profiles: scopeEnabled('profiles') ? validSelectedProfileIds.value.length : 0,
+}))
+
+const exportSelectionParts = computed<string[]>(() => {
+  const c = activeSelectionCounts.value
+  const parts: string[] = []
+  if (c.students) parts.push(`学生 ${c.students} 名`)
+  if (c.wrong) parts.push(`题目 ${c.wrong} 道`)
+  if (c.papers) parts.push(`组卷 ${c.papers} 份`)
+  if (c.reports) parts.push(`学习报告 ${c.reports} 份`)
+  if (c.profiles) parts.push(`画像分析 ${c.profiles} 份`)
+  return parts
+})
+
+const exportSelectionCount = computed(() => {
+  const c = activeSelectionCounts.value
+  return c.students + c.wrong + c.papers + c.reports + c.profiles
+})
+
+/** 混合导出负载：学生/题目/组卷/报告共用 /api/data/export；未勾选的内容传空数组。 */
+function combinedExportPayload(): Record<string, unknown> {
+  const c = activeSelectionCounts.value
   const sw = state.switches
   return {
-    studentIds: [...validSelectedStudentIds.value],
-    cardIds: [],
+    studentIds: c.students ? [...validSelectedStudentIds.value] : [],
+    cardIds: c.wrong ? [...validSelectedCardIds.value] : [],
+    paperIds: c.papers ? validSelectedPdfIdsOf('papers') : [],
+    reportIds: c.reports ? validSelectedPdfIdsOf('reports') : [],
     fields: [...selectedFieldKeys.value],
     privacy: { ...state.privacy },
     includeStudentCards: sw.includeStudentCards,
@@ -521,117 +617,67 @@ function studentExportPayload(): Record<string, unknown> {
     includeStudentReports: sw.includeStudentReports,
     includeStudentDocuments: sw.includeStudentDocuments,
     includeStudentImportedFiles: sw.includeStudentImportedFiles,
-    expandLinkedSimilar: sw.expandLinkedSimilar,
+    expandLinkedSimilar: c.students ? sw.expandLinkedSimilar : false,
   }
 }
 
-function wrongExportPayload(cardIds: string[]): Record<string, unknown> {
-  return {
-    cardIds: [...cardIds],
-    fields: [...selectedFieldKeys.value],
-    privacy: { ...state.privacy },
-    expandLinkedSimilar: false,
-  }
-}
-
-async function exportStudents(): Promise<void> {
-  if (state.busy) return
-  if (!validSelectedStudentIds.value.length) {
-    setMessage('请至少选择一名要导出的学生', true)
-    return
-  }
-  if (!selectedFieldKeys.value.length) {
-    setMessage('请至少保留一个导出字段', true)
-    return
-  }
-  const selected = selectedStudents.value
-  const count = validSelectedStudentIds.value.length
-  const payload = studentExportPayload()
-  const sw = state.switches
-  state.busy = 'students'
-  setMessage('')
-  try {
-    await downloadZip('/api/data/export', payload, 'cuoti-students.zip')
+function describeExportSelection(c: { students: number; wrong: number; papers: number; reports: number }): string {
+  const parts: string[] = []
+  if (c.students) {
+    const sw = state.switches
     const sum = (key: 'wrongCardCount' | 'similarCardCount' | 'paperCount' | 'reportCount' | 'profileCount' | 'documentCount' | 'importedFileCount') =>
-      selected.reduce((total, student) => total + (Number(student[key]) || 0), 0)
-    const parts = [`学生 ${count} 名`]
-    if (sw.includeStudentCards) parts.push(`题卡 ${sum('wrongCardCount') + sum('similarCardCount')} 道`)
-    if (sw.includeStudentPapers) parts.push(`组卷 ${sum('paperCount')} 份`)
-    if (sw.includeStudentReports) parts.push(`报告 ${sum('reportCount')} 份`)
-    if (sw.includeStudentProfiles) parts.push(`画像分析 ${sum('profileCount')} 份`)
-    if (sw.includeStudentDocuments) parts.push(`其他文档 ${sum('documentCount')} 份`)
-    if (sw.includeStudentImportedFiles) parts.push(`导入 PDF ${sum('importedFileCount')} 份`)
-    setMessage(`学生导出包已生成并开始下载：${parts.join('、')}（包含结构化数据）。`)
-    state.exportHistory = null
-  } catch (cause) {
-    setMessage(errorText(cause, '导出失败'), true)
-  } finally {
-    state.busy = ''
+      selectedStudents.value.reduce((total, student) => total + (Number(student[key]) || 0), 0)
+    const extras: string[] = []
+    if (sw.includeStudentCards) extras.push(`题卡 ${sum('wrongCardCount') + sum('similarCardCount')} 道`)
+    if (sw.includeStudentPapers) extras.push(`组卷 ${sum('paperCount')} 份`)
+    if (sw.includeStudentReports) extras.push(`报告 ${sum('reportCount')} 份`)
+    if (sw.includeStudentProfiles) extras.push(`画像分析 ${sum('profileCount')} 份`)
+    if (sw.includeStudentDocuments) extras.push(`其他文档 ${sum('documentCount')} 份`)
+    if (sw.includeStudentImportedFiles) extras.push(`导入 PDF ${sum('importedFileCount')} 份`)
+    parts.push(`学生 ${c.students} 名${extras.length ? `（含${extras.join('、')}）` : ''}`)
   }
+  if (c.wrong) parts.push(`题目 ${c.wrong} 道`)
+  if (c.papers) parts.push(`组卷 ${c.papers} 份`)
+  if (c.reports) parts.push(`学习报告 ${c.reports} 份`)
+  return parts.join('、')
 }
 
-async function exportWrong(): Promise<void> {
+function clearAllExportSelection(): void {
+  state.selectedStudentIds = []
+  state.selectedCardIds = []
+  state.selectedPaperIds = []
+  state.selectedReportIds = []
+  state.selectedProfileIds = []
+}
+
+/** 统一导出：学生/题目/组卷/报告合成一个 ZIP；勾选画像分析时按独立接口另成一个包。 */
+async function exportSelected(): Promise<void> {
   if (state.busy) return
-  const ids = [...validSelectedCardIds.value]
-  if (!ids.length) {
-    setMessage('请至少选择一道要导出的题目', true)
+  const c = activeSelectionCounts.value
+  const hasNonProfile = c.students + c.wrong + c.papers + c.reports > 0
+  const hasProfiles = c.profiles > 0
+  if (!hasNonProfile && !hasProfiles) {
+    setMessage('请先勾选要导出的内容，并在下面选择具体的学生、题目、组卷、学习报告或画像分析', true)
     return
   }
-  if (!selectedFieldKeys.value.length) {
+  if ((c.students || c.wrong) && !selectedFieldKeys.value.length) {
     setMessage('请至少保留一个导出字段', true)
     return
   }
-  const anonymized = state.privacy.anonymizeName
-  const payload = wrongExportPayload(ids)
-  state.busy = 'wrong'
+  state.busy = 'export'
   setMessage('')
   try {
-    await downloadZip('/api/data/export', payload, 'cuoti-export.zip')
-    setMessage(`题目导出包已生成并开始下载：${ids.length} 道。${anonymized ? '学生姓名已匿名处理。' : ''}`)
-    state.exportHistory = null
-  } catch (cause) {
-    setMessage(errorText(cause, '导出失败'), true)
-  } finally {
-    state.busy = ''
-  }
-}
-
-async function exportPdf(): Promise<void> {
-  if (state.busy) return
-  const kind = pdfKind.value
-  const ids = [...validSelectedPdfIds.value]
-  if (!ids.length) {
-    setMessage(`请至少选择一项${kind === 'papers' ? '组卷' : '报告'}`, true)
-    return
-  }
-  const payload: Record<string, unknown> = kind === 'papers' ? { paperIds: ids } : { reportIds: ids }
-  state.busy = kind
-  setMessage('')
-  try {
-    await downloadZip('/api/data/export', payload, 'cuoti-export.zip')
-    setMessage(kind === 'papers'
-      ? `组卷导出包已生成并开始下载：${ids.length} 份（ZIP 内为 PDF）。`
-      : `学习报告导出包已生成并开始下载：${ids.length} 份（ZIP 内为 PDF）。`)
-    state.exportHistory = null
-  } catch (cause) {
-    setMessage(errorText(cause, '导出失败'), true)
-  } finally {
-    state.busy = ''
-  }
-}
-
-async function exportProfiles(): Promise<void> {
-  if (state.busy) return
-  const ids = [...validSelectedProfileIds.value]
-  if (!ids.length) {
-    setMessage('请至少选择一项学生画像分析', true)
-    return
-  }
-  state.busy = 'profiles'
-  setMessage('')
-  try {
-    await downloadZip('/api/data/export/profiles', { profileIds: ids }, 'cuoti-profiles.zip')
-    setMessage(`学生画像分析导出包已生成并开始下载：${ids.length} 份。`)
+    const parts: string[] = []
+    if (hasNonProfile) {
+      await downloadZip('/api/data/export', combinedExportPayload(), 'cuoti-export.zip')
+      parts.push(describeExportSelection(c))
+    }
+    if (hasProfiles) {
+      await downloadZip('/api/data/export/profiles', { profileIds: [...validSelectedProfileIds.value] }, 'cuoti-profiles.zip')
+      parts.push(`画像分析 ${c.profiles} 份`)
+    }
+    const splitNote = hasNonProfile && hasProfiles ? '画像分析单独成包，与其余导出包一起下载。' : ''
+    setMessage(`导出包已生成并开始下载：${parts.join('、')}。${splitNote}`)
     state.exportHistory = null
   } catch (cause) {
     setMessage(errorText(cause, '导出失败'), true)
@@ -645,40 +691,30 @@ async function exportProfiles(): Promise<void> {
 const showTransferCard = computed(() => superAdmin.value && exportMode.value === 'export')
 
 const canTransfer = computed(() => {
-  if (!state.transferTargetId) return false
-  const tab = activeTab.value
-  if (tab === 'students') return validSelectedStudentIds.value.length > 0 && selectedFieldKeys.value.length > 0
-  if (tab === 'wrong') return validSelectedCardIds.value.length > 0 && selectedFieldKeys.value.length > 0
-  if (tab === 'papers' || tab === 'reports') return validSelectedPdfIds.value.length > 0
-  return false
+  if (!state.transferTargetId || state.busy) return false
+  const c = activeSelectionCounts.value
+  if (c.students + c.wrong + c.papers + c.reports === 0) return false
+  if ((c.students || c.wrong) && !selectedFieldKeys.value.length) return false
+  return true
 })
 
 const transferHint = computed(() => {
-  const tab = activeTab.value
-  if (tab === 'students') return `将当前已选的学生（${validSelectedStudentIds.value.length} 名）及其所选关联资料直接复制到目标账号。`
-  if (tab === 'wrong') return `将当前已选的题目（${validSelectedCardIds.value.length} 道）按所选导出字段与隐私设置直接复制到目标账号。`
-  if (tab === 'papers') return `将当前已选的组卷（${validSelectedPdfIds.value.length} 份）直接复制到目标账号。`
-  if (tab === 'reports') return `将当前已选的报告（${validSelectedPdfIds.value.length} 份）直接复制到目标账号。`
-  return ''
+  const c = activeSelectionCounts.value
+  const parts: string[] = []
+  if (c.students) parts.push(`学生 ${c.students} 名`)
+  if (c.wrong) parts.push(`题目 ${c.wrong} 道`)
+  if (c.papers) parts.push(`组卷 ${c.papers} 份`)
+  if (c.reports) parts.push(`学习报告 ${c.reports} 份`)
+  const profileNote = c.profiles ? '画像分析不参与直接复制，请使用导出；' : ''
+  if (!parts.length) return `${profileNote}先在上面勾选学生、题目、组卷或学习报告。`
+  return `${profileNote}将当前已选的${parts.join('、')}直接复制到目标账号。`
 })
 
 function buildTransferPayload(): Record<string, unknown> | null {
-  const tab = activeTab.value
-  if (tab === 'students') {
-    if (!validSelectedStudentIds.value.length || !selectedFieldKeys.value.length) return null
-    return studentExportPayload()
-  }
-  if (tab === 'wrong') {
-    const ids = [...validSelectedCardIds.value]
-    if (!ids.length || !selectedFieldKeys.value.length) return null
-    return wrongExportPayload(ids)
-  }
-  if (tab === 'papers' || tab === 'reports') {
-    const ids = [...validSelectedPdfIds.value]
-    if (!ids.length) return null
-    return tab === 'papers' ? { paperIds: ids } : { reportIds: ids }
-  }
-  return null
+  const c = activeSelectionCounts.value
+  if (c.students + c.wrong + c.papers + c.reports === 0) return null
+  if ((c.students || c.wrong) && !selectedFieldKeys.value.length) return null
+  return combinedExportPayload()
 }
 
 async function transferCurrent(): Promise<void> {
@@ -688,13 +724,15 @@ async function transferCurrent(): Promise<void> {
     setMessage('请先选择接收数据的目标账号', true)
     return
   }
-  if ((activeTab.value === 'students' || activeTab.value === 'wrong') && !selectedFieldKeys.value.length) {
+  if ((activeSelectionCounts.value.students || activeSelectionCounts.value.wrong) && !selectedFieldKeys.value.length) {
     setMessage('请至少保留一个导出字段', true)
     return
   }
   const payload = buildTransferPayload()
   if (!payload) {
-    setMessage(activeTab.value === 'wrong' ? '请至少选择一道要复制的题目' : activeTab.value === 'students' ? '请至少选择一名要复制的学生' : '请至少选择要复制的数据', true)
+    setMessage(activeSelectionCounts.value.profiles > 0
+      ? '画像分析不支持直接复制，请使用导出'
+      : '请至少选择一名学生、一道题目、一份组卷或一份学习报告', true)
     return
   }
   state.busy = 'transfer'
@@ -1146,20 +1184,6 @@ onBeforeUnmount(() => {
       >{{ mode.label }}</button>
     </div>
 
-    <div v-if="exportMode === 'export'" class="cuoti-export-tabs cuoti-export-type-tabs" role="tablist" aria-label="导出数据类型">
-      <button
-        v-for="tab in visibleTypeTabs"
-        :key="tab.id"
-        class="cuoti-export-tab"
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === tab.id"
-        :data-active="activeTab === tab.id ? 'true' : 'false'"
-        :data-testid="`export-tab-${tab.id}`"
-        @click="switchTab(tab.id)"
-      >{{ tab.label }}</button>
-    </div>
-
     <section v-if="state.catalogLoading && !state.catalog" class="cuoti-account-card">
       <div class="cuoti-account-note">正在读取可导出的数据…</div>
     </section>
@@ -1290,8 +1314,51 @@ onBeforeUnmount(() => {
       </section>
 
       <template v-else-if="exportMode === 'export' && catalog">
-        <!-- ===== 学生导出 ===== -->
-        <div v-if="activeTab === 'students'" class="cuoti-export-zone" data-testid="students-panel">
+        <div class="cuoti-export-unified" data-testid="export-unified">
+        <!-- ===== 要导出的内容（可多选） ===== -->
+        <section class="cuoti-account-card cuoti-export-scope-card" data-testid="export-scope-card">
+          <div class="cuoti-export-section-head">
+            <div>
+              <h3>要导出什么</h3>
+              <p class="cuoti-export-pick-sub">可以同时勾选多种内容；选好后在页面底部一次导出。学生、题目、组卷、学习报告会打进同一个 ZIP，画像分析单独成包。</p>
+            </div>
+            <span class="cuoti-export-selected-overview" data-testid="export-overview">
+              {{ exportSelectionCount ? `已选 ${exportSelectionCount} 项` : '还未选择内容' }}
+            </span>
+          </div>
+          <div class="cuoti-export-scopes" role="group" aria-label="要导出的内容">
+            <label
+              v-for="scope in visibleScopes"
+              :key="scope.id"
+              class="cuoti-export-scope"
+              :class="{ 'is-active': scopeEnabled(scope.id) }"
+              :data-testid="`export-scope-${scope.id}`"
+            >
+              <input
+                type="checkbox"
+                :value="scope.id"
+                :checked="scopeEnabled(scope.id)"
+                :aria-label="scope.label"
+                @change="onScopeChange(scope.id, $event)"
+              >
+              <span class="cuoti-export-scope-copy">
+                <b>{{ scope.label }}</b>
+                <small>{{ scope.hint }}</small>
+              </span>
+              <span class="cuoti-export-scope-meta">
+                <em v-if="scopeSelectedCount(scope.id)">已选 {{ scopeSelectedCount(scope.id) }}</em>
+                <small>共 {{ scopeAvailableCount(scope.id) }}</small>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <p v-if="!visibleScopes.some(scope => scopeEnabled(scope.id))" class="cuoti-export-scope-empty" data-testid="export-empty-hint">
+          还没有选择要导出的内容。勾选上面的学生、题目、组卷、学习报告或画像分析后，在下面挑选具体条目。
+        </p>
+
+        <!-- ===== 学生 ===== -->
+        <div v-if="scopeEnabled('students')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="students-panel">
             <div class="cuoti-export-tab-body">
               <div class="cuoti-export-workbench">
                 <div class="cuoti-export-pool">
@@ -1380,15 +1447,7 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <div class="cuoti-export-basket-foot">
-                    <button
-                      class="cuoti-btn cuoti-primary"
-                      type="button"
-                      data-testid="export-students-submit"
-                      :disabled="!selectedStudents.length || !!state.busy"
-                      @click="exportStudents"
-                    >{{ state.busy === 'students' ? '正在生成…' : '导出已选学生 ZIP' }}</button>
-
-                    <small>所选关联资料与对应 PDF 会一并打包，导出完成后自动下载。</small>
+                    <small>所选学生与其关联资料会随统一导出一起打包；选好后到页面底部点「导出所选」。</small>
                   </div>
                 </aside>
               </div>
@@ -1437,106 +1496,11 @@ onBeforeUnmount(() => {
                 </div>
               </section>
 
-              <ExportOptionsPanel
-                :groups="fieldGroups"
-                :selected-optional="state.selectedOptionalFields"
-                :privacy="state.privacy"
-                @toggle-optional="toggleOptionalField"
-                @toggle-all="toggleAllOptionalFields"
-                @toggle-privacy="togglePrivacy"
-              />
             </div>
         </div>
 
-        <!-- ===== 画像分析导出 ===== -->
-        <div v-else-if="activeTab === 'profiles'" class="cuoti-export-zone" data-testid="profiles-panel">
-          <div class="cuoti-export-tab-body">
-            <section class="cuoti-account-card cuoti-export-filter-card">
-              <div class="cuoti-export-section-head">
-                <div>
-                  <h3>筛选学生画像分析</h3>
-                    <p class="cuoti-export-filter-sub">可以搜索标题、学生、摘要，并按学生、年级、置信度和生成日期筛选。</p>
-                  </div>
-                </div>
-                <div class="cuoti-export-filter-grid">
-                  <label class="cuoti-export-filter-field cuoti-export-filter-search">
-                    <span>搜索画像分析</span>
-                    <input v-model="state.profileFilter.query" type="search" placeholder="搜索标题、学生、摘要…">
-                  </label>
-                  <label class="cuoti-export-filter-field">
-                    <span>学生</span>
-                    <select v-model="state.profileFilter.student">
-                      <option value="all">全部学生</option>
-                      <option v-for="option in profileStudentOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                  </label>
-                  <label class="cuoti-export-filter-field">
-                    <span>年级</span>
-                    <select v-model="state.profileFilter.grade">
-                      <option value="all">全部年级</option>
-                      <option v-for="option in profileGradeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                  </label>
-                  <label class="cuoti-export-filter-field">
-                    <span>置信度</span>
-                    <select v-model="state.profileFilter.confidence">
-                      <option value="all">全部置信度</option>
-                      <option v-for="option in profileConfidenceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                  </label>
-                  <label class="cuoti-export-filter-field">
-                    <span>开始日期</span>
-                    <input v-model="state.profileFilter.dateFrom" type="date">
-                  </label>
-                  <label class="cuoti-export-filter-field">
-                    <span>结束日期</span>
-                    <input v-model="state.profileFilter.dateTo" type="date">
-                  </label>
-                </div>
-              </section>
-
-              <section class="cuoti-account-card cuoti-export-pick-card">
-                <div class="cuoti-export-section-head">
-                  <div>
-                    <h3>选择要导出的画像分析</h3>
-                    <p class="cuoti-export-pick-sub">导出为 ZIP（内含 profile-analyses.json）；导出只包含当前筛选结果中勾选的画像分析。</p>
-                  </div>
-                  <button v-if="filteredProfiles.length" class="cuoti-export-all" type="button" @click="toggleAllProfiles">
-                    {{ allVisibleProfilesSelected ? '取消全选' : '全选' }}
-                  </button>
-                </div>
-                <div v-if="filteredProfiles.length" class="cuoti-export-pick-list">
-                  <label v-for="profile in filteredProfiles" :key="String(profile.id)" class="cuoti-export-pick-row">
-                    <input
-                      type="checkbox"
-                      :value="String(profile.id)"
-                      :checked="state.selectedProfileIds.includes(String(profile.id))"
-                      @change="toggleProfile(String(profile.id), $event)"
-                    >
-                    <span>
-                      <b>{{ profile.title || '学生画像分析' }}</b>
-                      <small>{{ profileMeta(profile) }}</small>
-                      <small v-if="profile.summary" class="cuoti-export-pick-summary">{{ profile.summary }}</small>
-                    </span>
-                  </label>
-                </div>
-                <div v-else class="cuoti-account-note">{{ profiles.length ? '没有符合筛选条件的学生画像分析。' : '当前工作区还没有学生画像分析。' }}</div>
-                <div class="cuoti-export-pick-actions">
-                  <span>已选 {{ selectedVisibleProfilesCount }} 份 · 筛选后 {{ filteredProfiles.length }} 份</span>
-                  <button
-                    class="cuoti-btn cuoti-primary"
-                    type="button"
-                    data-testid="export-profiles-submit"
-                    :disabled="selectedVisibleProfilesCount === 0 || !!state.busy"
-                    @click="exportProfiles"
-                  >{{ state.busy === 'profiles' ? '正在生成…' : '导出学生画像分析 ZIP' }}</button>
-                </div>
-              </section>
-          </div>
-        </div>
-
-        <!-- ===== 题目导出 ===== -->
-        <div v-else-if="activeTab === 'wrong'" class="cuoti-export-zone" data-testid="wrong-panel">
+        <!-- ===== 题目 ===== -->
+        <div v-if="scopeEnabled('wrong')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="wrong-panel">
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
@@ -1644,73 +1608,50 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <div class="cuoti-export-basket-foot">
-                  <div class="cuoti-export-result-privacy">
-                    <label class="cuoti-export-anon-check">
-                      <input v-model="state.privacy.anonymizeName" type="checkbox">
-                      <span><b>隐藏学生姓名</b><small>匿名学生1、匿名学生2…，PDF 中的学生姓名同步替换</small></span>
-                    </label>
-                  </div>
-                  <div class="cuoti-export-result-actions">
-                    <small>导出包包含所选题目、所属学生、年级以及所选导出字段；{{ state.privacy.anonymizeName ? '学生姓名已匿名处理。' : '学生姓名保留原样。' }}</small>
-                    <button
-                      class="cuoti-btn cuoti-primary"
-                      type="button"
-                      data-testid="export-wrong-submit"
-                      :disabled="!selectedCards.length || !!state.busy"
-                      @click="exportWrong"
-                    >{{ state.busy === 'wrong' ? '正在生成…' : '导出已选题目 ZIP' }}</button>
-                  </div>
+                  <small>导出字段与隐私设置统一在页面底部调整；选好后到页面底部点「导出所选」。</small>
                 </div>
               </aside>
             </div>
-
-            <ExportOptionsPanel
-              :groups="fieldGroups"
-              :selected-optional="state.selectedOptionalFields"
-              :privacy="state.privacy"
-              @toggle-optional="toggleOptionalField"
-              @toggle-all="toggleAllOptionalFields"
-              @toggle-privacy="togglePrivacy"
-            />
           </div>
         </div>
 
-        <!-- ===== 组卷 / 报告导出 ===== -->
-        <div v-else class="cuoti-export-zone" data-testid="pdf-panel">
+        <!-- ===== 组卷 / 学习报告 ===== -->
+        <template v-for="kind in activePdfKinds" :key="kind">
+        <div class="cuoti-export-zone cuoti-export-scope-section" :data-testid="`${kind}-panel`">
           <div class="cuoti-export-tab-body">
             <div class="cuoti-export-workbench">
               <div class="cuoti-export-pool">
                 <section class="cuoti-account-card cuoti-export-filter-card">
                   <div class="cuoti-export-section-head">
                     <div>
-                      <h3>筛选{{ pdfLabel }}</h3>
+                      <h3>筛选{{ pdfLabelOf(kind) }}</h3>
                       <p class="cuoti-export-filter-sub">筛选只影响左侧候选区，不影响右侧已选区。</p>
                     </div>
                   </div>
                   <div class="cuoti-export-filter-grid">
                     <label class="cuoti-export-filter-field cuoti-export-filter-search">
-                      <span>搜索{{ pdfLabel }}</span>
+                      <span>搜索{{ pdfLabelOf(kind) }}</span>
                       <input
                         type="search"
-                        :value="pdfFilter.query"
-                        :placeholder="pdfKind === 'papers' ? '搜索标题、学生、日期…' : '搜索标题、学生、摘要…'"
-                        @input="setPdfFilterField('query', $event)"
+                        :value="pdfFilterOf(kind).query"
+                        :placeholder="kind === 'papers' ? '搜索标题、学生、日期…' : '搜索标题、学生、摘要…'"
+                        @input="setPdfFilterField(kind, 'query', $event)"
                       >
                     </label>
                     <label class="cuoti-export-filter-field">
                       <span>学生</span>
-                      <select :value="pdfFilter.student" @change="setPdfFilterField('student', $event)">
+                      <select :value="pdfFilterOf(kind).student" @change="setPdfFilterField(kind, 'student', $event)">
                         <option value="all">全部学生</option>
-                        <option v-for="option in pdfStudentOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        <option v-for="option in pdfStudentOptionsOf(kind)" :key="option.value" :value="option.value">{{ option.label }}</option>
                       </select>
                     </label>
                     <label class="cuoti-export-filter-field">
                       <span>开始日期</span>
-                      <input type="date" :value="pdfFilter.dateFrom" @input="setPdfFilterField('dateFrom', $event)">
+                      <input type="date" :value="pdfFilterOf(kind).dateFrom" @input="setPdfFilterField(kind, 'dateFrom', $event)">
                     </label>
                     <label class="cuoti-export-filter-field">
                       <span>结束日期</span>
-                      <input type="date" :value="pdfFilter.dateTo" @input="setPdfFilterField('dateTo', $event)">
+                      <input type="date" :value="pdfFilterOf(kind).dateTo" @input="setPdfFilterField(kind, 'dateTo', $event)">
                     </label>
                   </div>
                 </section>
@@ -1718,32 +1659,32 @@ onBeforeUnmount(() => {
                 <section class="cuoti-account-card cuoti-export-pick-card">
                   <div class="cuoti-export-section-head">
                     <div>
-                      <h3>可选{{ pdfLabel }}</h3>
+                      <h3>可选{{ pdfLabelOf(kind) }}</h3>
                       <p class="cuoti-export-pick-sub">已选内容会保留在右侧已选区，不随筛选变化。</p>
                     </div>
                     <div class="cuoti-export-head-actions">
-                      <button v-if="filteredPdfItems.length" class="cuoti-export-all" type="button" @click="toggleAllPdfs">
-                        {{ allVisiblePdfSelected ? '取消全选' : '全选当前结果' }}
+                      <button v-if="filteredPdfItemsOf(kind).length" class="cuoti-export-all" type="button" @click="toggleAllPdfs(kind)">
+                        {{ allVisiblePdfSelectedOf(kind) ? '取消全选' : '全选当前结果' }}
                       </button>
-                      <span class="cuoti-export-count-pill">{{ filteredPdfItems.length }} 项</span>
+                      <span class="cuoti-export-count-pill">{{ filteredPdfItemsOf(kind).length }} 项</span>
                     </div>
                   </div>
-                  <div v-if="filteredPdfItems.length" class="cuoti-export-pick-list">
-                    <label v-for="item in filteredPdfItems" :key="String(item.id)" class="cuoti-export-pick-row">
+                  <div v-if="filteredPdfItemsOf(kind).length" class="cuoti-export-pick-list">
+                    <label v-for="item in filteredPdfItemsOf(kind)" :key="String(item.id)" class="cuoti-export-pick-row">
                       <input
                         type="checkbox"
                         :value="String(item.id)"
-                        :checked="pdfSelectedRawIds.includes(String(item.id))"
-                        @change="togglePdfItem(String(item.id), $event)"
+                        :checked="pdfSelectedRawIdsOf(kind).includes(String(item.id))"
+                        @change="togglePdfItem(kind, String(item.id), $event)"
                       >
                       <span>
                         <b>{{ item.title || '未命名 PDF' }}</b>
-                        <small>{{ pdfRowMeta(pdfKind, item) }}</small>
+                        <small>{{ pdfRowMeta(kind, item) }}</small>
                       </span>
                     </label>
                   </div>
                   <div v-else class="cuoti-account-note">
-                    {{ pdfItems.length ? `没有符合筛选条件的${pdfLabel}。` : `当前工作区还没有${pdfKind === 'papers' ? '组卷' : '学习报告'}。` }}
+                    {{ pdfItemsOf(kind).length ? `没有符合筛选条件的${pdfLabelOf(kind)}。` : `当前工作区还没有${kind === 'papers' ? '组卷' : '学习报告'}。` }}
                   </div>
                 </section>
               </div>
@@ -1752,39 +1693,149 @@ onBeforeUnmount(() => {
                 <div class="cuoti-export-basket-head">
                   <div>
                     <span class="cuoti-export-basket-kicker">已选区</span>
-                    <h3>已选{{ pdfLabel }}</h3>
+                    <h3>已选{{ pdfLabelOf(kind) }}</h3>
                   </div>
-                  <span class="cuoti-export-count-pill">{{ selectedPdfItems.length }} 项</span>
+                  <span class="cuoti-export-count-pill">{{ selectedPdfItemsOf(kind).length }} 项</span>
                 </div>
                 <div class="cuoti-export-basket-list">
-                  <template v-if="selectedPdfItems.length">
-                    <div v-for="(item, index) in selectedPdfItems" :key="String(item.id)" class="cuoti-export-basket-item">
+                  <template v-if="selectedPdfItemsOf(kind).length">
+                    <div v-for="(item, index) in selectedPdfItemsOf(kind)" :key="String(item.id)" class="cuoti-export-basket-item">
                       <span class="cuoti-export-basket-index">{{ index + 1 }}</span>
                       <div class="cuoti-export-basket-info">
                         <b>{{ item.title || '未命名 PDF' }}</b>
-                        <small>{{ pdfRowMeta(pdfKind, item) }}</small>
+                        <small>{{ pdfRowMeta(kind, item) }}</small>
                       </div>
-                      <button type="button" aria-label="移除" @click="removePdfItem(String(item.id))">×</button>
+                      <button type="button" aria-label="移除" @click="removePdfItem(kind, String(item.id))">×</button>
                     </div>
                   </template>
                   <div v-else class="cuoti-export-basket-empty">
-                    <b>还没有选择{{ pdfLabel }}</b>
+                    <b>还没有选择{{ pdfLabelOf(kind) }}</b>
                     <small>在左侧筛选并勾选，已选区不会因筛选变化。</small>
                   </div>
                 </div>
                 <div class="cuoti-export-basket-foot">
-                  <button
-                    class="cuoti-btn cuoti-primary"
-                    type="button"
-                    data-testid="export-pdf-submit"
-                    :disabled="!selectedPdfItems.length || !!state.busy"
-                    @click="exportPdf"
-                  >{{ state.busy === 'papers' || state.busy === 'reports' ? '正在生成…' : `导出已选${pdfLabel} ZIP` }}</button>
-                  <small>导出为 ZIP，压缩包内是 PDF 文件（只读，不包含可编辑源数据）。</small>
+                  <small>压缩包内是 PDF 文件（只读，不包含可编辑源数据）；选好后到页面底部统一导出。</small>
                 </div>
               </aside>
             </div>
           </div>
+        </div>
+        </template>
+
+        <!-- ===== 画像分析 ===== -->
+        <div v-if="scopeEnabled('profiles')" class="cuoti-export-zone cuoti-export-scope-section" data-testid="profiles-panel">
+          <div class="cuoti-export-tab-body">
+            <section class="cuoti-account-card cuoti-export-filter-card">
+              <div class="cuoti-export-section-head">
+                <div>
+                  <h3>筛选学生画像分析</h3>
+                    <p class="cuoti-export-filter-sub">可以搜索标题、学生、摘要，并按学生、年级、置信度和生成日期筛选。</p>
+                  </div>
+                </div>
+                <div class="cuoti-export-filter-grid">
+                  <label class="cuoti-export-filter-field cuoti-export-filter-search">
+                    <span>搜索画像分析</span>
+                    <input v-model="state.profileFilter.query" type="search" placeholder="搜索标题、学生、摘要…">
+                  </label>
+                  <label class="cuoti-export-filter-field">
+                    <span>学生</span>
+                    <select v-model="state.profileFilter.student">
+                      <option value="all">全部学生</option>
+                      <option v-for="option in profileStudentOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                  </label>
+                  <label class="cuoti-export-filter-field">
+                    <span>年级</span>
+                    <select v-model="state.profileFilter.grade">
+                      <option value="all">全部年级</option>
+                      <option v-for="option in profileGradeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                  </label>
+                  <label class="cuoti-export-filter-field">
+                    <span>置信度</span>
+                    <select v-model="state.profileFilter.confidence">
+                      <option value="all">全部置信度</option>
+                      <option v-for="option in profileConfidenceOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                  </label>
+                  <label class="cuoti-export-filter-field">
+                    <span>开始日期</span>
+                    <input v-model="state.profileFilter.dateFrom" type="date">
+                  </label>
+                  <label class="cuoti-export-filter-field">
+                    <span>结束日期</span>
+                    <input v-model="state.profileFilter.dateTo" type="date">
+                  </label>
+                </div>
+              </section>
+
+              <section class="cuoti-account-card cuoti-export-pick-card">
+                <div class="cuoti-export-section-head">
+                  <div>
+                    <h3>选择要导出的画像分析</h3>
+                    <p class="cuoti-export-pick-sub">导出为 ZIP（内含 profile-analyses.json）；导出只包含当前筛选结果中勾选的画像分析。</p>
+                  </div>
+                  <button v-if="filteredProfiles.length" class="cuoti-export-all" type="button" @click="toggleAllProfiles">
+                    {{ allVisibleProfilesSelected ? '取消全选' : '全选' }}
+                  </button>
+                </div>
+                <div v-if="filteredProfiles.length" class="cuoti-export-pick-list">
+                  <label v-for="profile in filteredProfiles" :key="String(profile.id)" class="cuoti-export-pick-row">
+                    <input
+                      type="checkbox"
+                      :value="String(profile.id)"
+                      :checked="state.selectedProfileIds.includes(String(profile.id))"
+                      @change="toggleProfile(String(profile.id), $event)"
+                    >
+                    <span>
+                      <b>{{ profile.title || '学生画像分析' }}</b>
+                      <small>{{ profileMeta(profile) }}</small>
+                      <small v-if="profile.summary" class="cuoti-export-pick-summary">{{ profile.summary }}</small>
+                    </span>
+                  </label>
+                </div>
+                <div v-else class="cuoti-account-note">{{ profiles.length ? '没有符合筛选条件的学生画像分析。' : '当前工作区还没有学生画像分析。' }}</div>
+                <div class="cuoti-export-pick-actions">
+                  <span>已选 {{ scopeSelectedCount('profiles') }} 份 · 当前筛选 {{ filteredProfiles.length }} 份 · 选好后到页面底部统一导出</span>
+                </div>
+              </section>
+          </div>
+        </div>
+
+        <!-- ===== 导出设置 + 统一导出操作条 ===== -->
+        <ExportOptionsPanel
+          :groups="fieldGroups"
+          :selected-optional="state.selectedOptionalFields"
+          :privacy="state.privacy"
+          @toggle-optional="toggleOptionalField"
+          @toggle-all="toggleAllOptionalFields"
+          @toggle-privacy="togglePrivacy"
+        />
+
+        <div class="cuoti-export-actionbar" data-testid="export-actionbar">
+          <div class="cuoti-export-action-summary">
+            <span class="cuoti-export-action-kicker">即将导出</span>
+            <div v-if="exportSelectionParts.length" class="cuoti-export-action-chips" data-testid="export-selection-summary">
+              <span v-for="part in exportSelectionParts" :key="part" class="cuoti-export-action-chip">{{ part }}</span>
+            </div>
+            <p v-else class="cuoti-export-action-empty">还没有选择要导出的条目。先勾选上方内容，再在对应列表里挑选。</p>
+          </div>
+          <div class="cuoti-export-action-buttons">
+            <button
+              class="cuoti-btn"
+              type="button"
+              :disabled="!exportSelectionCount || !!state.busy"
+              @click="clearAllExportSelection"
+            >清空已选</button>
+            <button
+              class="cuoti-btn cuoti-primary"
+              type="button"
+              data-testid="export-submit"
+              :disabled="!exportSelectionCount || !!state.busy"
+              @click="exportSelected"
+            >{{ state.busy === 'export' ? '正在生成…' : '导出所选' }}</button>
+          </div>
+        </div>
         </div>
 
         <!-- ===== 直接复制给账号（超级管理员） ===== -->
@@ -2154,30 +2205,104 @@ onBeforeUnmount(() => {
 .export-intro-head { display: grid; gap: 4px; }
 .export-intro-head .cuoti-export-tabs { margin-top: 10px; justify-self: start; }
 .cuoti-export-mode-tabs { margin-top: 0; justify-self: start; }
-.cuoti-export-type-tabs {
+.cuoti-export-unified { display: grid; gap: 16px; }
+.cuoti-export-scope-card { padding: 18px 20px; }
+.cuoti-export-scope-card .cuoti-export-section-head { align-items: flex-start; }
+.cuoti-export-selected-overview {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 26%, var(--cuoti-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface));
+  color: var(--cuoti-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cuoti-export-scopes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.cuoti-export-scope {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--cuoti-border);
+  border-radius: 12px;
+  background: var(--cuoti-surface-2);
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.cuoti-export-scope:hover { border-color: color-mix(in srgb, var(--cuoti-accent) 32%, var(--cuoti-border)); }
+.cuoti-export-scope.is-active {
+  border-color: color-mix(in srgb, var(--cuoti-accent) 46%, var(--cuoti-border));
+  background: color-mix(in srgb, var(--cuoti-accent) 7%, var(--cuoti-surface));
+}
+.cuoti-export-scope > input { flex: none; margin-top: 2px; }
+.cuoti-export-scope-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.cuoti-export-scope-copy b { color: var(--cuoti-text); font-size: 13px; font-weight: 650; }
+.cuoti-export-scope-copy small { color: var(--cuoti-muted); font-size: 11px; line-height: 1.45; }
+.cuoti-export-scope-meta { flex: none; display: grid; justify-items: end; gap: 2px; }
+.cuoti-export-scope-meta em { color: var(--cuoti-accent); font-size: 11px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.cuoti-export-scope-meta small { color: var(--cuoti-muted); font-size: 10.5px; white-space: nowrap; }
+.cuoti-export-scope-empty {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px dashed color-mix(in srgb, var(--cuoti-accent) 26%, var(--cuoti-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--cuoti-accent) 3%, var(--cuoti-surface));
+  color: var(--cuoti-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+}
+.cuoti-export-actionbar {
+  position: sticky;
+  bottom: 10px;
+  z-index: 8;
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
-  margin-top: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--cuoti-accent) 24%, var(--cuoti-border));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--cuoti-surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--cuoti-shadow) 55%, transparent),
+              0 14px 34px color-mix(in srgb, var(--cuoti-shadow) 55%, transparent);
 }
-.cuoti-export-type-tabs .cuoti-export-tab {
-  min-height: 30px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: 13px;
-  box-shadow: none;
+.cuoti-export-action-summary { display: grid; gap: 5px; min-width: 0; flex: 1 1 320px; }
+.cuoti-export-action-kicker { color: var(--cuoti-accent); font-size: 10px; font-weight: 700; letter-spacing: .1em; }
+.cuoti-export-action-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cuoti-export-action-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cuoti-accent) 8%, var(--cuoti-surface-2));
+  color: var(--cuoti-text);
+  font-size: 11.5px;
+  font-weight: 600;
 }
-.cuoti-export-type-tabs .cuoti-export-tab[data-active="true"] {
-  background: transparent;
-  box-shadow: none;
-  color: var(--cuoti-accent);
-  font-weight: 650;
+.cuoti-export-action-empty { margin: 0; color: var(--cuoti-muted); font-size: 12px; }
+.cuoti-export-action-buttons { flex: none; display: flex; align-items: center; gap: 8px; }
+.cuoti-export-action-buttons .cuoti-btn { min-height: 36px; padding: 0 16px; border-radius: 10px; font-size: 12px; }
+@media (max-width: 1180px) {
+  .cuoti-export-scopes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .cuoti-export-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuoti-export-scope-meta { display: none; }
+  .cuoti-export-action-buttons { width: 100%; }
+  .cuoti-export-action-buttons .cuoti-btn { flex: 1; }
 }
 .cuoti-import-preview-group { display: grid; gap: 6px; cursor: default; }
 .cuoti-import-preview-check { display: flex; align-items: flex-start; gap: 8px; min-width: 0; cursor: pointer; }

@@ -125,6 +125,7 @@ function resetState(): void {
     selectedPaperIds: [],
     selectedReportIds: [],
     selectedProfileIds: [],
+    exportScopes: [],
     studentSubTab: 'students',
     message: null,
     busy: '',
@@ -200,14 +201,18 @@ beforeEach(() => {
 })
 
 describe('DataExportView smoke', () => {
-  it('学生导出 / 导入预览 / 历史记录', async () => {
+  it('选择导出内容：学生可单独导出，导入预览与历史记录正常', async () => {
     const router = await makeRouter()
+    await router.replace({ query: { tab: 'students' } })
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await nextTick()
 
-    expect(wrapper.text()).toContain('张三')
-    expect(wrapper.find('[data-testid="export-tab-reports"]').exists()).toBe(true)
+    // 旧地址 ?tab=students 会打开「导出」并预选学生，地址栏规范为 tab=export
+    expect(router.currentRoute.value.query.tab).toBe('export')
+    expect(wrapper.findAll('.cuoti-export-scopes .cuoti-export-scope-copy b').map(node => node.text())).toEqual(['学生', '题目', '组卷', '学习报告', '画像分析'])
+    expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="export-submit"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('[data-testid="transfer-card"]').exists()).toBe(false)
 
     // 勾选学生并导出
@@ -216,17 +221,21 @@ describe('DataExportView smoke', () => {
     await studentCheckboxes[0].setValue(true)
     await nextTick()
     expect(wrapper.text()).toContain('已选学生')
-    await wrapper.find('[data-testid="export-students-submit"]').trigger('click')
+    expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('学生 1 名')
+    await wrapper.find('[data-testid="export-submit"]').trigger('click')
     await flushPromises()
     const exportCall = calls.find(call => call.url === '/api/data/export')
     expect(exportCall?.method).toBe('POST')
     const payload = exportCall?.body as Record<string, unknown>
     expect(payload.studentIds).toEqual(['s1'])
+    expect(payload.cardIds).toEqual([])
+    expect(payload.paperIds).toEqual([])
+    expect(payload.reportIds).toEqual([])
     expect(payload.fields).toEqual(['student.name', 'student.grade', 'student.group', 'card.question', 'card.topic', 'card.tags'])
     expect(payload.includeStudentCards).toBe(true)
     expect(payload.expandLinkedSimilar).toBe(true)
     expect((payload.privacy as Record<string, boolean>).anonymizeName).toBe(false)
-    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('学生导出包已生成并开始下载')
+    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('导出包已生成并开始下载：学生 1 名')
 
     // 导入预览
     await wrapper.find('[data-testid="export-tab-import"]').trigger('click')
@@ -300,105 +309,118 @@ describe('DataExportView smoke', () => {
     wrapper.unmount()
   })
 
-  it('题目 / 组卷 / 报告 / 画像导出', async () => {
+  it('题目 / 组卷 / 学习报告 / 画像分析：混合选择后一次导出', async () => {
     const router = await makeRouter()
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await nextTick()
 
-    // 题目导出
-    await wrapper.find('[data-testid="export-tab-wrong"]').trigger('click')
-    await flushPromises()
+    // 初始没有勾选任何内容：不显示挑选面板
+    expect(wrapper.find('[data-testid="export-empty-hint"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="wrong-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="export-options"]').exists()).toBe(true)
+
+    // 题目：勾选错题 + 同类型题
+    await wrapper.find('[data-testid="export-scope-wrong"] input[type="checkbox"]').setValue(true)
     await nextTick()
     expect(wrapper.find('[data-testid="wrong-panel"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('解方程 x+1=2')
-    expect(wrapper.text()).not.toContain('同类型题题')
     const resultInputs = wrapper.findAll('[data-testid="wrong-panel"] .cuoti-export-result-pick input[type="checkbox"]')
     expect(resultInputs.length).toBe(1)
     await resultInputs[0].setValue(true)
     await nextTick()
-    await wrapper.find('[data-testid="export-wrong-submit"]').trigger('click')
-    await flushPromises()
-    let exportCall = calls.filter(call => call.url === '/api/data/export').pop()
-    let payload = exportCall?.body as Record<string, unknown>
-    expect(payload.cardIds).toEqual(['c1'])
-    expect(payload.expandLinkedSimilar).toBe(false)
-    expect(payload.fields).toContain('card.topic')
-    expect((payload.privacy as Record<string, boolean>).anonymizeName).toBe(false)
-
-    // 切到同类型题、勾选匿名后再导出
     const typeSelect = wrapper.findAll('[data-testid="wrong-panel"] select').find(select => select.text().includes('同类型题'))!
     await typeSelect.setValue('similar')
     await nextTick()
     const similarInputs = wrapper.findAll('[data-testid="wrong-panel"] .cuoti-export-result-pick input[type="checkbox"]')
     expect(similarInputs.length).toBe(1)
     await similarInputs[0].setValue(true)
-    await wrapper.find('[data-testid="wrong-panel"] .cuoti-export-anon-check input[type="checkbox"]').setValue(true)
+
+    // 组卷 / 学习报告
+    await wrapper.find('[data-testid="export-scope-papers"] input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-testid="export-scope-reports"] input[type="checkbox"]').setValue(true)
     await nextTick()
-    await wrapper.find('[data-testid="export-wrong-submit"]').trigger('click')
+    expect(wrapper.find('[data-testid="papers-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="reports-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="papers-panel"]').text()).toContain('七年级期中组卷')
+    expect(wrapper.find('[data-testid="reports-panel"]').text()).toContain('12 月学习报告')
+    await wrapper.find('[data-testid="papers-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
+    await wrapper.find('[data-testid="reports-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
+    await nextTick()
+    expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('题目 2 道')
+    expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('组卷 1 份')
+    expect(wrapper.find('[data-testid="export-selection-summary"]').text()).toContain('学习报告 1 份')
+
+    // 匿名设置统一在导出字段面板里
+    const privacyLabel = wrapper.findAll('[data-testid="export-options"] .cuoti-export-privacy-option').find(label => label.text().includes('匿名学生姓名'))!
+    await privacyLabel.find('input[type="checkbox"]').setValue(true)
+    await nextTick()
+    await wrapper.find('[data-testid="export-submit"]').trigger('click')
     await flushPromises()
-    exportCall = calls.filter(call => call.url === '/api/data/export').pop()
-    payload = exportCall?.body as Record<string, unknown>
+    let exportCall = calls.filter(call => call.url === '/api/data/export').pop()
+    let payload = exportCall?.body as Record<string, unknown>
     expect(payload.cardIds).toEqual(['c1', 'c2'])
+    expect(payload.paperIds).toEqual(['p1'])
+    expect(payload.reportIds).toEqual(['r1'])
+    expect(payload.studentIds).toEqual([])
+    expect(payload.expandLinkedSimilar).toBe(false)
+    expect(payload.fields).toContain('card.topic')
     expect((payload.privacy as Record<string, boolean>).anonymizeName).toBe(true)
+    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('题目 2 道、组卷 1 份、学习报告 1 份')
+    expect(calls.filter(call => call.url === '/api/data/export/profiles')).toHaveLength(0)
 
-    // 组卷导出
-    await wrapper.find('[data-testid="export-tab-papers"]').trigger('click')
-    await flushPromises()
+    // 清空已选后只导出画像分析
+    await wrapper.findAll('[data-testid="export-actionbar"] button').find(button => button.text() === '清空已选')!.trigger('click')
     await nextTick()
-    expect(wrapper.text()).toContain('七年级期中组卷')
-    await wrapper.find('[data-testid="pdf-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
+    expect(wrapper.find('[data-testid="export-selection-summary"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="export-submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('[data-testid="export-scope-profiles"] input[type="checkbox"]').setValue(true)
     await nextTick()
-    await wrapper.find('[data-testid="export-pdf-submit"]').trigger('click')
-    await flushPromises()
-    exportCall = calls.filter(call => call.url === '/api/data/export').pop()
-    expect(exportCall?.body).toEqual({ paperIds: ['p1'] })
-
-    // 报告导出
-    await wrapper.find('[data-testid="export-tab-reports"]').trigger('click')
-    await flushPromises()
-    await nextTick()
-    expect(wrapper.text()).toContain('12 月学习报告')
-    await wrapper.find('[data-testid="pdf-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
-    await nextTick()
-    await wrapper.find('[data-testid="export-pdf-submit"]').trigger('click')
-    await flushPromises()
-    exportCall = calls.filter(call => call.url === '/api/data/export').pop()
-    expect(exportCall?.body).toEqual({ reportIds: ['r1'] })
-
-    // 画像导出（独立的数据类型）
-    await wrapper.find('[data-testid="export-tab-profiles"]').trigger('click')
-    await flushPromises()
-    await nextTick()
-    expect(router.currentRoute.value.query.tab).toBe('profiles')
-    expect(wrapper.text()).toContain('张三画像')
+    expect(wrapper.find('[data-testid="profiles-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="profiles-panel"]').text()).toContain('张三画像')
     await wrapper.find('[data-testid="profiles-panel"] .cuoti-export-pick-row input[type="checkbox"]').setValue(true)
     await nextTick()
-    await wrapper.find('[data-testid="export-profiles-submit"]').trigger('click')
+    await wrapper.find('[data-testid="export-submit"]').trigger('click')
     await flushPromises()
-    const profilesCall = calls.find(call => call.url === '/api/data/export/profiles')
+    let profilesCall = calls.filter(call => call.url === '/api/data/export/profiles').pop()
     expect(profilesCall?.body).toEqual({ profileIds: ['pf1'] })
+    expect(calls.filter(call => call.url === '/api/data/export')).toHaveLength(1)
+
+    // 画像分析与题目一起导出：一次点击，两个导出包
+    await wrapper.find('[data-testid="wrong-panel"] .cuoti-export-result-pick input[type="checkbox"]').setValue(true)
+    await nextTick()
+    await wrapper.find('[data-testid="export-submit"]').trigger('click')
+    await flushPromises()
+    exportCall = calls.filter(call => call.url === '/api/data/export').pop()
+    profilesCall = calls.filter(call => call.url === '/api/data/export/profiles').pop()
+    expect((exportCall?.body as Record<string, unknown>).cardIds).toEqual(['c2'])
+    expect(profilesCall?.body).toEqual({ profileIds: ['pf1'] })
+    expect(wrapper.find('[data-testid="export-message"]').text()).toContain('画像分析单独成包')
 
     wrapper.unmount()
   })
 
-  it('超级管理员：隐藏报告导出、加载账号并复制学生', async () => {
+  it('超级管理员：隐藏学习报告与画像分析，加载账号并复制所选', async () => {
     session.user = { id: 'u1', role: 'super_admin', displayName: '超管' }
-    // 传入 reports 也应回落到 students
+    // 旧地址传入 reports 也会回到导出，且不会启用超管不可见的内容
     const router = await makeRouter()
     await router.replace({ query: { tab: 'reports' } })
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await nextTick()
-    expect(wrapper.find('[data-testid="export-tab-reports"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(true)
-    expect(router.currentRoute.value.query.tab).toBe('students')
+    expect(router.currentRoute.value.query.tab).toBe('export')
+    expect(wrapper.findAll('.cuoti-export-scopes .cuoti-export-scope-copy b').map(node => node.text())).toEqual(['学生', '题目', '组卷'])
+    expect(wrapper.find('[data-testid="export-scope-reports"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="export-scope-profiles"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="students-panel"]').exists()).toBe(false)
     const transferCard = wrapper.find('[data-testid="transfer-card"]')
     expect(transferCard.exists()).toBe(true)
     const options = transferCard.findAll('option')
     expect(options.map(option => option.text())).toContain('ID 2 · 接收老师')
     expect(options.map(option => option.text()).some(text => text.includes('停用老师'))).toBe(false)
 
+    await wrapper.find('[data-testid="export-scope-students"] input[type="checkbox"]').setValue(true)
+    await nextTick()
     await wrapper.findAll('[data-testid="students-panel"] .cuoti-export-choice input[type="checkbox"]')[0].setValue(true)
     await transferCard.find('select').setValue('u2')
     await nextTick()
@@ -408,6 +430,7 @@ describe('DataExportView smoke', () => {
     const body = transferCall?.body as Record<string, unknown>
     expect(body.targetUserId).toBe('u2')
     expect(body.studentIds).toEqual(['s1'])
+    expect(body.cardIds).toEqual([])
     expect(wrapper.find('[data-testid="export-message"]').text()).toContain('已直接复制给账号 ID 2（接收老师）')
 
     wrapper.unmount()
@@ -419,9 +442,11 @@ describe('DataExportView smoke', () => {
     const wrapper = mount(DataExportView, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     await nextTick()
-    // 旧的 tasks 参数会回落到默认的导出（学生）并写回地址栏
-    expect(router.currentRoute.value.query.tab).toBe('students')
+    // 旧的 tasks 参数会回到导出页（不预选任何内容）并写回地址栏
+    expect(router.currentRoute.value.query.tab).toBe('export')
     expect(wrapper.findAll('.cuoti-export-mode-tabs .cuoti-export-tab').map(node => node.text())).toEqual(['导出', '导入', '历史记录'])
+    expect(wrapper.find('[data-testid="export-scope-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="export-empty-hint"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="export-tab-tasks"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="tasks-view"]').exists()).toBe(false)
     wrapper.unmount()

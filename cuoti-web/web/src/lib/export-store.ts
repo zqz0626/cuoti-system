@@ -21,7 +21,9 @@ import {
   type WrongFilter,
 } from './export-options'
 
-export type ExportBusy = '' | 'students' | 'wrong' | 'papers' | 'reports' | 'profiles' | 'transfer'
+export type ExportScope = 'students' | 'wrong' | 'papers' | 'reports' | 'profiles'
+
+export type ExportBusy = '' | 'export' | 'students' | 'wrong' | 'papers' | 'reports' | 'profiles' | 'transfer'
 
 export interface ExportMessage {
   text: string
@@ -46,6 +48,8 @@ export interface ExportPageState {
   selectedPaperIds: string[]
   selectedReportIds: string[]
   selectedProfileIds: string[]
+  /** 要导出的内容类型（可多选）；为空时不显示任何挑选面板。 */
+  exportScopes: ExportScope[]
   studentSubTab: 'students' | 'profiles'
   message: ExportMessage | null
   busy: ExportBusy
@@ -91,6 +95,7 @@ export const exportPageState = reactive<ExportPageState>({
   selectedPaperIds: [],
   selectedReportIds: [],
   selectedProfileIds: [],
+  exportScopes: [],
   studentSubTab: 'students',
   message: null,
   busy: '',

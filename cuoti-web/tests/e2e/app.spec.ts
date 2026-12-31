@@ -79,7 +79,7 @@ test('Vue 3 新版界面：总览、学生、题库与筛选', async ({ page }) 
   expect(pageErrors).toEqual([])
 })
 
-test('导入导出：只有 导出 / 导入 / 历史记录 三种模式，不再有后台任务', async ({ page }) => {
+test('导入导出：导出内容自己勾选，不再有后台任务', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
@@ -90,7 +90,14 @@ test('导入导出：只有 导出 / 导入 / 历史记录 三种模式，不再
   await expect(page.getByTestId('export-tab-tasks')).toHaveCount(0)
   await expect(page.getByTestId('tasks-view')).toHaveCount(0)
   await expect(page.locator('.cuoti-side-nav')).not.toContainText('后台任务')
-  await expect(page.getByTestId('export-tab-students')).toBeVisible()
+  // 导出页先让用户勾选要导出的内容
+  await expect(page.getByTestId('export-scope-card')).toContainText('要导出什么')
+  await expect(page.getByTestId('export-scope-students')).toBeVisible()
+  await expect(page.getByTestId('export-scope-profiles')).toBeVisible()
+  await expect(page.getByTestId('export-submit')).toBeDisabled()
+  await expect(page.getByTestId('students-panel')).toHaveCount(0)
+  await page.getByTestId('export-scope-students').locator('input[type="checkbox"]').check()
+  await expect(page.getByTestId('students-panel')).toBeVisible()
   await expect(view).toContainText('学生关联资料')
 
   // 旧地址 /tasks 回到导入导出
