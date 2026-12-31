@@ -45,7 +45,6 @@ const navEntries = computed<NavEntry[]>(() => {
         ],
       },
       { to: '/export', label: '导入导出', icon: 'export' },
-      { to: '/tasks', label: '后台任务', icon: 'tasks' },
     ]
   }
   const entries: NavEntry[] = [
@@ -79,7 +78,6 @@ const navEntries = computed<NavEntry[]>(() => {
       ],
     },
     { to: '/export', label: '导入导出', icon: 'export' },
-    { to: '/tasks', label: '后台任务', icon: 'tasks' },
   ]
   return entries
 })

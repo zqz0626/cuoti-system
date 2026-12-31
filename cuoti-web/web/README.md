@@ -7,11 +7,11 @@
 | 路径 | 作用 |
 |---|---|
 | `src/main.ts` | 应用入口（挂载 App、引入样式） |
-| `src/App.vue` | 布局与导航（学生/题库/录入/组卷/报告/导入导出/后台任务；超级管理员为管理概览/账号管理/数据审计/导入导出/后台任务）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
+| `src/App.vue` | 布局与导航（学生/题库/录入/组卷/报告/导入导出；超级管理员为管理概览/账号管理/数据审计/导入导出；后台任务不作为独立导航项，而是导入导出页里的一个模式）；右上角主题图标/设置/帮助/账号；挂载 `ConfirmDialog` 与 `AiRunModal`；登录/注册/找回密码使用独立的无侧栏布局 |
 | `src/router.ts` | `/app/` 下的路由与登录守卫（`createWebHashHistory`：`#/login`、`#/register`、`#/reset-password` 等） |
-| `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`TasksView`、`SettingsView`（账号设置/页面设置/AI 设置三个 tab）、`AiSettingsView`（内嵌在设置页）、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
+| `src/views/` | 页面：`OverviewView`、`StudentsView`、`BankView`、`IntakeView`、`ComposeView`、`ComposeHistoryView`、`ReportView`、`ReportHistoryView`、`DataExportView`、`AccountView`、`AdminOverviewView`、`AdminAccountsView`、`DataAuditView`、`SettingsView`（账号设置/页面设置/AI 设置三个 tab）、`AiSettingsView`（内嵌在设置页）、`HelpView`，以及 `auth/` 下的 `LoginView`、`RegisterView`、`ResetPasswordView` |
 | `src/api/client.ts` | fetch 封装（同源 `/api`、401 跳转 `#/login`、`apiRaw` 不跳转、`apiUpload` 二进制上传等） |
-| `src/components/` | 通用与业务组件（`StatusPill`、`ConfirmDialog`（全局页内确认弹窗，替代原生 confirm）、`AiRunModal`（统一 AI 确认弹窗）、`AccountSettingsPanel`（账户安全/申请/退出登录）、`NavIcon`（侧栏导航 SVG 图标）、`BankCardDetailModal`、`ExportOptionsPanel`、`ReportResult`、`AdminPager`、`audit/`、`intake/` 等） |
+| `src/components/` | 通用与业务组件（`StatusPill`、`ConfirmDialog`（全局页内确认弹窗，替代原生 confirm）、`AiRunModal`（统一 AI 确认弹窗）、`AccountSettingsPanel`（账户安全/申请/退出登录）、`NavIcon`（侧栏导航 SVG 图标）、`TasksPanel`（后台任务面板，嵌在导入导出“后台任务”模式中）、`BankCardDetailModal`、`ExportOptionsPanel`、`ReportResult`、`AdminPager`、`audit/`、`intake/` 等） |
 | `src/lib/` | 纯逻辑（dashboard 统计、job-utils、ai-prompts、session 登录态、markdown 渲染、`confirm.ts` 页内确认弹窗状态、`ai-run.ts` AI 确认弹窗状态与选择结果、`theme.ts` 全站主题状态（含跟随系统）、`ui-prefs.ts` 页面偏好（界面密度/减少动效/顶栏副标题/自动展开当前分组）、`import-details.ts` 导入预览详情（前端解析所选 ZIP 补全，不改后端接口），以及 compose/report/export/intake/account/admin/audit/student-profiles/bank-card 等业务 helper）；`src/lib/core/` 为原 `public/core` 的 `bank.js`/`tags.js`/`text.js` 纯函数 |
 | `src/styles/cuoti.css` | 原 `public/styles.css` 的副本（canonical token 与既有组件类，由 `main.ts` 引入） |
 | `src/styles/app.css` | 新版界面补充样式与全局细节（无下划线链接、焦点环、卡片阴影、页面淡入、细滚动条等） |
@@ -31,6 +31,6 @@ npm run build:web    # 构建到 public/app/（Java/Node 后端直接托管 /app
 npm run test:web     # Vitest 单测（tests/frontend）
 ```
 
-- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=students|wrong|papers|reports|profiles|import|history`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`、`#/tasks`、`#/settings?tab=account|page|ai`、`#/help`。
+- 只改 `web/src/**`：`npm run build:web` 后用 Java 后端（`start-java.ps1`）访问 `/app/`，或直接 `npm run dev:web` 热更新（开发时后端需在 8080 运行）。页面路由为 hash 模式：`#/login`、`#/overview`、`#/students`、`#/bank`、`#/intake?kind=wrong|similar`、`#/compose`、`#/compose/history`、`#/report`、`#/report/history`、`#/export?tab=students|wrong|papers|reports|profiles|import|history|tasks`、`#/account`、`#/admin`、`#/admin/accounts?tab=changes|approval|status`、`#/admin/audit?tab=accounts|archives|events`（`#/tasks` 旧地址重定向到 `#/export?tab=tasks`）、`#/settings?tab=account|page|ai`、`#/help`。
 - **不要手改 `public/app/`**：每次 `build:web` 会清空重建。
 - 样式基础来自 `src/styles/cuoti.css`（在 `src/main.ts` 里 import；`web/index.html` 不再依赖 `/styles.css`）；旧 `public/styles.css` 只服务于冻结的旧页面，最终随旧页面一起移除。

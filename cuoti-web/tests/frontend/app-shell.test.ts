@@ -163,13 +163,13 @@ describe('App 外壳细节（与旧版一致）', () => {
     wrapper.unmount()
   })
 
-  it('侧栏顺序固定（导入导出在报告下、后台任务在导入导出下），右上角只有图标主题切换、设置、帮助与账号', async () => {
+  it('侧栏顺序固定（导入导出在报告下，后台任务不单独占导航），右上角只有图标主题切换、设置、帮助与账号', async () => {
     const router = await makeRouter('/overview')
     const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
     await flushPromises()
     const labels = wrapper.findAll('.cuoti-side-nav > a.cuoti-side-link, .cuoti-side-nav > .cuoti-nav-group > .cuoti-side-parent')
       .map(node => node.text().replace(/\s+/g, ''))
-    expect(labels).toEqual(['学生', '题库', '录入', '组卷', '报告', '导入导出', '后台任务'])
+    expect(labels).toEqual(['学生', '题库', '录入', '组卷', '报告', '导入导出'])
 
     const actions = wrapper.find('.cuoti-head-actions')
     const themeButton = actions.find('.cuoti-theme')

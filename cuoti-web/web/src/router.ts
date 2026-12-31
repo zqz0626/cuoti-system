@@ -12,7 +12,6 @@ import AccountView from './views/AccountView.vue'
 import AdminOverviewView from './views/AdminOverviewView.vue'
 import AdminAccountsView from './views/AdminAccountsView.vue'
 import DataAuditView from './views/DataAuditView.vue'
-import TasksView from './views/TasksView.vue'
 import SettingsView from './views/SettingsView.vue'
 import HelpView from './views/HelpView.vue'
 import LoginView from './views/auth/LoginView.vue'
@@ -40,7 +39,8 @@ const router = createRouter({
     { path: '/admin', name: 'adminOverview', component: AdminOverviewView, meta: { title: '管理概览' } },
     { path: '/admin/accounts', name: 'adminAccounts', component: AdminAccountsView, meta: { title: '账号管理' } },
     { path: '/admin/audit', name: 'adminAudit', component: DataAuditView, meta: { title: '数据审计' } },
-    { path: '/tasks', name: 'tasks', component: TasksView, meta: { title: '后台任务' } },
+    // 「后台任务」是导入导出里的一个模式，不再是独立页面；旧地址自动跳转。
+    { path: '/tasks', redirect: { path: '/export', query: { tab: 'tasks' } } },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { title: '设置' } },
     { path: '/help', name: 'help', component: HelpView, meta: { title: '帮助' } },
     { path: '/:pathMatch(.*)*', redirect: '/overview' },

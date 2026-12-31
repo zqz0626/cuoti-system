@@ -4,7 +4,7 @@ import { apiGet, apiSend } from '../api/client'
 import { RouterLink } from 'vue-router'
 import { formatFileSize, formatJobTime, isJobActive, jobTypeLabel } from '../lib/job-utils'
 import type { ExportCatalog, Job } from '../types'
-import StatusPill from '../components/StatusPill.vue'
+import StatusPill from './StatusPill.vue'
 
 const jobs = ref<Job[]>([])
 const catalog = ref<ExportCatalog | null>(null)
@@ -113,16 +113,15 @@ async function retry(job: Job) {
 </script>
 
 <template>
-  <div class="v2-view" data-testid="tasks-view">
+  <div class="tasks-panel" data-testid="tasks-view">
     <p class="v2-hint tasks-intro">
-      耗时较长的学生完整资料包导出（ZIP）与 PDF 生成在这里后台进行，可查看进度并下载。
-      轻量的按类型导出、导入与历史记录请用 <RouterLink to="/export">导入导出</RouterLink>。
+      人数较多或资料包较大时，可在这里提交学生完整资料包（ZIP）后台导出；耗时较长的 PDF 生成也由同一个后台队列执行，离开页面不会中断，完成后在下方下载。
     </p>
 
     <div class="cuoti-panel">
       <div class="cuoti-panel-head">
         <h3>后台数据导出</h3>
-        <span>大文件在后台生成，关闭页面也不会中断</span>
+        <span>按学生完整资料包提交，关闭页面也不会中断</span>
       </div>
       <div v-if="!students.length" class="cuoti-empty-mini">
         暂无可导出的学生（需要 MongoDB 工作区已有学生数据）。也可以先前往 <RouterLink to="/students">学生</RouterLink> 新增学生。
@@ -212,9 +211,14 @@ async function retry(job: Job) {
       </div>
     </div>
 
-    <p class="v2-hint">
+    <p class="v2-hint tasks-note">
       后台任务由服务端持久化队列执行（默认并发 2），结果文件保存在 MongoDB GridFS 中，默认保留 7 天。
       PDF 导出与数据导出均复用原有的生成逻辑。
     </p>
   </div>
 </template>
+
+<style scoped>
+.tasks-panel { display: grid; gap: 14px; }
+.tasks-panel .v2-hint a { color: var(--cuoti-accent); }
+</style>
