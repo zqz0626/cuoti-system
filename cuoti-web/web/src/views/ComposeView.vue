@@ -683,7 +683,7 @@ onBeforeUnmount(() => {
         <aside class="cuoti-compose-config">
           <div class="cuoti-compose-title">筛选题目 <span>{{ filteredCandidates.length }} 道 · 换筛选不影响已选</span></div>
 
-          
+
           <div class="cuoti-compose-basket" data-testid="compose-basket">
             <div class="cuoti-compose-basket-head">
               <b>已选题目</b><span>{{ selectedEntries.length ? `${selectedEntries.length} 道` : '还没有选题' }}</span>

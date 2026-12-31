@@ -427,7 +427,7 @@ async function onRowStatusChange(card: BankCard, event: Event) {
           </div>
         </div>
       </div>
-      
+
     </template>
 
     <BankCardDetailModal
